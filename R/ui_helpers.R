@@ -234,22 +234,15 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
       ))
     }
     renamed <- sav_renamed_cols(names(df))
+    rm(df)
+    # The writers read the data when the button is pressed (download_writer()), so the
+    # registered downloads do not keep a copy of the result after it is cleared.
     button <- function(id, label, ext, writer, class) {
       kit_download_button(
-        session, id, label, filename_fn(ext), function(file) writer(df, file), class
+        session, id, label, filename_fn(ext), download_writer(data_fn, writer), class
       )
     }
-    # SAV 寫完讀不回來而修改了數值標籤時，下載當下跳出通知
-    write_sav_notify <- function(df, file) {
-      written <- write_kit_sav(df, file)
-      msg <- sav_fix_message(written)
-      if (!is.null(msg)) {
-        try(shiny::showNotification(
-          msg, type = "warning", duration = KIT_NOTIFY_ERROR_SECONDS, session = session
-        ), silent = TRUE)
-      }
-      invisible(written)
-    }
+    write_sav_notify <- sav_notify_writer(session)
     shiny::tags$div(
       class = "kit-downloads",
       # 原文：下載 CSV
@@ -264,7 +257,8 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         # 原文：下載 codebook
         session, "download_codebook", "\u4e0b\u8f09 codebook",
         sub("\\.csv$", "_codebook.csv", filename_fn("csv")),
-        function(file) write_kit_csv(codebook_table(df), file), kit_btn_class("secondary")
+        download_writer(data_fn, function(df, file) write_kit_csv(codebook_table(df), file)),
+        kit_btn_class("secondary")
       ),
       shiny::tags$small(
         class = "kit-hint",
@@ -291,6 +285,42 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
       )
     )
   })
+}
+
+#' Download content function that reads the data when the download runs
+#'
+#' Defined outside the renderUI() of kit_download_server() so that its environment holds
+#' only data_fn and writer, not the data frame: Shiny keeps every registered download
+#' until the same id is registered again, so a closure over the data would hold the
+#' whole result in memory after the result is cleared.
+#' @noRd
+download_writer <- function(data_fn, writer) {
+  force(data_fn)
+  force(writer)
+  function(file) {
+    df <- shiny::isolate(data_fn())
+    if (is.null(df)) {
+      # 原文：結果已經清除，請重新執行後再下載。
+      kit_abort("\u7d50\u679c\u5df2\u7d93\u6e05\u9664\uff0c\u8acb\u91cd\u65b0\u57f7\u884c\u5f8c\u518d\u4e0b\u8f09\u3002")
+    }
+    writer(df, file)
+  }
+}
+
+#' SAV writer that shows a notification when value labels had to be changed
+#' @noRd
+sav_notify_writer <- function(session) {
+  force(session)
+  function(df, file) {
+    written <- write_kit_sav(df, file)
+    msg <- sav_fix_message(written)
+    if (!is.null(msg)) {
+      try(shiny::showNotification(
+        msg, type = "warning", duration = KIT_NOTIFY_ERROR_SECONDS, session = session
+      ), silent = TRUE)
+    }
+    invisible(written)
+  }
 }
 
 #' 「篩選與摘要」的狀態："on"、"stale"、"off"（working 沒有這一項時是 "off"）

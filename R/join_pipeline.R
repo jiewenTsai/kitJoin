@@ -81,7 +81,10 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   steps <- vector("list", length(suffixed) - 1)
   for (i in seq_along(suffixed)[-1]) {
     right <- suffixed[[i]]
-    joined <- join_fn(
+    joined <- tryCatch(
+      join_unique_right(result, right, by_vars, method),
+      error = function(e) NULL
+    ) %||% join_fn(
       result, right,
       by = by_vars, na_matches = "never", relationship = "many-to-many"
     )
@@ -110,6 +113,53 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     warnings = c(dup_key_warnings(stats, names_shown), warnings),
     notes = notes
   )
+}
+
+#' One join step without copying the left table, when the right keys are unique
+#'
+#' Gives the same rows, columns, order and attributes as dplyr's left_join(),
+#' inner_join() and full_join() with na_matches = "never", for the common case where
+#' every key appears at most once on the right. A left join then reuses the columns of
+#' the left table as they are (dplyr copies all of them at every step, so joining 15
+#' waves one by one copied the growing result 14 times). Returns NULL when the fast path
+#' does not apply (duplicated right keys, right_join, or key types that do not match);
+#' the caller then uses dplyr.
+#' @noRd
+join_unique_right <- function(left, right, by_vars, method) {
+  if (!method %in% c("left_join", "inner_join", "full_join")) return(NULL)
+  rk <- right[by_vars]
+  lk <- left[by_vars]
+  if (vctrs::vec_duplicate_any(rk)) return(NULL)
+  idx <- tryCatch(
+    vctrs::vec_match(lk, rk, na_equal = FALSE),
+    error = function(e) NULL
+  )
+  if (is.null(idx)) return(NULL)
+  add <- right[setdiff(names(right), by_vars)]
+  if (any(names(add) %in% names(left))) return(NULL)
+  n <- nrow(left)
+  cols <- if (identical(method, "inner_join")) {
+    keep <- which(!is.na(idx))
+    idx <- idx[keep]
+    n <- length(keep)
+    c(lapply(unclass(left), vctrs::vec_slice, keep),
+      lapply(unclass(add), vctrs::vec_slice, idx))
+  } else {
+    c(unclass(left), lapply(unclass(add), vctrs::vec_slice, idx))
+  }
+  out <- vctrs::new_data_frame(cols, n = n)
+  if (identical(method, "full_join")) {
+    extra <- setdiff(seq_len(nrow(right)), idx)
+    if (length(extra) > 0) {
+      tail <- vctrs::vec_slice(right, extra)
+      fill <- vctrs::vec_init(left[setdiff(names(left), by_vars)], length(extra))
+      tail <- vctrs::new_data_frame(
+        c(unclass(fill), unclass(tail))[names(out)], n = length(extra)
+      )
+      out <- vctrs::vec_rbind(out, tail)
+    }
+  }
+  dplyr::dplyr_reconstruct(out, left)
 }
 
 #' ID 標準化：去掉前導零（"001" → "1"，"000" → "0"）、不分大小寫（一律大寫）

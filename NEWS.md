@@ -1,3 +1,15 @@
+# kitJoin 0.11.3
+
+* Less memory after a result is cleared. The download buttons (CSV, CSV.GZ, SAV, DTA, codebook)
+  now read the result when they are pressed instead of holding their own copy of it. Before,
+  a cleared or replaced result stayed in memory through the buttons; on 15 files of 6,000 rows x
+  600 columns this was about 800 MB.
+* Faster join with less memory. When the ID is unique in each file (the usual case), each step of
+  「橫向資料串接」 matches rows directly and reuses the columns already joined, instead of copying the
+  whole growing result at every step. On 15 files of 6,000 rows x 600 columns: about 4.4 s and
+  1.6 GB extra before, now about 0.5 s and 0.6 GB extra. The result is the same; files with
+  repeated IDs still use dplyr as before.
+
 # kitJoin 0.11.2
 
 * Faster upload of many large files. Adding 10 files of 6,000 rows × 600 columns took about 24 s
