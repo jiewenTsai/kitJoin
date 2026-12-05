@@ -319,9 +319,10 @@ mod_join_server <- function(id, files, working, goto) {
         # 原文：串接完成：結果共  | 。
         msg <- paste0("\u4e32\u63a5\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(out$result$nrow, out$result$ncol), "\u3002")
         if (length(out$order_warning) > 0) {
-          # 第一個檔案不是最早的一波：黃色，附上到「檔案上傳」的連結
-          return(kit_status("warning", msg, warnings = out$warnings, notes = out$notes,
-                            points = out$summary, action = wave_order_link(ns, "goto_upload_order_2")))
+          # 第一個檔案不是最早的一波：黃色，到「檔案上傳」的連結放在狀態框最後（附註之後）
+          return(kit_status("warning", msg, warnings = out$warnings,
+                            notes = c(as.list(out$notes), list(wave_order_link(ns, "goto_upload_order_2"))),
+                            points = out$summary))
         }
         kit_done_status(msg, warnings = out$warnings, notes = out$notes, points = out$summary)
       },

@@ -112,7 +112,7 @@ test_that("1 題目表給了不一樣的領域：第 2、3 步就說（不打勾
                             col_types = readr::cols(.default = "c"))
     expect_equal(unique(long$domain), "emo")
   })
-  # 照訊息的另一條路：清空題目表的 domain 再上傳（只有 item_id、domain、item_id_out 的表也可以）
+  # 新的 session 上傳 domain 清空的題目表也跑得完（訊息不再提這條路，同一個 session 裡舊的領域會留著）（只有 item_id、domain、item_id_out 的表也可以）
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = kd_upload(paths), tabs = "kitsdata")
     r11c_step1(session)

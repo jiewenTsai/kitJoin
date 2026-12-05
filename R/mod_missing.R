@@ -950,8 +950,8 @@ na_small_codes_text <- function(small, big = character(0)) {
         "\u3002\u8981\u7559\u8457\u9019\u4e9b\u4ee3\u78bc\u7684\u8a71\uff0c\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\uff0c\u53ea\u586b ",
         # 原文：、
         paste(big, collapse = "\u3001"),
-        # 原文： 這類代碼（不填 1–9），再按一次「執行轉換」；或把直欄加到「不要處理的直欄」（這一欄的遺漏值代碼也會留著）。
-        " \u9019\u985e\u4ee3\u78bc\uff08\u4e0d\u586b 1\u20139\uff09\uff0c\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\uff1b\u6216\u628a\u76f4\u6b04\u52a0\u5230\u300c\u4e0d\u8981\u8655\u7406\u7684\u76f4\u6b04\u300d\uff08\u9019\u4e00\u6b04\u7684\u907a\u6f0f\u503c\u4ee3\u78bc\u4e5f\u6703\u7559\u8457\uff09\u3002"
+        # 原文： 這些代碼（不填 1–9），再按一次「執行轉換」；或把直欄加到「不要處理的直欄」（這一欄的遺漏值代碼也會留著）。
+        " \u9019\u4e9b\u4ee3\u78bc\uff08\u4e0d\u586b 1\u20139\uff09\uff0c\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\uff1b\u6216\u628a\u76f4\u6b04\u52a0\u5230\u300c\u4e0d\u8981\u8655\u7406\u7684\u76f4\u6b04\u300d\uff08\u9019\u4e00\u6b04\u7684\u907a\u6f0f\u503c\u4ee3\u78bc\u4e5f\u6703\u7559\u8457\uff09\u3002"
       )
     } else {
       # 原文：。要留著的話，把直欄加到「不要處理的直欄」（這一欄的遺漏值代碼也會留著），再按一次「執行轉換」。
@@ -960,9 +960,10 @@ na_small_codes_text <- function(small, big = character(0)) {
   )
 }
 
-# 「只填 98、99 這類代碼」的代碼：資料裡 1–9 以外的遺漏值代碼（最多 4 個）；沒有時 character(0)
+# 「只填 95、98、99… 這些代碼」的代碼：資料裡 1–9 以外的遺漏值代碼，全部列出（最多 30 個），
+# 照填就不會漏掉 998、9999 這類；沒有時 character(0)
 na_small_codes_big <- function(dfs) {
-  ex <- kit_example_missing_codes(dfs, n = 4, fallback = character(0))
+  ex <- kit_example_missing_codes(dfs, n = 30, fallback = character(0))
   v <- suppressWarnings(as.numeric(ex))
   ex[!is.na(v) & !(v >= 1 & v <= 9)]
 }

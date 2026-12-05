@@ -114,7 +114,7 @@ test_that("3. 1–9 提醒列出全部直欄；超過 30 個才寫「等 N 個�
   txt <- na_small_codes_text(many, big = c("98", "99"))
   expect_match(txt, "q30（7）等 35 個直欄", fixed = TRUE)
   expect_false(grepl("q31（", txt, fixed = TRUE))
-  expect_match(txt, "只填 98、99 這類代碼", fixed = TRUE)
+  expect_match(txt, "只填 98、99 這些代碼", fixed = TRUE)
 })
 
 # net_use：7 沒有上網過_跳答 是答案；net_hr：8 沒有上網過_跳答；sat：9 拒答 是遺漏值；emo1：8888、9999
@@ -160,9 +160,9 @@ test_that("2. 1–9 提醒：不列 sat（9 拒答）；照建議改用「依代
     session$setInputs(`missing-run` = 1)
     txt <- r11a_text(output[["missing-status"]])
     expect_match(txt, "net_use（7）、net_hr（8）", fixed = TRUE)
-    expect_match(txt, "改用「依代碼清單」，只填 8888、9999 這類代碼", fixed = TRUE)
+    expect_match(txt, "改用「依代碼清單」，只填 8888、9999 這些代碼", fixed = TRUE)
     # 照字面做：從提醒裡拿代碼，改用「依代碼清單」，只填這些代碼，再按一次「執行轉換」
-    codes <- sub(".*只填 (.*?) 這類代碼.*", "\\1", txt, perl = TRUE)
+    codes <- sub(".*只填 (.*?) 這些代碼.*", "\\1", txt, perl = TRUE)
     expect_equal(codes, "8888、9999")
     session$setInputs(`missing-na_mode` = "codes", `missing-codes` = codes)
     session$setInputs(`missing-run` = 2)
@@ -251,8 +251,8 @@ test_that("2、4. TDCYP：1–9 提醒照建議改用「依代碼清單」，w4a
     txt <- r11a_text(output[["missing-status"]])
     expect_match(txt, "w4a49（7）", fixed = TRUE)
     expect_match(txt, "w4a54_5（6）", fixed = TRUE)
-    expect_match(txt, "這類代碼", fixed = TRUE)
-    codes <- sub(".*只填 (.*?) 這類代碼.*", "\\1", txt, perl = TRUE)
+    expect_match(txt, "這些代碼", fixed = TRUE)
+    codes <- sub(".*只填 (.*?) 這些代碼.*", "\\1", txt, perl = TRUE)
     session$setInputs(`missing-na_mode` = "codes", `missing-codes` = codes)
     session$setInputs(`missing-run` = 2)
     out <- working$data()[[1]]

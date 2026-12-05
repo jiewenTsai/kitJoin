@@ -83,7 +83,16 @@ kits_step1_guess <- function(dfs, file_names = NULL, wave_labels = NULL) {
     # 只在兩個以上的檔案時用，單一檔案仍照「單一世代、單一波次」處理
     left <- !nzchar(out$wave_m)
     if (n >= 2 && any(left)) {
-      nums <- wave_number_from_name(file_names[left])
+      fn <- file_names[left]
+      nums <- wave_number_from_name(fn)
+      # 好幾個檔是同一個編號（emo_followup_1、emo_followup_2 都是 3）時，和「照檔名排順序」一樣
+      # 往後編（sorted_wave_targets()）：pre、post、followup_1、followup_2 → 1、2、3、4。
+      # 編號和結尾數字都一樣的檔（不同世代的同一波）還是同一個時間點
+      key <- paste(nums, wave_sub_number_from_name(fn))
+      ord <- order(nums, wave_sub_number_from_name(fn), na.last = TRUE)
+      first <- ord[!duplicated(key[ord])]
+      target <- sorted_wave_targets(nums[first])
+      nums <- target[match(key, key[first])]
       out$wave_m[left] <- ifelse(is.na(nums), "", as.character(nums))
     }
   }
@@ -735,8 +744,8 @@ kits_step3_checks <- function(settings, side_cells = 0, na_applied = FALSE, ack 
       "dom_clash", "todo", paste0(length(clash), " \u500b\u984c\u865f\u6709\u4e0d\u53ea\u4e00\u500b\u9818\u57df\uff08", paste(utils::head(clash, 5), collapse = "\u3001"),
                                   # 原文：… | ）
                                   if (length(clash) > 5) "\u2026", "\uff09"),
-      # 原文：各波合成同一個題號的直欄，領域要一樣，不然不能轉換。在下面的題目表勾選這些直欄，用「對勾選的列」設成同一個領域；或清空題目表的 domain，再回第 2 步上傳。
-      "\u5404\u6ce2\u5408\u6210\u540c\u4e00\u500b\u984c\u865f\u7684\u76f4\u6b04\uff0c\u9818\u57df\u8981\u4e00\u6a23\uff0c\u4e0d\u7136\u4e0d\u80fd\u8f49\u63db\u3002\u5728\u4e0b\u9762\u7684\u984c\u76ee\u8868\u52fe\u9078\u9019\u4e9b\u76f4\u6b04\uff0c\u7528\u300c\u5c0d\u52fe\u9078\u7684\u5217\u300d\u8a2d\u6210\u540c\u4e00\u500b\u9818\u57df\uff1b\u6216\u6e05\u7a7a\u984c\u76ee\u8868\u7684 domain\uff0c\u518d\u56de\u7b2c 2 \u6b65\u4e0a\u50b3\u3002"
+      # 原文：各波合成同一個題號的直欄，領域要一樣，不然不能轉換。在下面的題目表勾選這些直欄，用「對勾選的列」設成同一個領域。
+      "\u5404\u6ce2\u5408\u6210\u540c\u4e00\u500b\u984c\u865f\u7684\u76f4\u6b04\uff0c\u9818\u57df\u8981\u4e00\u6a23\uff0c\u4e0d\u7136\u4e0d\u80fd\u8f49\u63db\u3002\u5728\u4e0b\u9762\u7684\u984c\u76ee\u8868\u52fe\u9078\u9019\u4e9b\u76f4\u6b04\uff0c\u7528\u300c\u5c0d\u52fe\u9078\u7684\u5217\u300d\u8a2d\u6210\u540c\u4e00\u500b\u9818\u57df\u3002"
     )
   }
   # 原文：每一題都有領域

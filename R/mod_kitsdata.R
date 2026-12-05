@@ -1083,7 +1083,11 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         # 原文：題目表讀不進來
         kit_check("todo", "\u984c\u76ee\u8868\u8b80\u4e0d\u9032\u4f86", conditionMessage(up))
       } else if (!is.null(up)) {
-        miss <- setdiff(tolower(up$data$item_id), tolower(s$column))
+        # 找不到：題目表要納入、資料裡又沒有這個直欄的題。include 是 FALSE 的列（舊的全欄題目表）
+        # 和資料裡有、但不能當題目的直欄（ID、文字）都不算
+        want <- up$data$item_id
+        if (!is.null(up$data[["include"]])) want <- want[is.na(up$data$include) | up$data$include]
+        miss <- setdiff(tolower(want), tolower(c(s$column, unlist(lapply(dfs(), names)))))
         kit_check(
           # 下面有擋下來的問題（例如合成同一個題號的直欄領域不一樣）時不打勾
           if (cnt$n_cols > 0 && length(clash) == 0) "ok" else "todo",
@@ -1121,6 +1125,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         # 原文：、
         cols = paste(.data$col, collapse = "\u3001"), .groups = "drop"
       )
+      # \u984c\u865f\u7167\u81ea\u7136\u9806\u5e8f\uff1aa1\u3001a2\u3001\u2026\u3001a10\uff08\u4e0d\u662f a1\u3001a10\u3001a2\uff09
+      tab <- tab[match(kits_natural_sort(tab$item), tab$item), ]
       shiny::tags$div(class = "kit-table-scroll", shiny::tags$table(
         class = "table",
         # 原文：題號 | 來自哪幾直欄

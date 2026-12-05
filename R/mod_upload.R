@@ -383,10 +383,12 @@ mod_upload_server <- function(id, goto) {
       ks <- purrr::map_chr(recs, "key")
       now <- purrr::map_chr(ks, function(k) labels[[k]] %||% "")
       # 「t + 數字」的名稱照檔名的編號改；改了會重複時就不改名稱，只排順序
-      # 好幾個檔名是同一個編號（emo_followup_1、emo_followup_2 都是 3）：保持上傳的順序、不改名稱
-      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now) & !nums %in% nums[duplicated(nums)]
+      # 好幾個檔名是同一個編號（emo_followup_1、emo_followup_2 都是 3）：照排好的順序往後編
+      # （pre t1、post t2、followup_1 t3、followup_2 t4）
+      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now)
+      target <- sorted_wave_targets(nums)
       new <- now
-      new[fix] <- paste0("t", nums[fix])
+      new[fix] <- paste0("t", target[fix])
       if (!anyDuplicated(new[nzchar(new)])) {
         for (i in which(new != now)) {
           labels[[ks[i]]] <- new[i]
@@ -853,6 +855,25 @@ wave_number_from_label <- function(labels) {
 #' @param labels 依目前順序的波次名稱
 #' @return 要提醒的句子
 #' @noRd
+#' 照檔名排好之後，每個檔要用的波次編號
+#'
+#' 檔名的編號不重複時就是檔名的編號；好幾個檔是同一個編號（emo_followup_1、
+#' emo_followup_2 都是 3）時，照排好的順序往後編，不會和前一個檔一樣：
+#' c(1, 2, 3, 3) 變成 c(1, 2, 3, 4)。看不出編號的檔（NA）不算。
+#' @param nums 排好順序的檔名編號（wave_number_from_name() 的結果）
+#' @return 和 nums 一樣長的整數；NA 的位置還是 NA
+#' @noRd
+sorted_wave_targets <- function(nums) {
+  out <- nums
+  prev <- -Inf
+  for (i in seq_along(nums)) {
+    if (is.na(nums[i])) next
+    out[i] <- max(nums[i], prev + 1)
+    prev <- out[i]
+  }
+  out
+}
+
 wave_order_problems <- function(names, labels) {
   if (length(names) == 0) return(character(0))
   nums <- wave_number_from_name(names)

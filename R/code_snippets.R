@@ -538,8 +538,10 @@ code_ids_to_text <- function(f, idx, cols_by_file, out_cols) {
 #'
 #' 和 app 一樣（keys_restorable()）：第一個檔案是數字、結果裡每個值都能原樣轉回數字時才改。
 #' 不用轉（型別相同、型別未知、第一個檔案是文字）時 NULL。
+#' @param obj 結果的物件名稱（串接 joined、疊加 stacked）
+#' @param as_text TRUE：ID 一定轉成了文字（勾了去掉前導零、不分大小寫），型別相同也要改回
 #' @noRd
-code_ids_restore <- function(f, cols_by_file, out_cols) {
+code_ids_restore <- function(f, cols_by_file, out_cols, obj = "joined", as_text = FALSE) {
   if (is.null(f$types)) return(NULL)
   lines <- character(0)
   for (k in seq_along(out_cols)) {
@@ -547,8 +549,9 @@ code_ids_restore <- function(f, cols_by_file, out_cols) {
       type <- code_type_of(f, j, cols_by_file[[j]][k])
       if (is.na(type)) NA_character_ else sub("\\+labels$", "", type)
     }, character(1))
-    if (anyNA(kinds) || length(unique(kinds)) <= 1 || kinds[1] != "numeric") next
-    target <- r_dollar("joined", out_cols[k])
+    if (anyNA(kinds) || kinds[1] != "numeric") next
+    if (!isTRUE(as_text) && length(unique(kinds)) <= 1) next
+    target <- r_dollar(obj, out_cols[k])
     lines <- c(
       lines,
       paste0("id_num <- suppressWarnings(as.numeric(", target, "))"),
@@ -578,7 +581,18 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
   to_text <- code_ids_to_text(f, seq_along(f$obj), id_cols, by_vars)
   normalize <- code_normalize_ids(f, by_vars, id_normalize)
   if (!is.null(normalize)) to_text <- c(to_text, normalize)
-  restore <- if (is.null(normalize)) code_ids_restore(f, id_cols, by_vars)
+  restore <- code_ids_restore(f, id_cols, by_vars, as_text = !is.null(normalize))
+  # base R：merge() 照文字排序（1、10、2…），ID 轉回數字後再照 ID 排一次
+  restore_base <- if (!is.null(restore)) {
+    c(
+      utils::head(restore, -1),
+      # 原文：# merge() 照文字排序（1、10、2…）：ID 轉回數字後再照 ID 排一次
+      "# merge() \u7167\u6587\u5b57\u6392\u5e8f\uff081\u300110\u30012\u2026\uff09\uff1aID \u8f49\u56de\u6578\u5b57\u5f8c\u518d\u7167 ID \u6392\u4e00\u6b21",
+      paste0("joined <- joined[order(", paste(vapply(by_vars, r_dollar, character(1), obj = "joined", USE.NAMES = FALSE), collapse = ", "), "), ]"),
+      "rownames(joined) <- NULL",
+      ""
+    )
+  }
   wide <- paste0("wide_", seq_along(f$obj))
   suffix <- join_suffix(f$wave)
   constant <- code_constant_cols(setdiff(constant_cols, by_vars), suffix)
@@ -680,7 +694,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       "# 2. \u4f9d\u5e8f\u5408\u4f75",
       merge_note,
       base_join, "",
-      restore,
+      restore_base,
       constant$base,
       # 原文：dim(joined)   # 橫列數、直欄數
       "dim(joined)   # \u6a6b\u5217\u6578\u3001\u76f4\u6b04\u6578"
@@ -796,6 +810,11 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
     id_vars <- by_vars
   }
   normalize <- if (length(id_vars) > 0) code_normalize_ids(f, id_vars, id_normalize)
+  # 疊加後 ID 照第一個檔案用數字（和 app 一樣）：型別要在下面改成文字之前判斷
+  restore <- if (length(id_vars) > 0) {
+    code_ids_restore(f, rep(list(id_vars), length(f$obj)), id_vars, obj = "stacked",
+                     as_text = !is.null(normalize))
+  }
   if (!is.null(normalize) && !is.null(f$types)) {
     # 標準化以後 ID 都是文字：不用再統一型別
     for (i in seq_along(f$types)) {
@@ -822,6 +841,7 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
       paste0("  .id = ", wave_str),
       ")",
       "",
+      restore,
       # 原文：)   # 各波次橫列數
       paste0("count(stacked, ", r_col(wave_col), ")   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")
     ),
@@ -845,6 +865,7 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
       paste0("stacked <- rbind(", paste(long, collapse = ", "), ")"),
       paste0("stacked <- stacked[c(", wave_str, ", setdiff(names(stacked), ", wave_str, "))]"),
       "",
+      restore,
       # 原文：]])   # 各波次橫列數
       paste0("table(stacked[[", wave_str, "]])   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")
     )

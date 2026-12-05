@@ -204,7 +204,9 @@ test_that("3 疊加：ID 轉成文字後不提醒測量水準不同，狀態不�
   out <- stack_waves(list(t1, t2), c("t_w1.sav", "t_w2.sav"), c("t1", "t2"))
   expect_false(any(grepl("測量水準", out$warnings)))
   expect_length(out$warnings, 0)
-  expect_true(any(grepl("id 在有的檔案存成文字（值都是數字）；為了讓各檔對得上，結果裡用文字。", out$notes, fixed = TRUE)))
+  # 第十二輪：ID 值都是數字時，疊加結果和串接一樣照第一個檔案用數字
+  expect_true(any(grepl("id 在有的檔案存成文字（值都是數字）；比對時用文字，結果裡照第一個檔案用數字。", out$notes, fixed = TRUE)))
+  expect_true(is.numeric(out$result$id))
   # 沒轉型別的直欄，測量水準不同時照舊提醒
   t1$q <- structure(1:5, measure = "scale")
   t2$q <- structure(1:5, measure = "ordinal")

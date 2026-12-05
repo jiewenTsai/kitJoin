@@ -187,6 +187,22 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Twelfth round: verification fixes
+
+* Upload: 「照檔名排順序」 renames t-labels to the new order, so pre, post, followup_1, followup_2 become
+  t1-t4 whether they were added at once or one by one (followup waves no longer swap t3 and t4).
+* kits: the domain-clash message no longer offers "clear the domain and upload again", which did not
+  work in the same session. Step 1 guesses pre/post/followup_1/followup_2 as 1-4. Step 2 lists items
+  in natural order (fam1, fam2, ..., fam10). An old full item table no longer counts include = FALSE
+  rows or ID/text columns as "not found".
+* Missing values: the 1-9 notice suggests all large codes in the data, not just two.
+* Join and stack: the base R join code sorts by ID after turning it back into a number (1, 2, 10, not
+  1, 10, 2). With "strip leading zeros", numeric IDs come back as numbers when that is lossless. Stack
+  keeps the first file's numeric ID type like join does. The 「調整順序」 link sits at the end of the
+  status box.
+* Reshape: the guess no longer calls all w1.../w2... columns one group; it says how many columns start
+  with a wave code.
+
 ## Eleventh round: follow-through on real data
 
 * Missing values: files whose codes are SPSS user-missing (already blank when read) no longer get

@@ -839,25 +839,75 @@ reshape_guess_text <- function(g) {
     ))
   }
   if (identical(g$format, "wide")) {
-    # 原文： 開頭  |  直欄
-    shown <- paste0(utils::head(g$groups$prefix, 3), " \u958b\u982d ", big(utils::head(g$groups$n, 3)), " \u76f4\u6b04")
-    # 欄名結尾像波次（w1、t2、wave3…）才說「分波次」；emo1…emo8 這種是題號，只說「同一開頭」
-    wave <- reshape_groups_wave_like(g$groups)
-    # 原文：組分波次的直欄 | 組同一開頭的直欄
-    kind <- if (all(wave)) "\u7d44\u5206\u6ce2\u6b21\u7684\u76f4\u6b04" else "\u7d44\u540c\u4e00\u958b\u982d\u7684\u76f4\u6b04"
-    # 原文：；其中  |  組像分波次
-    part <- if (any(wave) && !all(wave)) paste0("\uff1b\u5176\u4e2d ", sum(wave), " \u7d44\u50cf\u5206\u6ce2\u6b21")
+    # 開頭是各波記號、後面是不同題目的一組（w1a2_t1、w2b16_1_t2…）不是同一組：不算進「幾組」，另外說
+    split <- reshape_groups_wave_prefixed(g$groups)
+    gr <- g$groups[!split$drop, ]
+    groups_txt <- if (nrow(gr) > 0) {
+      # 原文： 開頭  |  直欄
+      shown <- paste0(utils::head(gr$prefix, 3), " \u958b\u982d ", big(utils::head(gr$n, 3)), " \u76f4\u6b04")
+      # 欄名結尾像波次（w1、t2、wave3…）才說「分波次」；emo1…emo8 這種是題號，只說「同一開頭」
+      wave <- reshape_groups_wave_like(gr)
+      # 原文：組分波次的直欄 | 組同一開頭的直欄
+      kind <- if (all(wave)) "\u7d44\u5206\u6ce2\u6b21\u7684\u76f4\u6b04" else "\u7d44\u540c\u4e00\u958b\u982d\u7684\u76f4\u6b04"
+      # 原文：；其中  |  組像分波次
+      part <- if (any(wave) && !all(wave)) paste0("\uff1b\u5176\u4e2d ", sum(wave), " \u7d44\u50cf\u5206\u6ce2\u6b21")
+      paste0(
+        # 原文：有  | （
+        "\u6709 ", nrow(gr), " ", kind, "\uff08", paste(shown, collapse = "\u3001"),
+        # 原文：… | ）
+        if (nrow(gr) > 3) "\u2026", part, "\uff09"
+      )
+    }
+    lead_txt <- if (any(split$drop)) paste0(
+      # 原文：；另有  | 有
+      if (nrow(gr) > 0) "\uff1b\u53e6\u6709 " else "\u6709 ",
+      # 原文： 直欄的開頭是波次（
+      big(split$n), " \u76f4\u6b04\u7684\u958b\u982d\u662f\u6ce2\u6b21\uff08",
+      # 原文：… | 、
+      paste0(utils::head(split$leads, 3), "\u2026", collapse = "\u3001"),
+      # 原文：、… | ）
+      if (length(split$leads) > 3) "\u3001\u2026", "\uff09"
+    )
     return(paste0(
       # 原文：目前看起來是寬格式：每個  |  一個橫列（ |  個），
       "\u76ee\u524d\u770b\u8d77\u4f86\u662f\u5bec\u683c\u5f0f\uff1a\u6bcf\u500b ", g$id_col, " \u4e00\u500b\u6a6b\u5217\uff08", big(g$n_ids), " \u500b\uff09\uff0c",
-      # 原文：有  | （
-      "\u6709 ", nrow(g$groups), " ", kind, "\uff08", paste(shown, collapse = "\u3001"),
-      # 原文：… | ）。通常要選「寬轉長」。
-      if (nrow(g$groups) > 3) "\u2026", part, "\uff09\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
+      groups_txt, lead_txt,
+      # 原文：。通常要選「寬轉長」。
+      "\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
     ))
   }
   # 原文：看不出是長格式還是寬格式： | 。可以換一個直欄當 ID 再看看。
   paste0("\u770b\u4e0d\u51fa\u662f\u9577\u683c\u5f0f\u9084\u662f\u5bec\u683c\u5f0f\uff1a", g$reason, "\u3002\u53ef\u4ee5\u63db\u4e00\u500b\u76f4\u6b04\u7576 ID \u518d\u770b\u770b\u3002")
+}
+
+#' 開頭是各波記號、後面接不同題目的一組（w1a2_t1、w1b14_1_t1、w2b16_1_t2…）
+#'
+#' pivot_name_groups() 會把這種直欄算成一組（w 開頭），其實是各波各題，不是同一組題。
+#' 算這種：開頭是 w、t、wave、time（可接 _），後面先接 1–3 位數字（波次），
+#' 至少有兩個不同的波次，而且去掉波次之後的名稱不只一種。
+#' T1_emo、T2_emo（去掉波次後都是 _emo）是同一組，不算。
+#' @param groups pivot_name_groups() 的結果
+#' @return list(drop = 每一組 TRUE/FALSE, leads = 這些組的波次開頭（例如 c("w1", "w2")），
+#'   n = 這些組裡開頭接波次的直欄數）
+#' @noRd
+reshape_groups_wave_prefixed <- function(groups) {
+  leads <- character(0)
+  n <- 0L
+  drop <- purrr::map_lgl(seq_len(nrow(groups)), function(i) {
+    p <- groups$prefix[i]
+    if (!grepl("^(w|t|wave|time)_?$", p, ignore.case = TRUE)) return(FALSE)
+    tails <- substring(groups$cols[[i]], nchar(p) + 1)
+    # 開頭後面直接接數字的直欄（W_t1 這種不接數字的，另有自己的一組）
+    lead <- grepl("^[0-9]{1,3}", tails)
+    if (sum(lead) < 2 || sum(!lead) >= sum(lead)) return(FALSE)
+    num <- as.integer(sub("^([0-9]{1,3}).*$", "\\1", tails[lead]))
+    rest <- sub("^[0-9]{1,3}", "", tails[lead])
+    if (length(unique(num)) < 2 || length(unique(rest)) < 2) return(FALSE)
+    leads <<- c(leads, paste0(p, sort(unique(num))))
+    n <<- n + sum(lead)
+    TRUE
+  })
+  list(drop = drop, leads = unique(leads), n = n)
 }
 
 #' 每一組直欄的欄名看起來是不是分波次（不是題號）
