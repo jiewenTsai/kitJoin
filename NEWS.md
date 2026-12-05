@@ -197,10 +197,9 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   rows or ID/text columns as "not found".
 * Missing values: the 1-9 notice suggests all large codes in the data, not just two.
 * Join and stack: the base R join code sorts by ID after turning it back into a number (1, 2, 10, not
-  1, 10, 2). In join, with "strip leading zeros", numeric IDs come back as numbers when that is
-  lossless. Stack does not change the ID type: when files store the ID differently, the stacked ID
-  stays text as before, so later pages see the same type. The 「調整順序」 link sits at the end of
-  the status box.
+  1, 10, 2). Neither page changes the ID type it gave before: with "strip leading zeros" the ID stays
+  text, and a stacked ID that files store differently stays text, so later pages see the same type.
+  The 「調整順序」 link sits at the end of the status box.
 * Reshape: the guess no longer calls all w1.../w2... columns one group; it says how many columns start
   with a wave code.
 

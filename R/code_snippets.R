@@ -538,10 +538,8 @@ code_ids_to_text <- function(f, idx, cols_by_file, out_cols) {
 #'
 #' 和 app 一樣（keys_restorable()）：第一個檔案是數字、結果裡每個值都能原樣轉回數字時才改。
 #' 不用轉（型別相同、型別未知、第一個檔案是文字）時 NULL。
-#' @param obj 結果的物件名稱（串接 joined、疊加 stacked）
-#' @param as_text TRUE：ID 一定轉成了文字（勾了去掉前導零、不分大小寫），型別相同也要改回
 #' @noRd
-code_ids_restore <- function(f, cols_by_file, out_cols, obj = "joined", as_text = FALSE) {
+code_ids_restore <- function(f, cols_by_file, out_cols) {
   if (is.null(f$types)) return(NULL)
   lines <- character(0)
   for (k in seq_along(out_cols)) {
@@ -549,9 +547,8 @@ code_ids_restore <- function(f, cols_by_file, out_cols, obj = "joined", as_text 
       type <- code_type_of(f, j, cols_by_file[[j]][k])
       if (is.na(type)) NA_character_ else sub("\\+labels$", "", type)
     }, character(1))
-    if (anyNA(kinds) || kinds[1] != "numeric") next
-    if (!isTRUE(as_text) && length(unique(kinds)) <= 1) next
-    target <- r_dollar(obj, out_cols[k])
+    if (anyNA(kinds) || length(unique(kinds)) <= 1 || kinds[1] != "numeric") next
+    target <- r_dollar("joined", out_cols[k])
     lines <- c(
       lines,
       paste0("id_num <- suppressWarnings(as.numeric(", target, "))"),
@@ -581,7 +578,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
   to_text <- code_ids_to_text(f, seq_along(f$obj), id_cols, by_vars)
   normalize <- code_normalize_ids(f, by_vars, id_normalize)
   if (!is.null(normalize)) to_text <- c(to_text, normalize)
-  restore <- code_ids_restore(f, id_cols, by_vars, as_text = !is.null(normalize))
+  restore <- if (is.null(normalize)) code_ids_restore(f, id_cols, by_vars)
   # base R：merge() 照文字排序（1、10、2…），ID 轉回數字後再照 ID 排一次
   restore_base <- if (!is.null(restore)) {
     c(

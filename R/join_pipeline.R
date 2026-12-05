@@ -44,12 +44,9 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   warnings <- character(0)
   dfs <- unify_id_names(dfs, id_cols, by_vars, names_shown)
   dfs <- clean_keys(dfs, by_vars)
-  # 第 1 個檔案轉成文字前的 ID：比對時轉成了文字（型別不一致、標準化），結果裡再改回它的型別
-  first_ids <- dfs[[1]][by_vars]
   if (length(id_normalize) > 0) {
     dfs <- normalize_keys(dfs, by_vars, id_normalize, keep_first = TRUE)
     notes <- c(notes, id_normalize_note(id_normalize))
-    norm_note_at <- length(notes)
   } else {
     # 只差在前導零或大小寫：照現在的設定會當成不同的人（流失、疊加頁用同一句：id_format_mismatch()）
     warnings <- c(warnings, id_normalize_warning(dfs, by_vars))
@@ -68,6 +65,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
         "\u6216\u56de\u539f\u6a94\u628a ID \u6539\u6210\u540c\u4e00\u7a2e\u683c\u5f0f\u3002"
       )
     }
+    first_ids <- dfs[[1]][by_vars]
     dfs <- keys_to_text(dfs, by_vars)
     # 說明等合併完、知道結果裡的 ID 能不能改回第 1 個檔案的型別再寫，先記下放在哪裡
     type_note_at <- length(notes)
@@ -136,17 +134,10 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   }
   result <- label_wave_suffix(result, dfs, wave_labels, by_vars)
   attr(result, "kit_absent_n") <- wave_absent_counts(result, dfs, suffixed, by_vars)
-  restore_cols <- character(0)
-  if (!is.null(conflict) || length(id_normalize) > 0) {
+  if (!is.null(conflict)) {
     # 結果裡的 ID 照第 1 個檔案的型別（和流失頁照前期一樣）：結果裡的值都能原樣轉回數字時改回數字
     restore_cols <- keys_restorable(result, first_ids, by_vars)
     result <- keys_restore_type(result, first_ids, restore_cols)
-  }
-  if (length(id_normalize) > 0 && length(restore_cols) > 0) {
-    # 原文：結果裡照第一個檔案用數字。
-    notes[norm_note_at] <- paste0(notes[norm_note_at], "\u7d50\u679c\u88e1\u7167\u7b2c\u4e00\u500b\u6a94\u6848\u7528\u6578\u5b57\u3002")
-  }
-  if (!is.null(conflict)) {
     # 原文：第一個檔案
     kept <- if (length(restore_cols) > 0) "\u7b2c\u4e00\u500b\u6a94\u6848"
     type_note <- if (numeric_like) {

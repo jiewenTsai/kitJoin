@@ -55,7 +55,7 @@ test_that("1 串接 base R：merge() 照文字排序，ID 轉回數字後再照 
   }
 })
 
-test_that("2 勾去前導零：每個檔案的 ID 都是數字時，結果照第一個檔案用數字；程式碼一樣", {
+test_that("2 勾去前導零：串接、疊加的 ID 照舊是文字（不改型別，免得影響後面各頁）；程式碼一樣", {
   # v_w1..3 的樣子：各檔 ID 欄名不同，都是數字
   v <- r12b_files(list(
     tibble::tibble(ID = haven::labelled(as.numeric(1:12), label = "ID"), q1 = 1:12),
@@ -65,38 +65,15 @@ test_that("2 勾去前導零：每個檔案的 ID 都是數字時，結果照第
   ids <- list("ID", "id", "sid")
   for (method in unname(KIT_JOIN_METHODS)) {
     out <- join_waves(v$dfs, v$files, v$f$wave, "ID", method, id_cols = ids, id_normalize = "zeros")
-    expect_true(is.numeric(out$result$ID), info = method)
-    expect_equal(attr(out$result$ID, "label"), "ID")
-    note <- grep("去掉前導零", out$notes, value = TRUE)
-    expect_length(note, 1)
-    expect_match(note, "結果裡照第一個檔案用數字。", fixed = TRUE)
+    expect_true(is.character(out$result$ID), info = method)
+    expect_false(any(grepl("用數字", out$notes, fixed = TRUE)), info = method)
     snip <- code_join(v$f, "ID", method, id_cols = ids, id_normalize = "zeros")
     for (style in c("tidy", "base")) {
       env <- r12b_run(v, snip, style)
-      expect_true(is.numeric(env$joined$ID), info = paste(method, style))
-      expect_equal(sort(as.numeric(env$joined$ID)), sort(as.numeric(out$result$ID)), info = paste(method, style))
+      expect_true(is.character(env$joined$ID), info = paste(method, style))
+      expect_setequal(env$joined$ID, as.vector(unclass(out$result$ID)))
     }
-    expect_false(is.unsorted(r12b_run(v, snip, "base")$joined$ID), info = method)
   }
-
-  # t_w1（數字）＋ t_w2（文字，值都是數字）：一樣改回數字
-  t <- r12b_files(list(
-    tibble::tibble(id = as.numeric(1:11), q = 1:11),
-    tibble::tibble(id = as.character(c(1:5, 12)), q = 1:6)
-  ))
-  out <- join_waves(t$dfs, t$files, t$f$wave, "id", "full_join", id_normalize = "zeros")
-  expect_true(is.numeric(out$result$id))
-  env <- r12b_run(t, code_join(t$f, "id", "full_join", id_normalize = "zeros"), "base")
-  expect_true(is.numeric(env$joined$id))
-  expect_equal(env$joined$id, sort(as.numeric(out$result$id)))
-
-  # 只在後面檔案出現的人寫 0013：不能原樣寫成數字，留文字，不說「用數字」
-  t2 <- t$dfs
-  t2[[2]]$id[6] <- "0013"
-  out <- join_waves(t2, t$files, t$f$wave, "id", "full_join", id_normalize = "zeros")
-  expect_true(is.character(out$result$id))
-  expect_true("0013" %in% out$result$id)
-  expect_false(any(grepl("用數字", out$notes, fixed = TRUE)))
 
   # z_w1 是文字 001：第一個檔案不是數字，照舊留文字
   z <- r12b_files(list(
