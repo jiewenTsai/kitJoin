@@ -193,7 +193,7 @@ test_that("3 有標籤的代碼以外還有沒有標籤的 97、999：代碼那�
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = kd_upload(path), tabs = "missing")
     found <- kd_text(output[["missing-codes_found"]])
-    expect_match(found, "你的檔案裡出現的代碼：7 跳答。你的檔案裡有像遺漏值代碼的值：97、999（沒有數值標籤說它們是遺漏值，請先確認不是真的值）", fixed = TRUE)
+    expect_match(found, "你的檔案裡出現的代碼：7 跳答。你的檔案裡有像遺漏值代碼的值：97、999（只算沒有數值標籤的直欄，請先確認不是真的值）", fixed = TRUE)
     session$setInputs(`missing-na_mode` = "labels", `missing-keywords` = kit_na_label_keywords_default())
     lf <- kd_text(output[["missing-label_found"]])
     expect_match(lf, "偵測到 3 個直欄有遺漏值標籤", fixed = TRUE)
@@ -233,23 +233,25 @@ test_that("3、4 一般資料（emo 這種）：不出現新的句子", {
   })
 })
 
-test_that("4 依標籤、有換到格子：也說範圍內沒換的 7 跳答；換的格子不變", {
+test_that("4 依標籤、有換到格子：7 跳答（同欄有 97 不知道）第十五輪起照樣換掉，97 留著；範圍內那一句不出現", {
+  # 第十五輪（使用者同意改資料）：97 不知道不算選項上界，7 沒有上網過_跳答 算代碼
   d <- r14f_tdc()
   path <- r14f_write(list(d), "tdc.sav")
-  n98 <- sum(vapply(d[c("q1", "q2", "q3")], function(x) sum(as.numeric(x) %in% c(98, 99)), numeric(1)))
+  n_rep <- sum(vapply(d[c("q1", "q2", "q3")], function(x) sum(as.numeric(x) %in% c(7, 98, 99)), numeric(1)))
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = kd_upload(path), tabs = "missing")
     session$setInputs(`missing-na_mode` = "labels", `missing-keywords` = kit_na_label_keywords_default(),
                       `missing-run` = 1)
     st <- kd_text(output[["missing-status"]])
-    expect_match(st, paste0("共替換 ", n98, " 格為 NA"), fixed = TRUE)
-    expect_match(st, "依數值標籤：標籤含上面關鍵字的值（7 沒有上網過_跳答）在同一直欄其他選項的範圍內，可能是真的答案，所以沒有換成 NA，處理後的資料裡還留著這些值。", fixed = TRUE)
+    expect_match(st, paste0("共替換 ", n_rep, " 格為 NA"), fixed = TRUE)
+    expect_match(st, "q1（7）、q2（7）、q3（7）", fixed = TRUE)
+    expect_no_match(st, "範圍", fixed = TRUE)
     expect_no_match(st, "改用「依代碼清單」填這個代碼", fixed = TRUE)
     expect_match(output[["missing-result"]]$html, "下載處理後的檔案")
     session$setInputs(`missing-view_file` = "1")
     out <- utils::read.csv(kit_test_download_file(session, "missing-download_csv"))
-    expect_true(all(c(7, 97) %in% out$q1))
-    expect_false(any(out$q1 %in% c(98, 99)))
+    expect_true(97 %in% out$q1)
+    expect_false(any(out$q1 %in% c(7, 98, 99)))
   })
 })
 

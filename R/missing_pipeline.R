@@ -76,6 +76,15 @@ parse_na_keywords <- function(text) {
   unique(parts[nzchar(parts)])
 }
 
+#' 數字是不是一串 9 的代碼樣子（95–99、995–999、9995…；和 kit_example_missing_codes() 同一個樣子）
+#' @noRd
+na_nine_run <- function(values) {
+  v <- suppressWarnings(as.numeric(values))
+  out <- !is.na(v) & v >= 95 & v == round(v)
+  out[out] <- grepl("^9+[5-9]$", sprintf("%.0f", v[out]))
+  out
+}
+
 #' 依數值標籤找出某一欄的遺漏值代碼
 #'
 #' 標籤含任一關鍵字的值才算；數值欄另外要求代碼是負數，或大於其他所有標籤的值
@@ -93,7 +102,11 @@ label_na_codes_of <- function(x, keywords) {
   if (is.numeric(values) && any(is_na)) {
     code_like <- is_na | grepl(na_keyword_pattern(parse_na_keywords(kit_na_label_keywords_default())),
                                names(labels), ignore.case = TRUE, perl = TRUE)
-    top <- max(c(-Inf, values[!code_like]))
+    # 第十五輪（使用者同意改資料）：標籤不是遺漏值字、但數字是一串 9 的代碼（「97 不知道或不清楚」）
+    # 不算「其他選項」的上界。同一直欄的「95 不適用」「7 跳答」因此算代碼；97 本身照舊留著
+    # （沒有其他一般選項時照舊用 97 當上界）
+    real <- !code_like & !na_nine_run(values)
+    top <- max(c(-Inf, values[if (any(real)) real else !code_like]))
     is_na <- is_na & (values < 0 | values > top)
   }
   if (!any(is_na)) return(NULL)
@@ -151,6 +164,64 @@ label_na_in_range <- function(dfs, keywords, exclude = character(0), max = 6L) {
     }
   }
   utils::head(out, max)
+}
+
+#' 範圍內沒換的值，逐直欄：給狀態框說清楚是哪些直欄、為什麼留著（第十五輪）
+#'
+#' 和 label_na_in_range() 同一條規則（label_na_codes_of()），只多記直欄、格數和擋住它的值：
+#' blocker 是同一直欄比它大、又不當成遺漏值的有標籤代碼都是一串 9 的樣子（「97 不知道或不清楚」）時，
+#' 寫那個代碼（「95 不適用」因為同欄有 97 不知道才留著）；比它大的是一般選項（「1 沒有_請跳答」
+#' 下面還有「2 有」）時是 ""。只說明，不改哪些格子會換。
+#' @return data.frame(col, text, blocker, n)；沒有時 0 列
+#' @noRd
+label_na_in_range_info <- function(dfs, keywords, exclude = character(0)) {
+  empty <- data.frame(col = character(0), text = character(0), blocker = character(0), n = integer(0),
+                      stringsAsFactors = FALSE)
+  if (length(keywords) == 0) return(empty)
+  pattern <- na_keyword_pattern(keywords)
+  code_word <- na_keyword_pattern(parse_na_keywords(kit_na_label_keywords_default()))
+  memo <- new.env(parent = emptyenv())
+  rows <- list()
+  for (df in dfs) {
+    for (col in setdiff(names(df), c(exclude, guess_id_cols(names(df))))) {
+      x <- df[[col]]
+      lab <- attr(x, "labels", exact = TRUE)
+      if (length(lab) == 0 || !is.numeric(lab)) next
+      key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
+      if (!exists(key, envir = memo, inherits = FALSE)) {
+        values <- as.vector(unclass(lab))
+        hit <- grepl(pattern, names(lab), ignore.case = TRUE, perl = TRUE)
+        taken <- unname(label_na_codes_of(x, keywords))
+        skipped <- which(hit & !(values %in% taken))
+        info <- NULL
+        if (length(skipped) > 0) {
+          others <- !(hit | grepl(code_word, names(lab), ignore.case = TRUE, perl = TRUE))
+          info <- lapply(skipped, function(s) {
+            above <- which(others & values > values[s])
+            nines <- values[above] >= 95 & values[above] == round(values[above]) &
+              grepl("^9+[5-9]$", sprintf("%.0f", values[above]))
+            blocker <- if (length(above) > 0 && all(nines)) {
+              b <- above[which.min(values[above])]
+              paste(num_to_text(values[b]), trimws(names(lab)[b]))
+            } else {
+              ""
+            }
+            list(value = values[s], text = paste(num_to_text(values[s]), trimws(names(lab)[s])), blocker = blocker)
+          })
+        }
+        assign(key, info, envir = memo)
+      }
+      info <- get(key, envir = memo, inherits = FALSE)
+      if (is.null(info)) next
+      v <- as.numeric(unclass(x))
+      for (it in info) {
+        rows[[length(rows) + 1]] <- data.frame(col = col, text = it$text, blocker = it$blocker,
+                                               n = sum(v == it$value, na.rm = TRUE), stringsAsFactors = FALSE)
+      }
+    }
+  }
+  if (length(rows) == 0) return(empty)
+  do.call(rbind, rows)
 }
 
 #' 各欄依數值標籤的遺漏值代碼
@@ -310,6 +381,8 @@ count_code_cells <- function(
 #' @param hits code_hits_by_col() 的結果（dfs 是原始上傳的資料時才給）
 #' @param max 最多列幾個
 #' @param labels FALSE 時只列數字（「8888、9999」），不附標籤
+#' @param safe_small TRUE 時（② 代碼框下面那一行，第十五輪）也列標籤標成遺漏的 1–9 代碼（「7 跳答」），
+#'   但只列每個出現這個值的直欄都把它標成遺漏值的（照著填進代碼清單也不會換掉別的直欄的真答案）
 #' @return 文字；沒有找到時 ""
 #' @noRd
 na_codes_found_text <- function(
@@ -317,7 +390,8 @@ na_codes_found_text <- function(
     keywords = parse_na_keywords(kit_na_label_keywords_default()),
     hits = NULL,
     max = 4L,
-    labels = TRUE) {
+    labels = TRUE,
+    safe_small = FALSE) {
   codes <- parse_na_codes(kit_na_codes_default())$codes
   use_hits <- !is.null(hits) && length(hits) == length(dfs)
   found <- numeric(0)
@@ -354,6 +428,10 @@ na_codes_found_text <- function(
   # 1–9 的代碼（「7 沒有上網過_跳答」）可能是一般選項：有其他代碼時不拿來當例子
   big <- found[!(found >= 1 & found <= 9)]
   shown <- utils::head(if (length(big) > 0) big else found, max)
+  if (isTRUE(safe_small) && length(big) > 0) {
+    small <- na_small_codes_safe(dfs, found[found >= 1 & found <= 9], keywords)
+    if (length(small) > 0) shown <- sort(c(small, shown))
+  }
   with_labels <- isTRUE(labels)
   text <- vapply(shown, function(v) {
     lab <- if (with_labels) found_labels[as.character(v)] else NA_character_
@@ -361,6 +439,36 @@ na_codes_found_text <- function(
   }, character(1))
   # 原文：、 | …
   paste0(paste(text, collapse = "\u3001"), if (length(found) > length(shown)) "\u2026" else "")
+}
+
+#' 1–9 的代碼裡，每個出現這個值的直欄（不含 ID 欄）都用數值標籤標成遺漏值的（label_na_codes_of()）
+#'
+#' 這種代碼填進代碼清單，只會換掉標成遺漏的格子；有任何直欄把它當一般答案（1–6 分的 6、沒有標籤的 7）就不列。
+#' @return 數值向量；沒有時 numeric(0)
+#' @noRd
+na_small_codes_safe <- function(dfs, codes, keywords) {
+  if (length(codes) == 0 || length(keywords) == 0) return(numeric(0))
+  ok <- rep(TRUE, length(codes))
+  memo <- new.env(parent = emptyenv())
+  for (df in dfs) {
+    for (col in setdiff(names(df), guess_id_cols(names(df)))) {
+      x <- df[[col]]
+      if (!is.numeric(x)) next
+      here <- codes %in% as.numeric(unclass(x))
+      if (!any(here & ok)) next
+      lab <- attr(x, "labels", exact = TRUE)
+      taken <- numeric(0)
+      if (length(lab) > 0 && is.numeric(lab)) {
+        key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
+        if (!exists(key, envir = memo, inherits = FALSE)) {
+          assign(key, as.numeric(unname(label_na_codes_of(x, keywords))), envir = memo)
+        }
+        taken <- get(key, envir = memo, inherits = FALSE)
+      }
+      ok <- ok & !(here & !(codes %in% taken))
+    }
+  }
+  codes[ok]
 }
 
 #' 資料裡遺漏值代碼的標籤字（不含 ID 欄）：「不適用」「未填答」

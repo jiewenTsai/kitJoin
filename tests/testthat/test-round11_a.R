@@ -215,7 +215,8 @@ test_that("4. 例子先用 1–9 以外的代碼；只有 1–9 時才用", {
     session$setInputs(`upload-files` = r11a_up_df(p))
     expect_equal(session$userData$kit_found_codes()$numbers, "99…")
     session$setInputs(tabs = "missing")
-    expect_match(r11a_text(output[["missing-codes_found"]]), "出現的代碼：99 遺漏值", fixed = TRUE)
+    # 第十五輪：② 代碼框下面那一行也列每個直欄都標成遺漏的 1–9 代碼（照著填才會換掉）；上傳頁的例子照舊
+    expect_match(r11a_text(output[["missing-codes_found"]]), "出現的代碼：7 沒有上網過_跳答、99 遺漏值", fixed = TRUE)
   })
 })
 

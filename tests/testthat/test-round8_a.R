@@ -115,7 +115,7 @@ test_that("3. 標籤模式只填「不適用」：8888 算代碼；落在選項�
                       `missing-exclude_cols` = "id")
     expect_match(output[["missing-label_found"]]$html, "數值標籤含這些字的值（3 不適用）在其他選項的範圍內")
     session$setInputs(`missing-run` = 1)
-    expect_match(output[["missing-status"]]$html, "標籤含上面關鍵字的值（3 不適用）在其他選項的範圍內，可能是真的答案")
+    expect_match(output[["missing-status"]]$html, "標籤含上面關鍵字的值（3 不適用）在其他選項的範圍內，照範圍規則當成答案")
   })
 })
 

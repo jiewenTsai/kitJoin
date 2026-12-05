@@ -1671,6 +1671,14 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       code_note = KIT_CODE_NOTE_JOIN
     )
     clear_error_on_new_files(tab, files)
+    # 資料來源是 ④ 疊加的結果：疊加的結果變了（回上傳改波次名稱、再疊加一次）就拿掉上一次的【停下來】
+    # （第十五輪；只清訊息，和 clear_error_on_new_files() 一樣）
+    shiny::observeEvent(stack_res(), {
+      if (identical(shiny::isolate(input$source), "stack") &&
+          identical(shiny::isolate(tab$status())$state, "error")) {
+        tab$status(kit_status())
+      }
+    }, ignoreInit = TRUE, ignoreNULL = FALSE)
     result <- tab$result
     kit_store_release(session, result, "kitsdata")
 

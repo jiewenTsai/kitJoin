@@ -279,8 +279,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
         if (length(in_range) > 0) {
           return(kit_callout(
             warn = TRUE,
-            # 原文：數值標籤含這些字的值（ | 、 | ）在其他選項的範圍內，可能是真的答案，所以不當成遺漏值代碼；按「執行轉換」不會換掉任何格子。要換的話，請改用「依代碼清單」填這個代碼。
-            paste0("\u6578\u503c\u6a19\u7c64\u542b\u9019\u4e9b\u5b57\u7684\u503c\uff08", paste(in_range, collapse = "\u3001"), "\uff09\u5728\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u53ef\u80fd\u662f\u771f\u7684\u7b54\u6848\uff0c\u6240\u4ee5\u4e0d\u7576\u6210\u907a\u6f0f\u503c\u4ee3\u78bc\uff1b\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u4e0d\u6703\u63db\u6389\u4efb\u4f55\u683c\u5b50\u3002\u8981\u63db\u7684\u8a71\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u586b\u9019\u500b\u4ee3\u78bc\u3002")
+            # 原文：數值標籤含這些字的值（ | 、 | ）在其他選項的範圍內，照範圍規則當成答案，所以不當成遺漏值代碼；按「執行轉換」不會換掉任何格子。要換的話，請改用「依代碼清單」填這個代碼。
+            paste0("\u6578\u503c\u6a19\u7c64\u542b\u9019\u4e9b\u5b57\u7684\u503c\uff08", paste(in_range, collapse = "\u3001"), "\uff09\u5728\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\uff0c\u6240\u4ee5\u4e0d\u7576\u6210\u907a\u6f0f\u503c\u4ee3\u78bc\uff1b\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u4e0d\u6703\u63db\u6389\u4efb\u4f55\u683c\u5b50\u3002\u8981\u63db\u7684\u8a71\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u586b\u9019\u500b\u4ee3\u78bc\u3002")
           ))
         }
         return(kit_callout(
@@ -454,7 +454,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
           mode = mode(),
           all_excluded = all_excluded,
           # 依數值標籤：標籤含關鍵字、但在其他選項範圍內而沒換的值（「3 不適用」）
-          in_range = if (mode() == "labels") label_na_in_range(files$data(), keywords(), exclude)
+          in_range = if (mode() == "labels") label_na_in_range(files$data(), keywords(), exclude),
+          # 同上，逐直欄（直欄、格數、擋住它的「97 不知道」）：有換到格子時狀態框用（na_in_range_text()）
+          in_range_info = if (mode() == "labels") label_na_in_range_info(files$data(), keywords(), exclude)
         )
       },
       done = done_status <- function(res) {
@@ -482,8 +484,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
             # 原文：沒有任何格子換成 NA。
             "\u6c92\u6709\u4efb\u4f55\u683c\u5b50\u63db\u6210 NA\u3002",
             if (identical(res$mode, "labels") && length(res$in_range) > 0) {
-              # 原文：依數值標籤：標籤含上面關鍵字的值（ | 、 | ）在其他選項的範圍內，可能是真的答案，所以沒有換成 NA。要換的話，請改用「依代碼清單」填這個代碼。
-              paste0("\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08", paste(res$in_range, collapse = "\u3001"), "\uff09\u5728\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u53ef\u80fd\u662f\u771f\u7684\u7b54\u6848\uff0c\u6240\u4ee5\u6c92\u6709\u63db\u6210 NA\u3002\u8981\u63db\u7684\u8a71\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u586b\u9019\u500b\u4ee3\u78bc\u3002")
+              # 原文：依數值標籤：標籤含上面關鍵字的值（ | 、 | ）在其他選項的範圍內，照範圍規則當成答案，所以沒有換成 NA。要換的話，請改用「依代碼清單」填這個代碼。
+              paste0("\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08", paste(res$in_range, collapse = "\u3001"), "\uff09\u5728\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\uff0c\u6240\u4ee5\u6c92\u6709\u63db\u6210 NA\u3002\u8981\u63db\u7684\u8a71\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u586b\u9019\u500b\u4ee3\u78bc\u3002")
             } else if (identical(res$mode, "labels")) {
               # 原文：依數值標籤：沒有標籤含上面關鍵字的值，請把資料裡遺漏值代碼的標籤字加進關鍵字，或改用「依代碼清單」。
               "\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6c92\u6709\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff0c\u8acb\u628a\u8cc7\u6599\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5b57\u52a0\u9032\u95dc\u9375\u5b57\uff0c\u6216\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
@@ -497,16 +499,7 @@ mod_missing_server <- function(id, files, goto = NULL) {
         }
         # 依數值標籤、有換到格子：標籤含關鍵字、但在範圍內而沒換的值（同一欄有「97 不知道」時的「7 跳答」）
         # 也要說（一格都沒換時在上面 none 那一句說）。只說明，不叫人改用代碼清單（會套到每一個直欄）
-        in_range_msg <- if (is.null(none) && identical(res$mode, "labels") && length(res$in_range) > 0) {
-          paste0(
-            # 原文：依數值標籤：標籤含上面關鍵字的值（
-            "\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08",
-            # 原文：、
-            paste(res$in_range, collapse = "\u3001"),
-            # 原文：）在同一直欄其他選項的範圍內，可能是真的答案，所以沒有換成 NA，處理後的資料裡還留著這些值。
-            "\uff09\u5728\u540c\u4e00\u76f4\u6b04\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u53ef\u80fd\u662f\u771f\u7684\u7b54\u6848\uff0c\u6240\u4ee5\u6c92\u6709\u63db\u6210 NA\uff0c\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u88e1\u9084\u7559\u8457\u9019\u4e9b\u503c\u3002"
-          )
-        }
+        in_range_msg <- if (is.null(none) && identical(res$mode, "labels")) na_in_range_text(res$in_range_info)
         # 轉完還有像遺漏值代碼的格子（例如只填了 9999，8888 不適用還在）：黃色提醒
         left <- res$left
         left_msg <- if (is.null(none) && !is.null(left) && left$n > 0) {
@@ -608,7 +601,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
           ))
         }
       }
-      found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L)
+      # 依代碼清單：也列每個直欄都標成遺漏的 1–9 代碼（「7 跳答」），照著填才會換掉（第十五輪）
+      found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L,
+                                   safe_small = !identical(mode, "labels"))
       # 和代碼框下面那一行同一套說法（na_unlabelled_code_text()）
       if (!nzchar(found)) return(na_unlabelled_code_text(dfs))
       paste0(
@@ -642,7 +637,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
     output$codes_found <- shiny::renderUI({
       dfs <- files$data()
       if (length(dfs) == 0) return(NULL)
-      found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L)
+      # 也列每個直欄都標成遺漏的 1–9 代碼（「7 跳答」）：這一行在「依代碼清單」才看得到，照著填才會換掉（第十五輪）
+      found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L,
+                                   safe_small = TRUE)
       # 沒有常用代碼、也沒有標籤標成遺漏的值時，用「依代碼清單」選項例子同一套候選（一串 9、比其他值都大），
       # 才不會這裡說「沒有找到」、選項卻寫「例如 97、99」
       runs <- if (!nzchar(found)) na_unlabelled_code_text(dfs) else ""
@@ -962,22 +959,47 @@ na_small_codes <- function(dfs, converted, keywords) {
 # 沒有常用代碼、也沒有標籤標成遺漏的值時，資料裡像遺漏值代碼的值（kit_example_missing_codes() 的一串 9）：
 # 「你的檔案裡有像遺漏值代碼的值：97、999（…請先確認…）」；沒有時 ""
 # skip：已經在「你的檔案裡出現的代碼」列出來的代碼（na_listed_code_values()）：不再列，只留沒有標籤的
+# 第十五輪：每一個出現的直欄都有數值標籤的值（TDCYP 的「97 不知道或不清楚」）不列，
+# 才不會把有標籤的值說成「沒有數值標籤說它們是遺漏值」
 na_unlabelled_code_text <- function(dfs, skip = NULL) {
   ex <- if (is.null(skip)) {
     kit_example_missing_codes(dfs, n = 6, fallback = character(0))
   } else {
     all <- kit_example_missing_codes(dfs, n = Inf, fallback = character(0))
-    utils::head(all[!suppressWarnings(as.numeric(all)) %in% skip], 6)
+    all <- all[!suppressWarnings(as.numeric(all)) %in% skip]
+    all[na_has_unlabelled(dfs, all)]
   }
+  if (is.null(skip)) ex <- ex[na_has_unlabelled(dfs, ex)]
+  ex <- utils::head(ex, 6)
   if (length(ex) == 0) return("")
   paste0(
     # 原文：你的檔案裡有像遺漏值代碼的值：
     "\u4f60\u7684\u6a94\u6848\u88e1\u6709\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u503c\uff1a",
     # 原文：、
     paste(ex, collapse = "\u3001"),
-    # 原文：（沒有數值標籤說它們是遺漏值，請先確認不是真的值）
-    "\uff08\u6c92\u6709\u6578\u503c\u6a19\u7c64\u8aaa\u5b83\u5011\u662f\u907a\u6f0f\u503c\uff0c\u8acb\u5148\u78ba\u8a8d\u4e0d\u662f\u771f\u7684\u503c\uff09"
+    # 第十五輪：有標籤的直欄不算（TDCYP 的 97 多半有「不知道或不清楚」標籤），說清楚只算沒有標籤的直欄
+    # 原文：（只算沒有數值標籤的直欄，請先確認不是真的值）
+    "\uff08\u53ea\u7b97\u6c92\u6709\u6578\u503c\u6a19\u7c64\u7684\u76f4\u6b04\uff0c\u8acb\u5148\u78ba\u8a8d\u4e0d\u662f\u771f\u7684\u503c\uff09"
   )
+}
+
+# values（文字，「97」）各自有沒有出現在某個直欄（不含 ID 欄）、而那個直欄沒有這個值的數值標籤
+# （給 na_unlabelled_code_text()：只有標籤是「97 不知道」的 97 不算沒有標籤）
+na_has_unlabelled <- function(dfs, values) {
+  num <- suppressWarnings(as.numeric(values))
+  out <- rep(FALSE, length(values))
+  if (length(values) == 0) return(out)
+  for (df in dfs) {
+    for (col in setdiff(names(df), guess_id_cols(names(df)))) {
+      x <- df[[col]]
+      if (!is.numeric(x) || all(out)) next
+      lab <- attr(x, "labels", exact = TRUE)
+      labelled <- if (length(lab) > 0 && is.numeric(lab)) num %in% as.numeric(unclass(lab)) else rep(FALSE, length(num))
+      todo <- !out & !labelled & !is.na(num)
+      if (any(todo)) out[todo] <- num[todo] %in% as.numeric(unclass(x))
+    }
+  }
+  out
 }
 
 # 「你的檔案裡出現的代碼」會列的代碼：常用代碼，以及數值標籤標成遺漏的值（預設關鍵字和使用者填的關鍵字）
@@ -1005,6 +1027,47 @@ na_unlabelled_extra <- function(dfs, keywords = character(0)) {
   extra <- na_unlabelled_code_text(dfs, skip = na_listed_code_values(dfs, keywords))
   # 原文：。
   if (nzchar(extra)) paste0("\u3002", extra) else ""
+}
+
+# 依數值標籤、有換到格子時：範圍內沒換、資料裡還留著的值（label_na_in_range_info()）；沒有時 NULL
+# 第十五輪：不再說「可能是真的答案」。「95 不適用」留著是因為同一直欄有不當成遺漏值的「97 不知道」：
+# 說是哪些直欄、真正的原因，請使用者分析前先檢查。只說明，不叫人改用代碼清單（會套到每一個直欄，
+# 體重 95–99 這種真值也會換掉）。
+na_in_range_text <- function(info) {
+  if (is.null(info) || nrow(info) == 0) return(NULL)
+  info <- info[info$n > 0, , drop = FALSE]
+  if (nrow(info) == 0) return(NULL)
+  # 原文：、 | …
+  few <- function(x, k) paste0(paste(utils::head(x, k), collapse = "\u3001"), if (length(x) > k) "\u2026" else "")
+  a <- info[nzchar(info$blocker), , drop = FALSE]
+  b <- info[!nzchar(info$blocker), , drop = FALSE]
+  part_a <- if (nrow(a) > 0) {
+    cols <- unique(a$col)
+    paste0(
+      # 原文：、
+      paste(utils::head(cols, 4), collapse = "\u3001"),
+      # 原文：等  |  個直欄 |  這些直欄
+      if (length(cols) > 4) paste0(" \u7b49 ", kit_num(length(cols)), " \u500b\u76f4\u6b04") else " \u9019\u4e9b\u76f4\u6b04",
+      # 原文：還有不當成遺漏值的代碼（
+      "\u9084\u6709\u4e0d\u7576\u6210\u907a\u6f0f\u503c\u7684\u4ee3\u78bc\uff08", few(unique(a$blocker), 2),
+      # 原文：），比它小的有標籤代碼照範圍規則當成答案留著，沒有換成 NA：
+      "\uff09\uff0c\u6bd4\u5b83\u5c0f\u7684\u6709\u6a19\u7c64\u4ee3\u78bc\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\u7559\u8457\uff0c\u6c92\u6709\u63db\u6210 NA\uff1a",
+      # 原文：（共  |  格）。分析前請先檢查這些直欄。
+      few(unique(a$text), 3), "\uff08\u5171 ", kit_num(sum(a$n)), " \u683c\uff09\u3002\u5206\u6790\u524d\u8acb\u5148\u6aa2\u67e5\u9019\u4e9b\u76f4\u6b04\u3002"
+    )
+  }
+  part_b <- if (nrow(b) > 0) {
+    paste0(
+      # 原文：標籤含上面關鍵字的值（
+      "\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08", few(unique(b$text), 2),
+      # 原文：）在同一直欄其他選項的範圍內，照範圍規則當成答案留著，沒有換成 NA（
+      "\uff09\u5728\u540c\u4e00\u76f4\u6b04\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\u7559\u8457\uff0c\u6c92\u6709\u63db\u6210 NA\uff08",
+      # 原文： 個直欄，共  |  格）。
+      kit_num(length(unique(b$col))), " \u500b\u76f4\u6b04\uff0c\u5171 ", kit_num(sum(b$n)), " \u683c\uff09\u3002"
+    )
+  }
+  # 原文：依數值標籤：
+  paste0("\u4f9d\u6578\u503c\u6a19\u7c64\uff1a", part_a, part_b)
 }
 
 # 狀態框第一行：1–9 的代碼被換成空白的直欄，最多列 KIT_SMALL_CODE_COLS 個；沒有時 NULL

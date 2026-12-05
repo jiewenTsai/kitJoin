@@ -187,6 +187,16 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Fifteenth round: in-range rule (approved data change)
+
+* Missing values, labels mode: a labelled code that is not treated as missing (for example 97 不知道)
+  no longer sets the top of the answer range. Labelled missing codes between the answers and it (95
+  不適用, 7 跳答) are now replaced like other labelled missing codes; 97 不知道 still stays. On TDCYP this
+  replaces 771 more cells of 95 不適用 in four columns; emo and ord are unchanged.
+* The in-range sentence names the codes the rule still keeps and the reason; the code line lists
+  labelled 1-9 missing codes that are safe to enter; the unlabelled-code sentence counts only columns
+  without labels. kits clears the old stop message when the stack result changes.
+
 ## Fourteenth round: wording follow-up
 
 * kits: a single multi-wave wide file now points to its own 「轉成一個橫列一個波次」 button; a stack result
