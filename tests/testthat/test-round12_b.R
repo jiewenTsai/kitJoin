@@ -41,7 +41,8 @@ test_that("1 串接 base R：merge() 照文字排序，ID 轉回數字後再照 
     app <- join_waves(x$dfs, x$files, x$f$wave, "id", method)$result
     expect_true(is.numeric(app$id))
     snip <- code_join(x$f, "id", method)
-    expect_match(snip$base, "merge() 照文字排序（1、10、2…）：ID 轉回數字後再照 ID 排一次", fixed = TRUE)
+    # 第十三輪：註解改成兩種情形都說（ID 留文字時照文字排）
+    expect_match(snip$base, "上面轉回數字時照數字排（1、2…10）；留文字時照文字排（1、10、2…）", fixed = TRUE)
     expect_match(snip$base, "joined <- joined[order(joined$id), ]", fixed = TRUE)
     expect_no_match(snip$tidy, "order(joined", fixed = TRUE)
     for (style in c("tidy", "base")) {

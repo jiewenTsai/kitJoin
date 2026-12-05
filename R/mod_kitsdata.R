@@ -349,10 +349,23 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         unit <- if (identical(tolower(det$token %||% ""), "m")) "month" else "index"
         shiny::updateSelectInput(session, "wave_unit", selected = unit)
       }
+      # 波次欄取出的數字（t1 → 1）是波次序號；M12 這種才是月
+      if (identical(t$kind, "wave_num")) {
+        i <- match(t$key, base()$keys)
+        det <- if (is.na(i)) NULL else detect()[[i]]$wave_num
+        if (!is.null(det) && !any(grepl("^[Mm]", det$examples))) {
+          shiny::updateSelectInput(session, "wave_unit", selected = "index")
+        }
+      }
     })
-    detect <- shiny::reactive(lapply(base()$dfs, function(df) list(
-      pivot = kits_detect_wave_suffix(names(df)), wave_num = kits_detect_wave_text(df)
-    )))
+    # 已經有波次直欄的檔案（④ 疊加的結果一定有）不是多波寬檔：只提「取出數字當時間點」
+    detect <- shiny::reactive({
+      wave_col <- if (use_stack()) stack_res()$wave_col else NULL
+      lapply(base()$dfs, function(df) list(
+        pivot = if (kits_has_wave_col(names(df), wave_col)) NULL else kits_detect_wave_suffix(names(df)),
+        wave_num = kits_detect_wave_text(df, wave_col)
+      ))
+    })
     # 整理（多波寬檔轉成一列一個波次）可能要幾秒：切到這一頁才做，資料或整理改了才重做
     kits_visible <- kit_tab_visible(session, "kitsdata")
     src_rv <- shiny::reactiveVal(list(keys = character(0), names = character(0), dfs = list(),
@@ -372,8 +385,14 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       for (i in seq_along(tf)) {
         t <- tf[[i]]
         if (is.null(t)) next
+        # 整理出錯（例如各波同一題的型別不同）：資料照原樣，訊息在 shape_ui（不讓 session 關掉）
+        applied <- tryCatch(kits_source_apply(b$dfs[[i]], t$kind, t$det), error = function(e) NULL)
+        if (is.null(applied)) {
+          tf[i] <- list(NULL)
+          next
+        }
         if (t$kind == "pivot") tf[[i]]$det$zap_cols <- kits_wave_zap_cols(b$dfs[[i]], t$det)
-        b$dfs[[i]] <- kits_source_apply(b$dfs[[i]], t$kind, t$det)
+        b$dfs[[i]] <- applied
         b$keys[i] <- paste0(b$keys[i], "__", t$kind)
       }
       b$tf <- tf
@@ -424,7 +443,16 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       out <- purrr::pmap(list(b$keys, b$names, d, b$dfs), function(key, name, det, df) {
         kind <- on[[key]]
         if (!is.null(kind) && !is.null(det[[kind]])) {
-          applied <- kits_source_apply(df, kind, det[[kind]])
+          applied <- tryCatch(kits_source_apply(df, kind, det[[kind]]), error = function(e) e)
+          if (inherits(applied, "error")) return(shiny::tags$div(
+            class = "kit-callout kit-callout-warn",
+            shiny::tags$strong(name),
+            # 原文：：沒辦法這樣整理（ | ）。資料照原樣，沒有改。
+            paste0("\uff1a\u6c92\u8fa6\u6cd5\u9019\u6a23\u6574\u7406\uff08", kits_error_text(applied), "\uff09\u3002\u8cc7\u6599\u7167\u539f\u6a23\uff0c\u6c92\u6709\u6539\u3002"),
+            " ",
+            # 原文：還原
+            tf_btn(key, "off", "\u9084\u539f", "btn-link btn-sm")
+          ))
           return(shiny::tags$div(
             class = "kit-callout",
             shiny::tags$strong(name), "\uff1a",
@@ -634,12 +662,19 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     # 單一世代、單一波次：世代與時間點先填好了
     output$single_note <- shiny::renderUI({
       if (!isTRUE(attr(guess(), "single"))) return(NULL)
+      wt <- if (length(dfs()) == 1) kits_display_sort(kits_name_wave_tags(names(dfs()[[1]]))) else character(0)
       shiny::tags$small(
         class = "kit-hint",
         # 原文：只有一個檔案、檔案裡沒有世代與波次：世代先填 S1、時間點先填 0。
         "\u53ea\u6709\u4e00\u500b\u6a94\u6848\u3001\u6a94\u6848\u88e1\u6c92\u6709\u4e16\u4ee3\u8207\u6ce2\u6b21\uff1a\u4e16\u4ee3\u5148\u586b S1\u3001\u6642\u9593\u9ede\u5148\u586b 0\u3002",
         # 原文：kitsUI 要這兩直欄，這裡只用來組列次編號；只有一次施測的研究不用改，要改也可以。
-        "kitsUI \u8981\u9019\u5169\u76f4\u6b04\uff0c\u9019\u88e1\u53ea\u7528\u4f86\u7d44\u5217\u6b21\u7de8\u865f\uff1b\u53ea\u6709\u4e00\u6b21\u65bd\u6e2c\u7684\u7814\u7a76\u4e0d\u7528\u6539\uff0c\u8981\u6539\u4e5f\u53ef\u4ee5\u3002"
+        "kitsUI \u8981\u9019\u5169\u76f4\u6b04\uff0c\u9019\u88e1\u53ea\u7528\u4f86\u7d44\u5217\u6b21\u7de8\u865f\uff1b\u53ea\u6709\u4e00\u6b21\u65bd\u6e2c\u7684\u7814\u7a76\u4e0d\u7528\u6539\uff0c\u8981\u6539\u4e5f\u53ef\u4ee5\u3002",
+        # 直欄名稱帶著兩種以上的波次記號（串接的結果：w1b14_1_t1、w2b16_1_t2）
+        if (length(wt) >= 2) {
+          # 原文：這個檔案的直欄帶著波次記號（_ | 、_ | …）。要分波次的話，請改用各波的原檔，或 ④ 疊加的結果。
+          paste0("\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u5e36\u8457\u6ce2\u6b21\u8a18\u865f\uff08_", wt[1], "\u3001_", wt[2],
+                 "\u2026\uff09\u3002\u8981\u5206\u6ce2\u6b21\u7684\u8a71\uff0c\u8acb\u6539\u7528\u5404\u6ce2\u7684\u539f\u6a94\uff0c\u6216 \u2463 \u758a\u52a0\u7684\u7d50\u679c\u3002")
+        }
       )
     })
     output$more_table <- shiny::renderUI({
@@ -1126,7 +1161,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         cols = paste(.data$col, collapse = "\u3001"), .groups = "drop"
       )
       # \u984c\u865f\u7167\u81ea\u7136\u9806\u5e8f\uff1aa1\u3001a2\u3001\u2026\u3001a10\uff08\u4e0d\u662f a1\u3001a10\u3001a2\uff09
-      tab <- tab[match(kits_natural_sort(tab$item), tab$item), ]
+      tab <- tab[match(kits_display_sort(tab$item), tab$item), ]
       shiny::tags$div(class = "kit-table-scroll", shiny::tags$table(
         class = "table",
         # 原文：題號 | 來自哪幾直欄

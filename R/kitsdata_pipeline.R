@@ -1462,7 +1462,7 @@ kits_item_rename <- function(items) {
   stats::setNames(out[keep], items$column[keep])
 }
 
-#' 改題號後的問題（擋下）：同一個檔案裡兩欄變成同一個題號、同一個題號有兩個領域
+#' 改題號後的問題（擋下）：同一個檔案裡兩欄變成同一個題號（而且有橫列兩欄都有值）、同一個題號有兩個領域
 #' @noRd
 kits_rename_problems <- function(dfs, file_names, items, rename) {
   if (length(rename) == 0) return(character(0))
@@ -1471,6 +1471,11 @@ kits_rename_problems <- function(dfs, file_names, items, rename) {
     have <- intersect(items$column, names(dfs[[i]]))
     ids <- kits_out_ids(have, rename)
     dup <- unique(ids[duplicated(ids)])
+    # 這幾欄從來沒有在同一個橫列都有值（④ 疊加的結果：各波的直欄只在自己那一波有值）就放行
+    dup <- dup[vapply(dup, function(d) {
+      both <- Reduce(`+`, lapply(dfs[[i]][have[ids == d]], function(x) !is.na(x)))
+      any(both >= 2)
+    }, logical(1))]
     for (d in utils::head(dup, 3)) {
       out <- c(out, paste0(
         # 原文：： | 、 |  都輸出成題號 
@@ -1509,6 +1514,17 @@ kits_natural_sort <- function(x) {
   base <- sub("[0-9]+$", "", x)
   num <- suppressWarnings(as.numeric(substring(x, nchar(base) + 1)))
   x[order(base, num, x, na.last = FALSE)]
+}
+
+#' 只給畫面用的自然順序：每一段數字都照大小（w2b16_2_t2 在 w2b16_10_t2 前）
+#'
+#' kits_natural_sort() 只看結尾的數字；這個只用在畫面的清單，不影響輸出的資料。
+#' @noRd
+kits_display_sort <- function(x) {
+  m <- gregexpr("[0-9]+", x)
+  key <- x
+  regmatches(key, m) <- lapply(regmatches(x, m), function(d) formatC(d, width = 12, flag = "0"))
+  x[order(key, x, na.last = FALSE)]
 }
 
 #' 比較變項標籤用的內容：去掉開頭的波次與題目代號（W1:、w1_、第一波、B14-1）和空白；

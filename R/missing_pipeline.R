@@ -237,8 +237,8 @@ na_mode_suggestion <- function(kit_cells, label_cells) {
       paste0("\u8cc7\u6599\u4e2d\u53ea\u6709 ", fmt(kit_cells), " \u683c\u7b49\u65bc 7777\u30019999 \u9019\u985e\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u53ef\u80fd\u662f\u771f\u5be6\u7684\u503c\uff09\uff0c")
     }
     return(list(switch = TRUE, note = paste0(
-      # 原文：但 | ，所以已改用「依 SPSS 數值標籤」。
-      kit, "\u4f46", what, "\uff0c\u6240\u4ee5\u5df2\u6539\u7528\u300c\u4f9d SPSS \u6578\u503c\u6a19\u7c64\u300d\u3002",
+      # 原文：但  | ，所以已改用「依 SPSS 數值標籤」。（「但」後面空一格：what 以 SPSS 開頭）
+      kit, "\u4f46 ", what, "\uff0c\u6240\u4ee5\u5df2\u6539\u7528\u300c\u4f9d SPSS \u6578\u503c\u6a19\u7c64\u300d\u3002",
       # 原文：要用自己的代碼清單，請改選「依代碼清單」。
       "\u8981\u7528\u81ea\u5df1\u7684\u4ee3\u78bc\u6e05\u55ae\uff0c\u8acb\u6539\u9078\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
     )))

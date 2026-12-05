@@ -579,12 +579,12 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
   normalize <- code_normalize_ids(f, by_vars, id_normalize)
   if (!is.null(normalize)) to_text <- c(to_text, normalize)
   restore <- if (is.null(normalize)) code_ids_restore(f, id_cols, by_vars)
-  # base R：merge() 照文字排序（1、10、2…），ID 轉回數字後再照 ID 排一次
+  # base R：merge() 照文字排序（1、10、2…）；上面的 if 不一定會把 ID 轉回數字，註解兩種都說
   restore_base <- if (!is.null(restore)) {
     c(
       utils::head(restore, -1),
-      # 原文：# merge() 照文字排序（1、10、2…）：ID 轉回數字後再照 ID 排一次
-      "# merge() \u7167\u6587\u5b57\u6392\u5e8f\uff081\u300110\u30012\u2026\uff09\uff1aID \u8f49\u56de\u6578\u5b57\u5f8c\u518d\u7167 ID \u6392\u4e00\u6b21",
+      # 原文：# 再照 ID 排一次：上面轉回數字時照數字排（1、2…10）；留文字時照文字排（1、10、2…）
+      "# \u518d\u7167 ID \u6392\u4e00\u6b21\uff1a\u4e0a\u9762\u8f49\u56de\u6578\u5b57\u6642\u7167\u6578\u5b57\u6392\uff081\u30012\u202610\uff09\uff1b\u7559\u6587\u5b57\u6642\u7167\u6587\u5b57\u6392\uff081\u300110\u30012\u2026\uff09",
       paste0("joined <- joined[order(", paste(vapply(by_vars, r_dollar, character(1), obj = "joined", USE.NAMES = FALSE), collapse = ", "), "), ]"),
       "rownames(joined) <- NULL",
       ""
@@ -661,7 +661,9 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
     } else {
       # 原文：# 注意：多個 ID 直欄時 merge() 會把 ID 空白的橫列互相配對；請先刪掉 ID 空白的橫列
       "# \u6ce8\u610f\uff1a\u591a\u500b ID \u76f4\u6b04\u6642 merge() \u6703\u628a ID \u7a7a\u767d\u7684\u6a6b\u5217\u4e92\u76f8\u914d\u5c0d\uff1b\u8acb\u5148\u522a\u6389 ID \u7a7a\u767d\u7684\u6a6b\u5217"
-    }
+    },
+    # 原文：# 橫列順序可能和 app 的下載不同：app 照第一個檔案的順序，後面檔案才有的人接在後面
+    "# \u6a6b\u5217\u9806\u5e8f\u53ef\u80fd\u548c app \u7684\u4e0b\u8f09\u4e0d\u540c\uff1aapp \u7167\u7b2c\u4e00\u500b\u6a94\u6848\u7684\u9806\u5e8f\uff0c\u5f8c\u9762\u6a94\u6848\u624d\u6709\u7684\u4eba\u63a5\u5728\u5f8c\u9762"
   )
 
   list(
@@ -820,6 +822,11 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
   to_text <- c(renames$tidy, normalize, code_stack_to_text(f))
   to_text_base <- c(renames$base, normalize, code_stack_to_text(f))
   waves <- vapply(f$wave, r_str, character(1), USE.NAMES = FALSE)
+  # 直欄順序和 app 的下載一樣（mod_stack.R 的 export_cols()）：ID 直欄放最前面，接著是波次直欄
+  all_names <- c(wave_col, unique(unlist(f$cols)))
+  key_cols <- intersect(unique(c(id_vars, guess_id_cols(all_names), wave_col)), all_names)
+  if (is.null(f$cols)) key_cols <- unique(c(id_vars, wave_col))
+  key_str <- r_str(key_cols)
   list(
     tidy = code_lines(
       "library(dplyr)", "",
@@ -832,6 +839,9 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
       "  ),",
       paste0("  .id = ", wave_str),
       ")",
+      # 原文：# 直欄順序和 app 的下載一樣：ID 直欄放最前面，接著是  | 
+      paste0("# \u76f4\u6b04\u9806\u5e8f\u548c app \u7684\u4e0b\u8f09\u4e00\u6a23\uff1aID \u76f4\u6b04\u653e\u6700\u524d\u9762\uff0c\u63a5\u8457\u662f ", wave_col),
+      paste0("stacked <- relocate(stacked, all_of(", key_str, "))"),
       "",
       # 原文：)   # 各波次橫列數
       paste0("count(stacked, ", r_col(wave_col), ")   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")
@@ -851,10 +861,11 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
       ),
       paste0(long, "[setdiff(all_cols, names(", long, "))] <- NA"),
       "",
-      # 原文：# 3. 上下疊起來，波次直欄放第一個直欄
-      "# 3. \u4e0a\u4e0b\u758a\u8d77\u4f86\uff0c\u6ce2\u6b21\u76f4\u6b04\u653e\u7b2c\u4e00\u500b\u76f4\u6b04",
+      # 原文：# 3. 上下疊起來；直欄順序和 app 的下載一樣：ID 直欄放最前面，接著是  | 
+      paste0("# 3. \u4e0a\u4e0b\u758a\u8d77\u4f86\uff1b\u76f4\u6b04\u9806\u5e8f\u548c app \u7684\u4e0b\u8f09\u4e00\u6a23\uff1aID \u76f4\u6b04\u653e\u6700\u524d\u9762\uff0c\u63a5\u8457\u662f ", wave_col),
       paste0("stacked <- rbind(", paste(long, collapse = ", "), ")"),
-      paste0("stacked <- stacked[c(", wave_str, ", setdiff(names(stacked), ", wave_str, "))]"),
+      paste0("key_cols <- ", key_str),
+      "stacked <- stacked[c(key_cols, setdiff(names(stacked), key_cols))]",
       "",
       # 原文：]])   # 各波次橫列數
       paste0("table(stacked[[", wave_str, "]])   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")

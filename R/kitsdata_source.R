@@ -102,12 +102,13 @@ kits_wave_zap_cols <- function(df, det) {
 #' 長檔的波次欄是文字、每一格剛好有一個數字（W1、t2、wave 3、M12）：可以取出數字當時間點
 #'
 #' 已經有 wave_m 欄、或波次欄本來就是數字時不用。
+#' @param col NULL，或已知的波次欄（例如 ④ 疊加結果的 wave_col）；NULL 時由欄名猜
 #' @return NULL，或 list(col（波次欄）、new（新的時間點欄名）、examples（例如 "W1 → 1"）)
 #' @noRd
-kits_detect_wave_text <- function(df) {
+kits_detect_wave_text <- function(df, col = NULL) {
   cols <- names(df)
   if (any(tolower(cols) == "wave_m")) return(NULL)
-  col <- kits_guess_map(cols)$wave
+  col <- if (!is.null(col) && col %in% cols) col else kits_guess_map(cols)$wave
   if (!nzchar(col)) {
     hit <- cols[grepl("^(time|timepoint|occasion|wave_?no)$", cols, ignore.case = TRUE)]
     col <- if (length(hit) > 0) hit[[1]] else ""
@@ -177,12 +178,35 @@ code_kitsdata_source <- function(objs, tf) {
   c("", unlist(lapply(per_file, function(x) c(x, ""))))
 }
 
+#' 檔案已經有波次直欄（wave、wave_label，或 ④ 疊加結果的波次欄）：不是多波寬檔
+#'
+#' 這種檔案已經是一個橫列一個波次；w1a2、w2a2 這種開頭是波次的直欄是各波不同的題，
+#' 不提「轉成一個橫列一個波次」（轉了會把不同的題放在一起，型別不同時還會出錯）。
+#' @param wave_col NULL 或已知的波次欄
+#' @noRd
+kits_has_wave_col <- function(cols, wave_col = NULL) {
+  # 只看波次欄（wave、wave_label）：只有 wave_m 的寬檔（例如 wave_m 全是 0、a_t1、a_t2）還是多波寬檔
+  (!is.null(wave_col) && wave_col %in% cols) || nzchar(kits_guess_map(cols)$wave)
+}
+
+#' 欄名結尾的波次記號（w1b14_1_t1、soc01_w2）有幾種：串接結果這種一個檔案裡有好幾波的直欄
+#' @return 不重複的記號（小寫，例如 "t1"、"t2"）
+#' @noRd
+kits_name_wave_tags <- function(cols) {
+  tk <- paste(vapply(KITS_WAVE_SUFFIX_TOKENS, kits_ci_regex, ""), collapse = "|")
+  pattern <- paste0("^.+[_.]((", tk, ")[0-9]{1,3})$")
+  hit <- cols[grepl(pattern, cols)]
+  unique(tolower(sub(pattern, "\\1", hit)))
+}
+
 #' 多波寬檔沒有轉成一列一個波次就挑了題目：同一題各波次會被當成不同的題、放在同一個時間點
 #' @param items 納入的題（欄名）
 #' @return 提醒（每個檔案一句）或 NULL
 #' @noRd
 kits_wave_suffix_warning <- function(dfs, file_names, items) {
   out <- purrr::map2_chr(dfs, file_names, function(df, name) {
+    # 已經有波次直欄（④ 疊加的結果）：一個橫列已經是一個波次，w1…、w2… 開頭的是各波不同的題
+    if (kits_has_wave_col(names(df))) return(NA_character_)
     det <- kits_detect_wave_suffix(intersect(items, names(df)))
     if (is.null(det)) return(NA_character_)
     paste0(
@@ -255,4 +279,11 @@ kits_wave_tag_out <- function(settings, tags) {
   hit <- settings$column %in% names(tags$out) & is.na(settings$item_id_out)
   settings$item_id_out[hit] <- unname(tags$out[settings$column[hit]])
   settings
+}
+
+#' 錯誤訊息的第一行（去掉終端機的顏色碼），放進畫面上的一句話
+#' @noRd
+kits_error_text <- function(e) {
+  msg <- gsub("\033\\[[0-9;]*m", "", conditionMessage(e))
+  trimws(strsplit(msg, "\n", fixed = TRUE)[[1]][1])
 }

@@ -783,9 +783,16 @@ reshape_longer_preselect_note <- function(g) {
   pick <- reshape_longer_preselect_groups(g)
   if (length(pick) == 0) return(NULL)
   cols <- reshape_longer_preselect(g)
+  # 開頭是波次的組（w1a2、w2b16_1…）：和猜測那一句一樣說「開頭是波次」，不說「w 開頭」
+  split <- reshape_groups_wave_prefixed(g$groups)
+  by_wave <- split$drop | split$one
   # 原文： 開頭  |  直欄
   shown <- paste0(g$groups$prefix[pick], " \u958b\u982d ", kit_num(g$groups$n[pick]), " \u76f4\u6b04")
+  # 原文：開頭是波次的  |  直欄
+  shown[by_wave[pick]] <- paste0("\u958b\u982d\u662f\u6ce2\u6b21\u7684 ", kit_num(split$lead_n[pick][by_wave[pick]]), " \u76f4\u6b04")
   skipped <- reshape_longer_skipped_groups(g)
+  skip_wave <- skipped[by_wave[skipped]]
+  skipped <- skipped[!by_wave[skipped]]
   paste0(
     # 原文：寬轉長已先選好要轉的直欄：
     "\u5bec\u8f49\u9577\u5df2\u5148\u9078\u597d\u8981\u8f49\u7684\u76f4\u6b04\uff1a",
@@ -799,6 +806,8 @@ reshape_longer_preselect_note <- function(g) {
       # 原文：、 |  開頭的沒有先選（像性別、年齡、日期，或型別、數值標籤和題目不同）。
       paste(g$groups$prefix[skipped], collapse = "\u3001"), " \u958b\u982d\u7684\u6c92\u6709\u5148\u9078\uff08\u50cf\u6027\u5225\u3001\u5e74\u9f61\u3001\u65e5\u671f\uff0c\u6216\u578b\u5225\u3001\u6578\u503c\u6a19\u7c64\u548c\u984c\u76ee\u4e0d\u540c\uff09\u3002"
     ),
+    # 原文：開頭是波次的直欄沒有先選。
+    if (length(skip_wave) > 0) "\u958b\u982d\u662f\u6ce2\u6b21\u7684\u76f4\u6b04\u6c92\u6709\u5148\u9078\u3002",
     # 原文：不對的話在下面改。
     "\u4e0d\u5c0d\u7684\u8a71\u5728\u4e0b\u9762\u6539\u3002"
   )
@@ -841,7 +850,7 @@ reshape_guess_text <- function(g) {
   if (identical(g$format, "wide")) {
     # 開頭是各波記號、後面是不同題目的一組（w1a2_t1、w2b16_1_t2…）不是同一組：不算進「幾組」，另外說
     split <- reshape_groups_wave_prefixed(g$groups)
-    gr <- g$groups[!split$drop, ]
+    gr <- g$groups[!split$drop & !split$one, ]
     groups_txt <- if (nrow(gr) > 0) {
       # 原文： 開頭  |  直欄
       shown <- paste0(utils::head(gr$prefix, 3), " \u958b\u982d ", big(utils::head(gr$n, 3)), " \u76f4\u6b04")
@@ -868,12 +877,29 @@ reshape_guess_text <- function(g) {
       # 原文：、… | ）
       if (length(split$leads) > 3) "\u3001\u2026", "\uff09"
     )
+    # 單一波的原檔（w1a2、w1b14_1…，開頭都是 w1）：說開頭是同一個波次；只有這種直欄時不說「要選寬轉長」
+    one_txt <- if (any(split$one)) paste0(
+      # 原文：；另有 | 有 
+      if (nrow(gr) > 0 || any(split$drop)) "\uff1b\u53e6\u6709 " else "\u6709 ",
+      # 原文： 直欄的開頭是同一個波次（
+      big(split$one_n), " \u76f4\u6b04\u7684\u958b\u982d\u662f\u540c\u4e00\u500b\u6ce2\u6b21\uff08",
+      # 原文：… | 、
+      paste0(utils::head(split$one_leads, 3), "\u2026", collapse = "\u3001"),
+      # 原文：、… | ）
+      if (length(split$one_leads) > 3) "\u3001\u2026", "\uff09"
+    )
+    only_one <- any(split$one) && nrow(gr) == 0 && !any(split$drop)
     return(paste0(
       # 原文：目前看起來是寬格式：每個  |  一個橫列（ |  個），
       "\u76ee\u524d\u770b\u8d77\u4f86\u662f\u5bec\u683c\u5f0f\uff1a\u6bcf\u500b ", g$id_col, " \u4e00\u500b\u6a6b\u5217\uff08", big(g$n_ids), " \u500b\uff09\uff0c",
-      groups_txt, lead_txt,
-      # 原文：。通常要選「寬轉長」。
-      "\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
+      groups_txt, lead_txt, one_txt,
+      if (only_one) {
+        # 原文：。一個檔案只有一波時，通常不用做長/寬轉換。
+        "\u3002\u4e00\u500b\u6a94\u6848\u53ea\u6709\u4e00\u6ce2\u6642\uff0c\u901a\u5e38\u4e0d\u7528\u505a\u9577/\u5bec\u8f49\u63db\u3002"
+      } else {
+        # 原文：。通常要選「寬轉長」。
+        "\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
+      }
     ))
   }
   # 原文：看不出是長格式還是寬格式： | 。可以換一個直欄當 ID 再看看。
@@ -893,6 +919,12 @@ reshape_guess_text <- function(g) {
 reshape_groups_wave_prefixed <- function(groups) {
   leads <- character(0)
   n <- 0L
+  # 只有一個波次的（單一波的原檔 w1a2、w1b14_1…）：drop 不變，另外記下來，只給猜測那一句用
+  one <- rep(FALSE, nrow(groups))
+  one_leads <- character(0)
+  one_n <- 0L
+  # 每一組裡開頭接波次的直欄數（W_t1 這種同組、不接數字的不算）；不是這種組時 0
+  lead_n <- integer(nrow(groups))
   drop <- purrr::map_lgl(seq_len(nrow(groups)), function(i) {
     p <- groups$prefix[i]
     if (!grepl("^(w|t|wave|time)_?$", p, ignore.case = TRUE)) return(FALSE)
@@ -902,12 +934,20 @@ reshape_groups_wave_prefixed <- function(groups) {
     if (sum(lead) < 2 || sum(!lead) >= sum(lead)) return(FALSE)
     num <- as.integer(sub("^([0-9]{1,3}).*$", "\\1", tails[lead]))
     rest <- sub("^[0-9]{1,3}", "", tails[lead])
-    if (length(unique(num)) < 2 || length(unique(rest)) < 2) return(FALSE)
+    if (length(unique(rest)) < 2) return(FALSE)
+    lead_n[i] <<- sum(lead)
+    if (length(unique(num)) < 2) {
+      one[i] <<- TRUE
+      one_leads <<- c(one_leads, paste0(p, unique(num)))
+      one_n <<- one_n + sum(lead)
+      return(FALSE)
+    }
     leads <<- c(leads, paste0(p, sort(unique(num))))
     n <<- n + sum(lead)
     TRUE
   })
-  list(drop = drop, leads = unique(leads), n = n)
+  list(drop = drop, leads = unique(leads), n = n, one = one, one_leads = unique(one_leads), one_n = one_n,
+       lead_n = lead_n)
 }
 
 #' 每一組直欄的欄名看起來是不是分波次（不是題號）

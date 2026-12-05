@@ -187,6 +187,18 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Thirteenth round: real-data fixes
+
+* kits: the stack result as the source no longer shows 「像是多波寬檔」 and its button (which closed the
+  app on mixed column types). It offers taking the time point from the wave column, like the wave files.
+  Columns from different waves that never share a row can map to the same item. A failed source change
+  shows a message and keeps the data as it was.
+* Missing values: the 1-9 notice no longer suggests the code list (it applies to every column and
+  replaced real values such as weight 99 kg); it suggests leaving the listed columns out.
+* Wording: missing-code examples agree across the page; reshape says when columns start with a wave
+  code; kits notes wave tags in a single file; strip-zeros note says the ID is text. Generated stack
+  code puts the ID first like the download; join code comments say when row order differs.
+
 ## Twelfth round: verification fixes
 
 * Upload: 「照檔名排順序」 renames t-labels to the new order, so pre, post, followup_1, followup_2 become

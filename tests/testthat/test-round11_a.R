@@ -114,7 +114,9 @@ test_that("3. 1–9 提醒列出全部直欄；超過 30 個才寫「等 N 個�
   txt <- na_small_codes_text(many, big = c("98", "99"))
   expect_match(txt, "q30（7）等 35 個直欄", fixed = TRUE)
   expect_false(grepl("q31（", txt, fixed = TRUE))
-  expect_match(txt, "只填 98、99 這些代碼", fixed = TRUE)
+  # 第十三輪：不再建議「改用依代碼清單、只填這些代碼」；big 是加到「不要處理的直欄」後也會留著的代碼
+  expect_match(txt, "（98、99 也會留著）", fixed = TRUE)
+  expect_false(grepl("只填", txt, fixed = TRUE))
 })
 
 # net_use：7 沒有上網過_跳答 是答案；net_hr：8 沒有上網過_跳答；sat：9 拒答 是遺漏值；emo1：8888、9999
@@ -140,7 +142,7 @@ r11a_write_net <- function(dir, sat = TRUE) {
   path
 }
 
-test_that("2. 1–9 提醒：不列 sat（9 拒答）；照建議改用「依代碼清單」只填列出的代碼，1–9 的答案留著", {
+test_that("2. 1–9 提醒：不列 sat（9 拒答）；照建議加到「不要處理的直欄」，1–9 的答案留著（第十三輪改）", {
   dir <- withr::local_tempdir()
   p <- r11a_write_net(dir, sat = FALSE)
   p_sat <- r11a_write_net(dir, sat = TRUE)
@@ -160,11 +162,10 @@ test_that("2. 1–9 提醒：不列 sat（9 拒答）；照建議改用「依代
     session$setInputs(`missing-run` = 1)
     txt <- r11a_text(output[["missing-status"]])
     expect_match(txt, "net_use（7）、net_hr（8）", fixed = TRUE)
-    expect_match(txt, "改用「依代碼清單」，只填 8888、9999 這些代碼", fixed = TRUE)
-    # 照字面做：從提醒裡拿代碼，改用「依代碼清單」，只填這些代碼，再按一次「執行轉換」
-    codes <- sub(".*只填 (.*?) 這些代碼.*", "\\1", txt, perl = TRUE)
-    expect_equal(codes, "8888、9999")
-    session$setInputs(`missing-na_mode` = "codes", `missing-codes` = codes)
+    # 第十三輪：照字面做：把列出的直欄加到「不要處理的直欄」，再按一次「執行轉換」
+    expect_match(txt, "把這些直欄加到「不要處理的直欄」", fixed = TRUE)
+    expect_match(txt, "（9999 也會留著）", fixed = TRUE)
+    session$setInputs(`missing-exclude_cols` = c("id", "net_use", "net_hr"))
     session$setInputs(`missing-run` = 2)
     txt2 <- r11a_text(output[["missing-status"]])
     expect_equal(working$state(), "success")
@@ -176,7 +177,8 @@ test_that("2. 1–9 提醒：不列 sat（9 拒答）；照建議改用「依代
     expect_equal(sum(out$net_use %in% 7), sum(raw$net_use %in% 7))
     expect_gt(sum(out$net_use %in% 7), 0)
     expect_equal(sum(out$net_hr %in% 8), sum(raw$net_hr %in% 8))
-    expect_false(any(out$net_use %in% 9999))
+    # 提醒說的：這些直欄的 9999 也留著；其他直欄照依標籤換
+    expect_equal(sum(out$net_use %in% 9999), sum(raw$net_use %in% 9999))
     expect_false(any(out$emo1 %in% c(8888, 9999)))
   })
 })
@@ -238,7 +240,7 @@ test_that("5. 加入 followup_2、followup_1、pre、post：照檔名排順序�
   })
 })
 
-test_that("2、4. TDCYP：1–9 提醒照建議改用「依代碼清單」，w4a54_5 的 6 留著、99 換掉", {
+test_that("2、4. TDCYP：1–9 提醒照建議加到「不要處理的直欄」，w4a54_5 的 6 留著（第十三輪改）", {
   paths <- kg_tdcyp("w4_jsq.sav")
   skip_if_not(all(file.exists(paths)), "TDCYP data not available")
   shiny::testServer(kit_server, {
@@ -251,15 +253,16 @@ test_that("2、4. TDCYP：1–9 提醒照建議改用「依代碼清單」，w4a
     txt <- r11a_text(output[["missing-status"]])
     expect_match(txt, "w4a49（7）", fixed = TRUE)
     expect_match(txt, "w4a54_5（6）", fixed = TRUE)
-    expect_match(txt, "這些代碼", fixed = TRUE)
-    codes <- sub(".*只填 (.*?) 這些代碼.*", "\\1", txt, perl = TRUE)
-    session$setInputs(`missing-na_mode` = "codes", `missing-codes` = codes)
+    expect_match(txt, "不要處理的直欄", fixed = TRUE)
+    ex0 <- input$`missing-exclude_cols`
+    session$setInputs(`missing-exclude_cols` = union(ex0, c("w4a49", "w4a54_5", "w4c22")))
     session$setInputs(`missing-run` = 2)
     out <- working$data()[[1]]
     raw <- files$data()[[1]]
     expect_equal(sum(out$w4a54_5 %in% 6), sum(raw$w4a54_5 %in% 6))
     expect_equal(sum(out$w4a49 %in% 7), sum(raw$w4a49 %in% 7))
-    expect_equal(sum(out$w4a54_5 %in% 99), 0L)
+    # 這些直欄整欄不處理（提醒說的）
+    expect_equal(sum(out$w4a54_5 %in% 99), sum(raw$w4a54_5 %in% 99))
     expect_false(grepl("1–9", r11a_text(output[["missing-status"]]), fixed = TRUE))
   })
 })
