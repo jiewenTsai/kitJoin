@@ -142,3 +142,17 @@ test_that("檔案格式轉換：SAV 裡的遺漏值代碼照原樣留著，但�
   csv <- utils::read.csv(res$out_path)
   expect_true(9999 %in% csv$emo1)
 })
+
+test_that("ID 多選的提醒不看點選順序；流失欄沒有撞名時不說「已經有這一欄」", {
+  dfs <- list(
+    tibble::tibble(id = c("a", "b", "c"), sex = c(1, 2, 1)),
+    tibble::tibble(id = c("a", "b", "c"), sex = c(2, 2, 1))
+  )
+  expect_match(extra_key_warning(dfs, c("sex", "id")), "只用 id 時有 3 人")
+  out <- build_attrition(tibble::tibble(id = 1:3), tibble::tibble(id = 1:2), "id",
+                         flag_name = "attrition_t2")
+  expect_false(any(grepl("已經有", out$warnings)))
+  clash <- build_attrition(tibble::tibble(id = 1:3, attrition_t2 = 0), tibble::tibble(id = 1:2), "id",
+                           flag_name = "attrition_t2")
+  expect_true(any(grepl("已經有 attrition_t2", clash$warnings)))
+})

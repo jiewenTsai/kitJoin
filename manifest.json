@@ -2004,7 +2004,7 @@
       "checksum": "08b0de2f172b4dd34ec791dd90dc37b6"
     },
     "R/attrition_pipeline.R": {
-      "checksum": "035a10e5660139bcaeaed697e6d32aa2"
+      "checksum": "5b96d7a06603a276e8b3bbd9fa808648"
     },
     "R/cloud.R": {
       "checksum": "b99f2771a1d71848bde2f98fdc3af8a4"
@@ -2034,7 +2034,7 @@
       "checksum": "e644e8058b1db8470a8ca1a9d176c04c"
     },
     "R/join_pipeline.R": {
-      "checksum": "8fca87aaeda06a977cd5b40717570183"
+      "checksum": "e79c03e9c42a97f97eeb1dca1d26f02b"
     },
     "R/kit_dims.R": {
       "checksum": "809617b2a1488d6804c536c9bc50945a"
@@ -2055,7 +2055,7 @@
       "checksum": "7fb0afe76b8c9b83d5236bf2c963a926"
     },
     "R/mod_convert.R": {
-      "checksum": "cc14eadbd1bd24d7be171ce72b12436a"
+      "checksum": "c18da73dc78d46a5ebbbedc9017c2dec"
     },
     "R/mod_filter.R": {
       "checksum": "650f1d2dfb4f75ab8acd5bd229279688"
@@ -2064,7 +2064,7 @@
       "checksum": "9834748318dd7580904b3ed67b3b7bfa"
     },
     "R/mod_kitsdata.R": {
-      "checksum": "cf31bb4a069e8872bbe82bd07a89f487"
+      "checksum": "a843d5fd1f50c5fabb778c05a5fdeeb3"
     },
     "R/mod_missing.R": {
       "checksum": "a21d536090744a8b9f40757b5b9afa04"

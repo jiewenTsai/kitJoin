@@ -29,6 +29,8 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   t1→t2 and t1→t3 gives two columns that can be told apart.
 * Pressing a run button before uploading left 【停下來】 「請先到「檔案上傳」加入檔案」 on the page after
   the files were uploaded; the message is now cleared when the uploaded files change.
+* The several-ID-columns warning does not depend on the order the columns were picked (sex＋id
+  warns like id＋sex).
 * 「長/寬格式轉換」 says that several wave files become one long file (one row per person per wave)
   through 「直向波次疊加」, not this page.
 

@@ -165,9 +165,9 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
         # 原文：前期有  |  橫列的 ID 是空白，無法判斷是否流失， |  直欄留空。
         paste0("\u524d\u671f\u6709 ", kit_num(n_na), " \u6a6b\u5217\u7684 ID \u662f\u7a7a\u767d\uff0c\u7121\u6cd5\u5224\u65b7\u662f\u5426\u6d41\u5931\uff0c", flag_col, " \u76f4\u6b04\u7559\u7a7a\u3002")
       },
-      if (flag_col != "attrition") {
-        # 原文：前期檔案已經有 attrition 直欄，為了不覆蓋原資料，結果放在新的  |  直欄。
-        paste0("\u524d\u671f\u6a94\u6848\u5df2\u7d93\u6709 attrition \u76f4\u6b04\uff0c\u70ba\u4e86\u4e0d\u8986\u84cb\u539f\u8cc7\u6599\uff0c\u7d50\u679c\u653e\u5728\u65b0\u7684 ", flag_col, " \u76f4\u6b04\u3002")
+      if (flag_col != flag_name) {
+        # 原文：前期檔案已經有  |  直欄，為了不覆蓋原資料，結果放在新的  |  直欄。
+        paste0("\u524d\u671f\u6a94\u6848\u5df2\u7d93\u6709 ", flag_name, " \u76f4\u6b04\uff0c\u70ba\u4e86\u4e0d\u8986\u84cb\u539f\u8cc7\u6599\uff0c\u7d50\u679c\u653e\u5728\u65b0\u7684 ", flag_col, " \u76f4\u6b04\u3002")
       }
     ),
     notes = c(

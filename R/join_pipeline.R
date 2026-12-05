@@ -853,7 +853,7 @@ join_audit_tables <- function(stats, steps, names_shown, method) {
   list(files = files, steps = step_tbl, checks = checks, rule = rule)
 }
 
-#' ID 選了好幾欄、但第一欄自己就能分辨每個人，而多加的欄讓配得起來的人變少時的提醒
+#' ID 選了好幾欄、但其中一欄自己就能分辨每個人，而多加的欄讓配得起來的人變少時的提醒
 #'
 #' 例如 ID 選 id＋sex，sex 在某一波登錄錯了：那個人在各檔案的「ID」就不一樣，配不起來，
 #' 結果仍會「完成」。串接（join_waves()）與流失樣本（attrition_flag()）都用。
@@ -862,10 +862,16 @@ join_audit_tables <- function(stats, steps, names_shown, method) {
 #' @noRd
 extra_key_warning <- function(dfs, by_vars) {
   if (length(by_vars) < 2 || length(dfs) < 2) return(NULL)
-  first <- by_vars[1]
+  # 哪一欄自己就能分辨每個人（各檔都沒有空白、沒有重複）：不管使用者先點哪一欄
+  alone <- vapply(by_vars, function(v) {
+    all(vapply(dfs, function(df) {
+      k <- key_strings(df, v)
+      !anyNA(k) && !anyDuplicated(k)
+    }, logical(1)))
+  }, logical(1))
+  if (!any(alone)) return(NULL)
+  first <- by_vars[alone][1]
   ones <- lapply(dfs, key_strings, by_vars = first)
-  unique_alone <- all(vapply(ones, function(k) !anyNA(k) && !anyDuplicated(k), logical(1)))
-  if (!unique_alone) return(NULL)
   n_one <- length(Reduce(intersect, lapply(ones, unique)))
   full <- lapply(dfs, function(df) {
     k <- key_strings(df, by_vars)
@@ -876,7 +882,7 @@ extra_key_warning <- function(dfs, by_vars) {
   # 原文：＋
   all_text <- paste(by_vars, collapse = "\uff0b")
   # 原文：、
-  rest_text <- paste(by_vars[-1], collapse = "\u3001")
+  rest_text <- paste(setdiff(by_vars, first), collapse = "\u3001")
   paste0(
     # 原文：ID 選了  | 。只用  |  就能分辨每個人，但其他幾欄在各檔案的值不完全一樣：只用 
     "ID \u9078\u4e86 ", all_text, "\u3002\u53ea\u7528 ", first, " \u5c31\u80fd\u5206\u8fa8\u6bcf\u500b\u4eba\uff0c\u4f46\u5176\u4ed6\u5e7e\u6b04\u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u5b8c\u5168\u4e00\u6a23\uff1a\u53ea\u7528 ", first,
