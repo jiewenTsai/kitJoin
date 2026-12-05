@@ -1085,7 +1085,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       } else if (!is.null(up)) {
         miss <- setdiff(tolower(up$data$item_id), tolower(s$column))
         kit_check(
-          if (cnt$n_cols > 0) "ok" else "todo",
+          # 下面有擋下來的問題（例如合成同一個題號的直欄領域不一樣）時不打勾
+          if (cnt$n_cols > 0 && length(clash) == 0) "ok" else "todo",
           # 原文：題目表 | ：
           paste0(up$name %||% "\u984c\u76ee\u8868", "\uff1a", cnt$pick_text),
           paste0(
@@ -1102,7 +1103,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
           )
         )
       } else if (cnt$n_cols > 0) {
-        kit_check("ok", cnt$pick_text, "")
+        kit_check(if (length(clash) == 0) "ok" else "todo", cnt$pick_text, "")
       }
       shiny::tagList(
         if (!is.null(up_line)) kit_checklist(up_line),
@@ -1310,8 +1311,12 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
                                                        collapse = "\u3001")), "\uff09")
     })
     # 題目表的下載（轉換前就可以下載；結果區也有一個，內容一樣）：按下載當下的設定
+    # 只寫挑出來的題（沒挑任何題時寫全部）：上千直欄的檔案不用整份列出來；
+    # 上傳時沒列到的直欄維持不納入，和以前寫成 include = FALSE 一樣
     table_csv <- function(file) {
-      readr::write_excel_csv(kits_settings_export(settings()), file, na = "")
+      s <- settings()
+      if (any(s$include)) s <- s[s$include, ]
+      readr::write_excel_csv(kits_settings_export(s), file, na = "")
     }
     output$table_dl_ui <- shiny::renderUI(kit_download_button(
       # 原文：下載題目表（CSV）

@@ -53,7 +53,11 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   }
   conflict <- key_type_conflict(dfs, by_vars, names_shown, id_cols)
   if (!is.null(conflict)) {
-    if (!keys_as_text) {
+    # 存成文字的 ID 值都是數字（例如一波的 w4id 存成文字）：和疊加頁一樣直接轉成文字比對、只說明；
+    # 真的有不是數字的值（A03）時，沒勾「自動轉成文字」才停下來
+    odd <- key_text_not_number(dfs, by_vars)
+    numeric_like <- all(lengths(odd) == 0)
+    if (!keys_as_text && !numeric_like) {
       kit_abort(
         # 原文：無法直接比對。請勾選「ID 型別不一致時，自動轉成文字再比對」，
         conflict, "\u7121\u6cd5\u76f4\u63a5\u6bd4\u5c0d\u3002\u8acb\u52fe\u9078\u300cID \u578b\u5225\u4e0d\u4e00\u81f4\u6642\uff0c\u81ea\u52d5\u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\u300d\uff0c",
@@ -61,9 +65,10 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
         "\u6216\u56de\u539f\u6a94\u628a ID \u6539\u6210\u540c\u4e00\u7a2e\u683c\u5f0f\u3002"
       )
     }
+    first_ids <- dfs[[1]][by_vars]
     dfs <- keys_to_text(dfs, by_vars)
-    # 原文：已自動把 ID 轉成文字再比對。
-    notes <- c(notes, paste0(conflict, "\u5df2\u81ea\u52d5\u628a ID \u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\u3002"))
+    # 說明等合併完、知道結果裡的 ID 能不能改回第 1 個檔案的型別再寫，先記下放在哪裡
+    type_note_at <- length(notes)
   }
 
   check_join_id_unique(dfs[[1]], by_vars, names_shown[1])
@@ -129,6 +134,24 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   }
   result <- label_wave_suffix(result, dfs, wave_labels, by_vars)
   attr(result, "kit_absent_n") <- wave_absent_counts(result, dfs, suffixed, by_vars)
+  if (!is.null(conflict)) {
+    # 結果裡的 ID 照第 1 個檔案的型別（和流失頁照前期一樣）：結果裡的值都能原樣轉回數字時改回數字
+    restore_cols <- keys_restorable(result, first_ids, by_vars)
+    result <- keys_restore_type(result, first_ids, restore_cols)
+    # 原文：第一個檔案
+    kept <- if (length(restore_cols) > 0) "\u7b2c\u4e00\u500b\u6a94\u6848"
+    type_note <- if (numeric_like) {
+      text_number_note(names(odd), kept = kept)
+    } else {
+      paste0(
+        # 原文：已自動把 ID 轉成文字再比對。
+        conflict, "\u5df2\u81ea\u52d5\u628a ID \u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\u3002",
+        # 原文：結果裡照 | 用數字。
+        if (!is.null(kept)) paste0("\u7d50\u679c\u88e1\u7167", kept, "\u7528\u6578\u5b57\u3002")
+      )
+    }
+    notes <- append(notes, type_note, after = type_note_at)
+  }
   list(
     result = result,
     audit = join_audit_tables(stats, steps, names_shown, method),
@@ -908,20 +931,79 @@ key_kind <- function(x) {
 #' @noRd
 key_type_conflict <- function(dfs, by_vars, names_shown,
                               id_cols = rep(list(by_vars), length(dfs))) {
+  info <- key_type_conflict_info(dfs, by_vars)
+  if (is.null(info)) return(NULL)
+  k <- info$k
+  first <- info$other
+  paste0(
+    # 原文：的  |  是 | ，
+    names_shown[1], "\u7684 ", id_cols[[1]][k], " \u662f", info$kinds[1], "\uff0c",
+    # 原文：的  |  是 | ，
+    names_shown[first], "\u7684 ", id_cols[[first]][k], " \u662f", info$kinds[first], "\uff0c"
+  )
+}
+
+#' ID 欄位型別不一致的地方：第幾個 ID 欄（k）、各檔的型別（kinds，key_kind()）、
+#' 第一個和第 1 個檔案不同的檔案（other）；一致時 NULL
+#' @noRd
+key_type_conflict_info <- function(dfs, by_vars) {
   for (k in seq_along(by_vars)) {
-    col <- by_vars[k]
-    kinds <- vapply(dfs, function(df) key_kind(df[[col]]), character(1))
+    kinds <- vapply(dfs, function(df) key_kind(df[[by_vars[k]]]), character(1))
     if (length(unique(kinds)) > 1) {
-      first <- which(kinds != kinds[1])[1]
-      return(paste0(
-        # 原文：的  |  是 | ，
-        names_shown[1], "\u7684 ", id_cols[[1]][k], " \u662f", kinds[1], "\uff0c",
-        # 原文：的  |  是 | ，
-        names_shown[first], "\u7684 ", id_cols[[first]][k], " \u662f", kinds[first], "\uff0c"
-      ))
+      return(list(k = k, kinds = kinds, other = which(kinds != kinds[1])[1]))
     }
   }
   NULL
+}
+
+#' 型別不一致的 ID 欄裡，存成文字、卻不是數字的值（最多兩個；text_not_number()）
+#'
+#' 沒有時（一波的 ID 存成文字，但值都是數字，例如 w4id）串接頁不用停下來，直接轉成文字比對。
+#' @return 具名 list：每個型別不一致的 ID 欄一個（可能是 character(0)）
+#' @noRd
+key_text_not_number <- function(dfs, by_vars) {
+  out <- list()
+  for (col in by_vars) {
+    kinds <- vapply(dfs, function(df) key_kind(df[[col]]), character(1))
+    if (length(unique(kinds)) <= 1) next
+    odd <- unlist(lapply(dfs, function(df) {
+      x <- df[[col]]
+      if (is.character(x) || is.factor(x)) text_not_number(as.character(x))
+    }))
+    out[[col]] <- utils::head(unique(odd), 2)
+  }
+  out
+}
+
+#' 比對時把 ID 轉成了文字：結果裡哪些 ID 欄可以改回第 1 個檔案的型別（數字）
+#'
+#' 第 1 個檔案是數字，而且結果裡每個值都能原樣轉回數字（"7" 可以；"007"、"A03" 不行，
+#' 這時留文字）。「用 R 怎麼做」的程式碼也這樣判斷（code_join()）。
+#' @param first_ids 第 1 個檔案轉成文字前的 ID 欄（資料框）
+#' @return 可以改回數字的 ID 欄名
+#' @noRd
+keys_restorable <- function(result, first_ids, by_vars) {
+  ok <- vapply(by_vars, function(col) {
+    if (!is.numeric(first_ids[[col]])) return(FALSE)
+    v <- as.vector(unclass(result[[col]]))
+    if (!is.character(v)) return(FALSE)
+    num <- suppressWarnings(as.numeric(v))
+    all(is.na(v) | (!is.na(num) & num_to_text(num) == v))
+  }, logical(1))
+  by_vars[ok]
+}
+
+#' keys_restorable() 的 ID 欄改回數字，屬性（標籤、SPSS 格式）照第 1 個檔案
+#' @noRd
+keys_restore_type <- function(result, first_ids, cols) {
+  for (col in cols) {
+    orig <- first_ids[[col]]
+    num <- suppressWarnings(as.numeric(as.vector(unclass(result[[col]]))))
+    if (is.integer(unclass(orig))) num <- as.integer(num)
+    attributes(num) <- attributes(orig)
+    result[[col]] <- num
+  }
+  result
 }
 
 #' 把各檔的 ID 欄位轉成文字（去掉前後空白；數字不用科學記號）

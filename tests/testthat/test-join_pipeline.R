@@ -79,10 +79,15 @@ test_that("ID 型別不一致：預設轉文字比對，關閉時給白話錯誤
   w2_text <- dplyr::mutate(w2, release_id = as.character(release_id))
   out <- join_waves(list(w1, w2_text), c("a", "b"), c("t1", "t2"), "release_id")
   expect_equal(sum(!is.na(out$result$score_t2)), 3)
-  expect_match(out$notes, "轉成文字")
+  expect_match(out$notes, "存成文字")
+  # 第十一輪：文字的 ID 值都是數字時，關閉也不停下（和疊加頁一樣只說明）
+  expect_no_error(join_waves(list(w1, w2_text), c("a", "b"), c("t1", "t2"), "release_id",
+                             keys_as_text = FALSE))
+  # 真的有不是數字的值：關閉時照舊停下
+  w2_odd <- dplyr::bind_rows(w2_text, tibble::tibble(release_id = "A9", score = 1))
   expect_error(
     join_waves(
-      list(w1, w2_text), c("a", "b"), c("t1", "t2"), "release_id",
+      list(w1, w2_odd), c("a", "b"), c("t1", "t2"), "release_id",
       keys_as_text = FALSE
     ),
     "數字.*文字",
@@ -121,7 +126,8 @@ test_that("6 位數以上的數字 ID 轉文字不會變成科學記號（A5）"
   b <- tibble::tibble(id = c("100000", "200000", "1234567"), y = 4:6)
   out <- join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "id", "inner_join")
   expect_equal(nrow(out$result), 3)
-  expect_equal(out$result$id, c("100000", "200000", "1234567"))
+  # 第十一輪：結果裡的 ID 照第一個檔案的型別（數字）
+  expect_equal(out$result$id, c(100000, 200000, 1234567))
   att <- build_attrition(a, b, "id")
   expect_equal(as.vector(unclass(att$result$attrition)), c(0L, 0L, 0L))
   expect_equal(key_strings(a, "id"), c("100000", "200000", "1234567"))
@@ -202,7 +208,8 @@ test_that("各檔用自己的 ID 欄（w1_id、w2_id、w3id），改名成共同
   expect_equal(nrow(out$result), 6)
   expect_equal(out$result$x_t3[out$result$w1_id == "4"], 10)
   expect_match(out$notes, "w2_id", all = FALSE)
-  expect_match(out$notes, "t3（w3.sav）的 w3id 是文字", all = FALSE)
+  # 第十一輪：w3id 的值都是數字，和疊加頁同一句
+  expect_match(out$notes, "w1_id 在有的檔案存成文字（值都是數字）", all = FALSE, fixed = TRUE)
 
   expect_error(
     join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "w1_id",

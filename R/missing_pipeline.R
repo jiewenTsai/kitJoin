@@ -106,6 +106,23 @@ na_keyword_pattern <- function(keywords) {
   paste(gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", keywords), collapse = "|")
 }
 
+#' 依數值標籤會換掉、但可能是一般選項的 1–9 代碼：「7 沒有上網過_跳答」「6 不適用_目前身份非學生」
+#'
+#' 標籤除了遺漏值關鍵字還有別的字（2 個字以上，不算標點、數字、空白）才算：「9 拒答」「9 未填答」
+#' 只是遺漏值，不列。
+#' @return 數值向量（具名：標籤）；沒有時 numeric(0)
+#' @noRd
+na_small_answer_codes <- function(x, keywords) {
+  codes <- label_na_codes_of(x, keywords)
+  if (!is.numeric(codes)) return(numeric(0))
+  codes <- codes[codes >= 1 & codes <= 9]
+  if (length(codes) == 0) return(numeric(0))
+  words <- union(parse_na_keywords(kit_na_label_keywords_default()), keywords)
+  rest <- gsub(na_keyword_pattern(words), "", enc2utf8(names(codes)), ignore.case = TRUE, perl = TRUE)
+  rest <- gsub("[\\p{P}\\p{S}\\p{Z}\\p{N}\\s]", "", rest, perl = TRUE)
+  codes[nchar(rest, type = "chars") >= 2]
+}
+
 #' 標籤含關鍵字、但落在其他選項的範圍內而不當成代碼的值（「3 不適用」）：說明為什麼沒換
 #'
 #' label_na_codes_of() 為了不換掉真的答案，只算負數或比其他選項都大的值；
@@ -288,7 +305,7 @@ count_code_cells <- function(
 
 #' 資料裡找到的遺漏值代碼（不含 ID 欄）：「8888 不適用、9999 未填答」
 #'
-#' 預設代碼裡資料真的有的值，加上數值標籤標成遺漏的值（有標籤時附上標籤）。給提醒的文字用，
+#' 預設代碼裡資料真的有的值，加上數值標籤標成遺漏、資料裡也有的值（有標籤時附上標籤）。給提醒的文字用，
 #' 不用 7777、9999 這種固定的例子。
 #' @param hits code_hits_by_col() 的結果（dfs 是原始上傳的資料時才給）
 #' @param max 最多列幾個
@@ -320,25 +337,30 @@ na_codes_found_text <- function(
       lab <- attr(df[[col]], "labels", exact = TRUE)
       if (length(lab) == 0) next
       key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
-      if (exists(key, envir = memo, inherits = FALSE)) next
-      assign(key, TRUE, envir = memo)
-      by_label <- label_na_codes_of(df[[col]], keywords)
+      if (!exists(key, envir = memo, inherits = FALSE)) {
+        assign(key, list(label_na_codes_of(df[[col]], keywords)), envir = memo)
+      }
+      by_label <- get(key, envir = memo, inherits = FALSE)[[1]]
       if (!is.numeric(by_label)) next
-      found <- union(found, unname(by_label))
       new <- setdiff(as.character(unname(by_label)), names(found_labels))
       found_labels[new] <- names(by_label)[match(new, as.character(unname(by_label)))]
+      # 只算資料裡真的有的值：標籤有、值已經是空白（SPSS 自訂遺漏值）的代碼不列
+      todo <- setdiff(unname(by_label), found)
+      if (length(todo) > 0) found <- union(found, todo[todo %in% as.numeric(unclass(df[[col]]))])
     }
   }
   if (length(found) == 0) return("")
   found <- sort(found)
-  shown <- utils::head(found, max)
+  # 1–9 的代碼（「7 沒有上網過_跳答」）可能是一般選項：有其他代碼時不拿來當例子
+  big <- found[!(found >= 1 & found <= 9)]
+  shown <- utils::head(if (length(big) > 0) big else found, max)
   with_labels <- isTRUE(labels)
   text <- vapply(shown, function(v) {
     lab <- if (with_labels) found_labels[as.character(v)] else NA_character_
     if (is.na(lab)) num_to_text(v) else paste(num_to_text(v), trimws(lab))
   }, character(1))
   # 原文：、 | …
-  paste0(paste(text, collapse = "\u3001"), if (length(found) > max) "\u2026" else "")
+  paste0(paste(text, collapse = "\u3001"), if (length(found) > length(shown)) "\u2026" else "")
 }
 
 #' 資料裡遺漏值代碼的標籤字（不含 ID 欄）：「不適用」「未填答」

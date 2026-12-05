@@ -116,8 +116,8 @@ test_that("領域、排除、到「遺漏值處理」改掉代碼、減 1，轉�
     settings_csv <- readr::read_csv(
       kit_test_download_file(session, "kitsdata-settings_dl"), show_col_types = FALSE
     )
-    expect_false(settings_csv$include[settings_csv$item_id == "extra"])
-    expect_true(all(settings_csv$include[settings_csv$item_id != "extra"]))
+    expect_false("extra" %in% settings_csv$item_id)    # 只寫挑出來的題（第十一輪）
+    expect_true(all(settings_csv$include))
     expect_match(kd_out(output, "visit_note"), "M03_K1_m03g01")
   })
 })

@@ -534,6 +534,37 @@ code_ids_to_text <- function(f, idx, cols_by_file, out_cols) {
   )
 }
 
+#' ID 一波是數字、一波是文字，比對時轉成了文字：結果裡的 ID 改回第一個檔案的型別（數字）
+#'
+#' 和 app 一樣（keys_restorable()）：第一個檔案是數字、結果裡每個值都能原樣轉回數字時才改。
+#' 不用轉（型別相同、型別未知、第一個檔案是文字）時 NULL。
+#' @noRd
+code_ids_restore <- function(f, cols_by_file, out_cols) {
+  if (is.null(f$types)) return(NULL)
+  lines <- character(0)
+  for (k in seq_along(out_cols)) {
+    kinds <- vapply(seq_along(f$obj), function(j) {
+      type <- code_type_of(f, j, cols_by_file[[j]][k])
+      if (is.na(type)) NA_character_ else sub("\\+labels$", "", type)
+    }, character(1))
+    if (anyNA(kinds) || length(unique(kinds)) <= 1 || kinds[1] != "numeric") next
+    target <- r_dollar("joined", out_cols[k])
+    lines <- c(
+      lines,
+      paste0("id_num <- suppressWarnings(as.numeric(", target, "))"),
+      paste0("same <- trimws(formatC(id_num, format = \"fg\", digits = 15)) == ", target),
+      paste0("if (all(is.na(", target, ") | same, na.rm = TRUE)) ", target, " <- id_num")
+    )
+  }
+  if (length(lines) == 0) return(NULL)
+  c(
+    # 原文：# 結果裡的 ID 照第一個檔案用數字（和 app 一樣；有 007、A03 這種值時留文字）
+    "# \u7d50\u679c\u88e1\u7684 ID \u7167\u7b2c\u4e00\u500b\u6a94\u6848\u7528\u6578\u5b57\uff08\u548c app \u4e00\u6a23\uff1b\u6709 007\u3001A03 \u9019\u7a2e\u503c\u6642\u7559\u6587\u5b57\uff09",
+    lines,
+    ""
+  )
+}
+
 code_join <- function(f, by_vars, join_method, id_cols = NULL,
                       id_normalize = character(0), constant_cols = character(0)) {
   if (length(by_vars) == 0) by_vars <- "id"
@@ -547,6 +578,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
   to_text <- code_ids_to_text(f, seq_along(f$obj), id_cols, by_vars)
   normalize <- code_normalize_ids(f, by_vars, id_normalize)
   if (!is.null(normalize)) to_text <- c(to_text, normalize)
+  restore <- if (is.null(normalize)) code_ids_restore(f, id_cols, by_vars)
   wide <- paste0("wide_", seq_along(f$obj))
   suffix <- join_suffix(f$wave)
   constant <- code_constant_cols(setdiff(constant_cols, by_vars), suffix)
@@ -633,6 +665,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       "# 2. \u4f9d\u5e8f\u5408\u4f75\uff1bna_matches = \"never\"\uff1aID \u7a7a\u767d\u7684\u6a6b\u5217\u4e0d\u4e92\u76f8\u914d\u5c0d\uff08\u548c app \u4e00\u6a23\uff09",
       method_note,
       tidy_join, "",
+      restore,
       constant$tidy,
       # 原文：dim(joined)   # 橫列數、直欄數
       "dim(joined)   # \u6a6b\u5217\u6578\u3001\u76f4\u6b04\u6578"
@@ -647,6 +680,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       "# 2. \u4f9d\u5e8f\u5408\u4f75",
       merge_note,
       base_join, "",
+      restore,
       constant$base,
       # 原文：dim(joined)   # 橫列數、直欄數
       "dim(joined)   # \u6a6b\u5217\u6578\u3001\u76f4\u6b04\u6578"
@@ -844,14 +878,15 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
   if (length(follow_i) == 1) {
     one <- code_attrition_one(f, base_i, follow_i, id_vars, follow_list[[1]], flag_name, used = character(0),
                               norm = length(id_normalize) > 0)
+    to_text <- if (isTRUE(one$text)) code_id_text_fn()
     return(list(
       tidy = code_lines(
         "library(dplyr)", "",
-        one$to_text, norm_fn, one$rule, one$lead, one$tidy_body, "",
+        to_text, norm_fn, one$rule, one$lead, one$tidy_body, "",
         paste0("count(attrition_df, ", one$flag_col, ")")
       ),
       base = code_lines(
-        one$to_text, norm_fn, one$rule, one$lead, one$base_body, "",
+        to_text, norm_fn, one$rule, one$lead, one$base_body, "",
         paste0("table(attrition_df[[", r_str(one$flag), "]], useNA = \"ifany\")")
       )
     ))
@@ -864,10 +899,8 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
                                      used = used, first = j == 1, norm = length(id_normalize) > 0)
     used <- c(used, parts[[j]]$flag)
   }
-  # ID 轉成文字的幾行：每個後期都要的話只寫一次
-  to_text <- unique(unlist(lapply(parts, function(x) x$to_text[nzchar(x$to_text)])))
-  if (length(to_text) > 0) to_text <- c(to_text, "")
-  to_text <- c(to_text, norm_fn)
+  # 比對時把 ID 轉成文字的 id_text()：有後期要用時寫一次
+  to_text <- c(if (any(vapply(parts, function(x) isTRUE(x$text), logical(1)))) code_id_text_fn(), norm_fn)
   block <- function(body) unlist(lapply(parts, function(x) c(x$rule, x$lead, x[[body]], "")))
   list(
     tidy = code_lines(
@@ -890,8 +923,18 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
 #' @noRd
 code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, flag_name,
                                used = character(0), first = TRUE, norm = FALSE) {
-  # 勾了 ID 標準化：比對時套上 norm_id()（code_norm_id_fn()），前期資料裡的 ID 不改
-  nid <- function(expr) if (isTRUE(norm)) paste0("norm_id(", expr, ")") else expr
+  # 前後期的 ID 型別不同（w1_id 是數字、w4id 是文字）：比對時套上 id_text()（code_id_text_fn()）
+  # 轉成文字；勾了 ID 標準化時套上 norm_id()（code_norm_id_fn()，也會轉成文字）。前期資料裡的 ID 不改
+  differ <- code_id_kinds_differ(f, base_i, follow_i, id_vars, follow_id_vars)
+  nid <- function(expr, k = 1L) {
+    if (isTRUE(norm)) {
+      paste0("norm_id(", expr, ")")
+    } else if (isTRUE(differ[k])) {
+      paste0("id_text(", expr, ")")
+    } else {
+      expr
+    }
+  }
   base_obj <- f$obj[base_i]
   follow_obj <- f$obj[follow_i]
   flag <- if (is.null(f$cols)) {
@@ -907,9 +950,6 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
     # 原文：ID 空白 → NA
     "ID \u7a7a\u767d \u2192 NA"
   )
-  # 前後期的 ID 欄名可能不同，所以用 code_ids_to_text_pair()
-  to_text <- code_ids_to_text_pair(f, base_i, follow_i, id_vars, follow_id_vars)
-
   if (length(id_vars) == 1) {
     id <- r_col(id_vars)
     lead <- c(
@@ -921,10 +961,18 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
     )
     tidy_body <- c(
       paste0("attrition_df <- ", from, " |>"),
-      paste0(
-        "  mutate(", flag_col, " = if_else(is.na(", id, "), NA, if_else(",
-        nid(id), " %in% followup_ids, 0, 1)))"
-      )
+      if (identical(nid(id), id)) {
+        paste0(
+          "  mutate(", flag_col, " = if_else(is.na(", id, "), NA, if_else(",
+          nid(id), " %in% followup_ids, 0, 1)))"
+        )
+      } else {
+        # 套上 id_text()、norm_id() 時一行太長：分兩行
+        c(
+          paste0("  mutate(", flag_col, " = if_else(is.na(", id, "), NA,"),
+          paste0("    if_else(", nid(id), " %in% followup_ids, 0, 1)))")
+        )
+      }
     )
     # 分成幾行寫，每行不超過 70 欄（「用 R 怎麼做」的寬度）
     base_body <- c(
@@ -936,7 +984,8 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
     )
   } else {
     key_of <- function(obj, cols) {
-      paste0("paste(", paste(nid(r_dollar(obj, cols)), collapse = ", "), ")")
+      exprs <- vapply(seq_along(cols), function(k) nid(r_dollar(obj, cols[k]), k), character(1))
+      paste0("paste(", paste(exprs, collapse = ", "), ")")
     }
     any_na <- function(obj, cols) {
       paste(paste0("is.na(", r_dollar(obj, cols), ")"), collapse = " | ")
@@ -954,7 +1003,8 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
       paste0(
         "  mutate(", flag_col, " = if_else(",
         paste(paste0("is.na(", r_col(id_vars), ")"), collapse = " | "),
-        ", NA, if_else(paste(", paste(nid(r_col(id_vars)), collapse = ", "),
+        ", NA, if_else(paste(",
+        paste(vapply(seq_along(id_vars), function(k) nid(r_col(id_vars[k]), k), character(1)), collapse = ", "),
         ") %in% followup_key, 0, 1)))"
       )
     )
@@ -967,8 +1017,41 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
     )
   }
 
-  list(to_text = to_text, rule = rule, lead = lead, tidy_body = tidy_body, base_body = base_body,
-       flag = flag, flag_col = flag_col)
+  list(text = !isTRUE(norm) && any(differ), rule = rule, lead = lead, tidy_body = tidy_body,
+       base_body = base_body, flag = flag, flag_col = flag_col)
+}
+
+#' 流失樣本前後期的 ID 型別不同時，比對用的 id_text()：轉成文字（數字不用科學記號、
+#' 文字去掉前後空白），只用在比對，前期資料裡的 ID 不改（和 app 一樣）
+#' @noRd
+code_id_text_fn <- function() {
+  c(
+    # 原文：# ID 一波是數字、一波是文字：比對時先都轉成文字（formatC() 讓 100000
+    "# ID \u4e00\u6ce2\u662f\u6578\u5b57\u3001\u4e00\u6ce2\u662f\u6587\u5b57\uff1a\u6bd4\u5c0d\u6642\u5148\u90fd\u8f49\u6210\u6587\u5b57\uff08formatC() \u8b93 100000",
+    # 原文：# 不會變成 1e+05）；只用在比對，前期資料裡的 ID 不改
+    "# \u4e0d\u6703\u8b8a\u6210 1e+05\uff09\uff1b\u53ea\u7528\u5728\u6bd4\u5c0d\uff0c\u524d\u671f\u8cc7\u6599\u88e1\u7684 ID \u4e0d\u6539",
+    "id_text <- function(x) {",
+    "  if (is.numeric(x)) {",
+    "    x <- ifelse(is.na(x), NA,",
+    "                formatC(as.numeric(x), format = \"fg\", digits = 15))",
+    "  }",
+    "  trimws(as.character(x))",
+    "}",
+    ""
+  )
+}
+
+#' 流失樣本前期、後期的每個 ID 欄型別是否不同（一邊數字、一邊文字）；型別未知時 FALSE
+#' @noRd
+code_id_kinds_differ <- function(f, base_i, follow_i, id_vars, follow_id_vars) {
+  if (is.null(f$types)) return(rep(FALSE, length(id_vars)))
+  vapply(seq_along(id_vars), function(k) {
+    kinds <- vapply(list(c(base_i, id_vars[k]), c(follow_i, follow_id_vars[k])), function(s) {
+      type <- code_type_of(f, as.integer(s[1]), s[2])
+      if (is.na(type)) NA_character_ else sub("\\+labels$", "", type)
+    }, character(1))
+    !anyNA(kinds) && length(unique(kinds)) > 1
+  }, logical(1))
 }
 
 #' 流失樣本勾了 ID 標準化時的 norm_id() 函式（只用在比對，前期資料裡的 ID 不改）
@@ -987,38 +1070,6 @@ code_norm_id_fn <- function(how) {
     if ("case" %in% how) "  x <- toupper(x)",
     "  x",
     "}",
-    ""
-  )
-}
-
-#' ⑤ 前期與後期的 ID 型別不一致時，先都轉成文字（欄名可以不同）
-#' @noRd
-code_ids_to_text_pair <- function(f, base_i, follow_i, id_vars, follow_id_vars) {
-  if (is.null(f$types)) return(NULL)
-  lines <- character(0)
-  for (k in seq_along(id_vars)) {
-    sides <- list(c(base_i, id_vars[k]), c(follow_i, follow_id_vars[k]))
-    kinds <- vapply(sides, function(s) {
-      type <- code_type_of(f, as.integer(s[1]), s[2])
-      if (is.na(type)) NA_character_ else sub("\\+labels$", "", type)
-    }, character(1))
-    if (anyNA(kinds) || length(unique(kinds)) <= 1) next
-    for (j in seq_along(sides)) {
-      target <- r_dollar(f$obj[as.integer(sides[[j]][1])], sides[[j]][2])
-      lines <- c(lines, if (kinds[j] == "numeric") {
-        paste0(target, " <- ", r_num_to_text(target))
-      } else {
-        paste0(target, " <- trimws(", target, ")")
-      })
-    }
-  }
-  if (length(lines) == 0) return(NULL)
-  c(
-    # 原文：# ID 一波是數字、一波是文字：先都轉成文字再比對
-    "# ID \u4e00\u6ce2\u662f\u6578\u5b57\u3001\u4e00\u6ce2\u662f\u6587\u5b57\uff1a\u5148\u90fd\u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d",
-    # 原文：# （formatC() 讓 100000 不會變成 1e+05）
-    "# \uff08formatC() \u8b93 100000 \u4e0d\u6703\u8b8a\u6210 1e+05\uff09",
-    lines,
     ""
   )
 }

@@ -187,6 +187,24 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Eleventh round: follow-through on real data
+
+* Missing values: files whose codes are SPSS user-missing (already blank when read) no longer get
+  "put the codes in the list"; the page says so before the run. Code lists and examples count only
+  values present in the data and prefer codes outside 1-9. The 1-9 notice skips plain missing
+  words (拒答), lists all columns, and suggests code mode with the data's large codes (98, 99), which
+  keeps the real answers.
+* Attrition: a follow-up ID of another type is compared as text, but the baseline ID keeps its type
+  in the result; one sentence says so. A reversed-order reminder appears once for all follow-ups.
+* Join: IDs stored as text but all numeric are matched as text without stopping; the result keeps
+  the first file's type when that is lossless (also in the R code).
+* Stack: columns the app converted are left out of the measurement-level warning; non-numeric ID
+  examples name the column once.
+* kits: an item table with only item_id_out filled now runs (default group names in domain are
+  ignored for merged items); a domain clash shows at steps 2 and 3, not only at the run. Label
+  checks ignore leading wave codes; item ids sort naturally; the item table holds the picked rows.
+* Upload: followup_1 sorts before followup_2. Convert: SAV to CSV names blanked user-missing values.
+
 ## Tenth round: real panel data (TDCYP)
 
 * Downloads: when SAV and DTA renames differ, the note is one sentence again (round 9 broke the

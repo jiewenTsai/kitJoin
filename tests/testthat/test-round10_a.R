@@ -147,12 +147,12 @@ test_that("3. 依數值標籤換掉 1–9 的代碼時，狀態框第一行列�
   })
 })
 
-test_that("3. 列太多直欄時只列前 5 個，加「等 N 個直欄」", {
-  small <- stats::setNames(as.character(1:7), paste0("q", 1:7))
+test_that("3. 列太多直欄時只列前 30 個，加「等 N 個直欄」（第十一輪：原本是 5 個）", {
+  small <- stats::setNames(as.character(rep(1:7, 5)), paste0("q", 1:35))
   txt <- na_small_codes_text(small)
   expect_length(txt, 1)
-  expect_match(txt, "q5（5）等 7 個直欄", fixed = TRUE)
-  expect_false(grepl("q6", txt))
+  expect_match(txt, "q30（2）等 35 個直欄", fixed = TRUE)
+  expect_false(grepl("q31", txt))
   expect_null(na_small_codes_text(character(0)))
 })
 

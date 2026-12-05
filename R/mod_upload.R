@@ -376,8 +376,9 @@ mod_upload_server <- function(id, goto) {
         return()
       }
       if (length(recs) < 2) return()
-      nums <- wave_number_from_name(purrr::map_chr(recs, "name"))
-      recs <- recs[order(nums, na.last = TRUE)]
+      rec_names <- purrr::map_chr(recs, "name")
+      # 編號一樣的檔（emo_followup_1、emo_followup_2 都是 3）再看檔名結尾的數字
+      recs <- recs[order(wave_number_from_name(rec_names), wave_sub_number_from_name(rec_names), na.last = TRUE)]
       nums <- wave_number_from_name(purrr::map_chr(recs, "name"))
       ks <- purrr::map_chr(recs, "key")
       now <- purrr::map_chr(ks, function(k) labels[[k]] %||% "")
@@ -812,6 +813,17 @@ wave_number_from_name <- function(name) {
   }
   # Windows 上的檔名可能是系統編碼（CP950）：先轉成 UTF-8 再比對中文
   vapply(enc2utf8(as.character(name)), one, integer(1), USE.NAMES = FALSE)
+}
+
+#' 檔名結尾的數字（emo_followup_2 → 2）；沒有時 0
+#'
+#' 只給「照檔名排順序」排同一個波次編號的檔用（emo_followup_1、emo_followup_2 都是第 3 波），
+#' 不改波次編號。
+#' @noRd
+wave_sub_number_from_name <- function(name) {
+  base <- tolower(tools::file_path_sans_ext(sub("\\.gz$", "", basename(enc2utf8(as.character(name))), ignore.case = TRUE)))
+  m <- regmatches(base, regexec("[_ .-]([0-9]{1,2})$", base, perl = TRUE))
+  vapply(m, function(x) if (length(x) >= 2) as.integer(x[2]) else 0L, integer(1))
 }
 
 #' 波次名稱裡的編號：t3 → 3、第三波 → 3、第 2 波 → 2、第十二次 → 12；其他的名稱 NA

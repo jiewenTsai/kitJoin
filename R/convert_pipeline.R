@@ -256,7 +256,12 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     }
     notes <- c(notes, paste0(
       # 原文：標籤存在變項檔  | ，轉回 SAV 時和資料檔一起上傳就能貼回去。
-      "\u6a19\u7c64\u5b58\u5728\u8b8a\u9805\u6a94 ", basename(dict_out), "\uff0c\u8f49\u56de SAV \u6642\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u5c31\u80fd\u8cbc\u56de\u53bb\u3002"
+      "\u6a19\u7c64\u5b58\u5728\u8b8a\u9805\u6a94 ", basename(dict_out), "\uff0c\u8f49\u56de SAV \u6642\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u5c31\u80fd\u8cbc\u56de\u53bb\u3002",
+      # 和轉 DTA 同一句：有 SPSS 自訂遺漏值落在資料裡才說
+      if (user_na_cols > 0) {
+        # 原文： 個直欄的 SPSS 自訂遺漏值已變成空白。
+        paste0(kit_num(user_na_cols), " \u500b\u76f4\u6b04\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\u3002")
+      }
     ))
   }
   # CSV 轉 SAV、沒有附變項檔：寫出的 SAV 沒有標籤，說一聲

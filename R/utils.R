@@ -41,7 +41,7 @@ file_display_name <- function(wave_label, file_name) {
 #' 候選：數值標籤寫著遺漏值關鍵字的代碼（label_na_codes_of()，例如 97 跳答）、常用代碼
 #' （kit_na_codes_default()）、和一串 9 結尾的值（95–99、997、9999；負數是 -9、-99），
 #' 後者要在這一欄其他值的範圍外（1–5 分的 99 算，0–100 分的 98 不算）。
-#' 只看數值直欄、不看 ID 欄；格數最多的 n 個由小到大排。
+#' 只看數值直欄、不看 ID 欄；格數最多的 n 個由小到大排。資料裡沒有的值不算；有 1–9 以外的代碼時不用 1–9 的。
 #' @param df 一個資料框，或資料框的 list（好幾個檔案）
 #' @param n 最多幾個
 #' @param fallback 資料裡沒有候選時回傳的值（給 character(0) 就是沒有時回傳空的）
@@ -90,7 +90,13 @@ kit_example_missing_codes <- function(df, n = 2, fallback = "9999") {
       for (j in seq_along(cand)) counts[[keys[j]]] <- (counts[[keys[j]]] %||% 0) + hits[j]
     }
   }
+  counts <- unlist(counts)
+  # 只算資料裡真的有的值（標籤有、值已經是空白的代碼不算）
+  counts <- counts[counts > 0]
   if (length(counts) == 0) return(fallback)
-  top <- names(sort(unlist(counts), decreasing = TRUE))[seq_len(min(n, length(counts)))]
+  # 1–9 的代碼（「7 沒有上網過_跳答」）可能是一般選項：有其他代碼時不拿來當例子
+  num <- as.numeric(names(counts))
+  if (any(!(num >= 1 & num <= 9))) counts <- counts[!(num >= 1 & num <= 9)]
+  top <- names(sort(counts, decreasing = TRUE))[seq_len(min(n, length(counts)))]
   top[order(as.numeric(top))]
 }

@@ -263,7 +263,8 @@ mod_attrition_server <- function(id, files, working, goto) {
     # 同一個檔上傳兩次：也在這裡先說（執行時會停下來；選反的檢查分不出重複和選反）
     output$order_check <- shiny::renderUI({
       pos <- picked()$pos
-      reasons <- reversed_reasons()
+      # 好幾個後期都是同一種提醒（波次名稱照上傳順序自動給的）：合成一段，寫出是哪幾個後期
+      reasons <- attrition_reversed_merge(reversed_reasons())
       shiny::tagList(
         dup_files_callout(ns, upload_duplicates(files)),
         lapply(seq_along(reasons), function(i) {

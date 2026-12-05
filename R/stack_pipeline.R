@@ -78,6 +78,8 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
   # 測量水準（SPSS 的名義、次序、尺度）：bind_rows 會丟掉，依欄名補回；各波不同時用第一個檔案的
   measures <- restore_measures(result, dfs, setdiff(names(result), wave_col))
   result <- measures$df
+  # 型別不同、app 自己轉成文字的直欄（數字的 id 和文字的 id）：測量水準本來就會不同（尺度、名義），不提醒
+  measure_conflicts <- measures$conflicts[!measures$conflicts[["column"]] %in% harmonized$cols, , drop = FALSE]
   # 波次直欄（t1、t2、t3）有先後：SPSS 的測量水準設成次序
   attr(result[[wave_col]], "measure") <- "ordinal"
 
@@ -95,12 +97,7 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
     order_warning = order_warning,
     notes = c(
       notes,
-      if (length(num_cols) > 0) {
-        paste0(
-          # 原文：、 | 在有的檔案存成文字（值都是數字）；為了讓各檔對得上，結果裡用文字。
-          paste(num_cols, collapse = "\u3001"), " \u5728\u6709\u7684\u6a94\u6848\u5b58\u6210\u6587\u5b57\uff08\u503c\u90fd\u662f\u6578\u5b57\uff09\uff1b\u70ba\u4e86\u8b93\u5404\u6a94\u5c0d\u5f97\u4e0a\uff0c\u7d50\u679c\u88e1\u7528\u6587\u5b57\u3002"
-        )
-      }
+      if (length(num_cols) > 0) text_number_note(num_cols)
     ),
     warnings = c(
       ladder,
@@ -123,26 +120,23 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
         )
       },
       if (length(text_cols) > 0) {
-        # 舉一兩個非數字的值（例如 id 的 "A03"）
-        examples <- unlist(lapply(text_cols, function(col) {
-          # 原文：「 | 」
-          paste0(col, " \u7684\u300c", harmonized$non_numeric[[col]], "\u300d")
-        }))
+        # 舉一兩個非數字的值（例如 id 的「A03」、「x7」：同一個直欄只寫一次欄名）
+        examples <- non_number_examples(harmonized$non_numeric[text_cols])
         paste0(
           # 原文：這些直欄在各波的型別不同（有的是數字、有的是文字），已統一轉成文字：
           "\u9019\u4e9b\u76f4\u6b04\u5728\u5404\u6ce2\u7684\u578b\u5225\u4e0d\u540c\uff08\u6709\u7684\u662f\u6578\u5b57\u3001\u6709\u7684\u662f\u6587\u5b57\uff09\uff0c\u5df2\u7d71\u4e00\u8f49\u6210\u6587\u5b57\uff1a",
           # 原文：、 | 。若應該是數字，請回原檔檢查非數字的值（例如 | ）。
           paste(text_cols, collapse = "\u3001"), "\u3002\u82e5\u61c9\u8a72\u662f\u6578\u5b57\uff0c\u8acb\u56de\u539f\u6a94\u6aa2\u67e5\u975e\u6578\u5b57\u7684\u503c\uff08\u4f8b\u5982 ",
           # 原文：、 | ）。
-          paste(utils::head(examples, 2), collapse = "\u3001"), "\uff09\u3002"
+          examples, "\uff09\u3002"
         )
       },
-      if (nrow(measures$conflicts) > 0) {
+      if (nrow(measure_conflicts) > 0) {
         paste0(
           # 原文：這些直欄在各波的測量水準不同（SPSS 的名義、次序、尺度），結果用第一個檔案的：
           "\u9019\u4e9b\u76f4\u6b04\u5728\u5404\u6ce2\u7684\u6e2c\u91cf\u6c34\u6e96\u4e0d\u540c\uff08SPSS \u7684\u540d\u7fa9\u3001\u6b21\u5e8f\u3001\u5c3a\u5ea6\uff09\uff0c\u7d50\u679c\u7528\u7b2c\u4e00\u500b\u6a94\u6848\u7684\uff1a",
           # 原文：（ | ） | 、
-          paste0(measures$conflicts$column, "\uff08", measures$conflicts$measures, "\uff09", collapse = "\u3001"),
+          paste0(measure_conflicts$column, "\uff08", measure_conflicts$measures, "\uff09", collapse = "\u3001"),
           # 原文：。
           "\u3002"
         )
@@ -266,6 +260,43 @@ harmonize_for_bind_rows <- function(dfs) {
     non_numeric[[col]] <- odd
   }
   list(dfs = dfs, cols = converted, non_numeric = non_numeric)
+}
+
+#' 有的檔案把數字存成文字（值都是數字）時的說明；疊加、串接頁用同一句
+#' @param cols 這些直欄
+#' @param kept 結果照哪個檔案的型別用數字（串接頁：「第一個檔案」）；NULL 時結果用文字（疊加頁）
+#' @noRd
+text_number_note <- function(cols, kept = NULL) {
+  paste0(
+    # 原文：、 | 在有的檔案存成文字（值都是數字）；
+    paste(cols, collapse = "\u3001"), " \u5728\u6709\u7684\u6a94\u6848\u5b58\u6210\u6587\u5b57\uff08\u503c\u90fd\u662f\u6578\u5b57\uff09\uff1b",
+    if (is.null(kept)) {
+      # 原文：為了讓各檔對得上，結果裡用文字。
+      "\u70ba\u4e86\u8b93\u5404\u6a94\u5c0d\u5f97\u4e0a\uff0c\u7d50\u679c\u88e1\u7528\u6587\u5b57\u3002"
+    } else {
+      # 原文：比對時用文字，結果裡照 | 用數字。
+      paste0("\u6bd4\u5c0d\u6642\u7528\u6587\u5b57\uff0c\u7d50\u679c\u88e1\u7167", kept, "\u7528\u6578\u5b57\u3002")
+    }
+  )
+}
+
+#' 不是數字的值的例子，最多兩個：「id 的「A03」、「x7」」（同一個直欄只寫一次欄名）
+#' @param odd 具名 list：每個直欄不是數字的值
+#' @noRd
+non_number_examples <- function(odd) {
+  odd <- odd[lengths(odd) > 0]
+  if (length(odd) == 0) return("")
+  col <- rep(names(odd), lengths(odd))
+  val <- unlist(odd, use.names = FALSE)
+  keep <- seq_len(min(2, length(val)))
+  col <- col[keep]
+  val <- val[keep]
+  parts <- vapply(unique(col), function(cc) {
+    # 原文：的 | 「 | 」 | 、
+    paste0(cc, " \u7684", paste0("\u300c", val[col == cc], "\u300d", collapse = "\u3001"))
+  }, character(1), USE.NAMES = FALSE)
+  # 原文：、
+  paste(parts, collapse = "\u3001")
 }
 
 #' 文字直欄裡不是數字的值（不算空白），最多兩個；全部都是數字時 character(0)

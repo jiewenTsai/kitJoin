@@ -626,8 +626,12 @@ kits_settings_sync <- function(old, new, upload = NULL, reverse = "suffix") {
 kits_settings_apply <- function(settings, upload, cols = NULL, reverse = "suffix") {
   if (is.null(upload) || nrow(settings) == 0) return(settings)
   todo <- if (is.null(cols)) rep(TRUE, nrow(settings)) else settings$column %in% cols
+  # 套用前的預設領域（組名）：題目表的 domain 是它時，可能只是下載時沒改
+  was_default <- kits_domain_is_default(settings)
+  before_dom <- settings$domain
   dom <- kits_item_domains(settings$column, upload$data[c("item_id", "domain")], reverse)
   set <- todo & !is.na(dom$domain)
+  set_dom <- set
   settings$domain[set] <- dom$domain[set]
   # 原文：設定檔
   settings$source[set] <- if (upload$type == "settings") "\u8a2d\u5b9a\u6a94" else dom$source[set]
@@ -639,6 +643,16 @@ kits_settings_apply <- function(settings, upload, cols = NULL, reverse = "suffix
     out <- upload$data[["item_id_out"]][match(tolower(settings$column), tolower(upload$data$item_id))]
     set <- todo & !is.na(out)
     settings$item_id_out[set] <- ifelse(out[set] == settings$column[set], NA, out[set])
+    # 有 item_id_out 時 domain 可以省略（kits_item_table()）：列到的題一樣是要轉的題
+    if (upload$type != "settings") settings$include[set] <- TRUE
+    # 用 item_id_out 合成別的題號、domain 又只是預設的組名（下載的題目表沒改 domain）：
+    # 當成沒有給領域，之後用合成後的組名（各波合成同一個題號的直欄才會是同一個領域）
+    plain <- kits_domain_name(kits_settings_stems(settings))
+    same <- set_dom & !is.na(settings$item_id_out) &
+      (settings$domain == plain | (was_default & settings$domain == before_dom))
+    same <- same & !is.na(same)
+    settings$domain[same] <- NA_character_
+    settings$source[same] <- NA_character_
   }
   if (upload$type == "settings") {
     hit <- match(tolower(settings$column), tolower(upload$data$item_id))
@@ -1466,18 +1480,50 @@ kits_rename_problems <- function(dfs, file_names, items, rename) {
       ))
     }
   }
-  doms <- dplyr::distinct(tibble::tibble(id = kits_out_ids(items$column, rename),
-                                         domain = items$domain))
-  two <- unique(doms$id[duplicated(doms$id)])
+  two <- kits_domain_clash(items)
   if (length(two) > 0) {
     out <- c(out, paste0(
       # 原文：這些輸出題號對到不同的領域： | 、
       "\u9019\u4e9b\u8f38\u51fa\u984c\u865f\u5c0d\u5230\u4e0d\u540c\u7684\u9818\u57df\uff1a", paste(utils::head(two, 5), collapse = "\u3001"),
-      # 原文：。同一個題號只能有一個領域。
-      "\u3002\u540c\u4e00\u500b\u984c\u865f\u53ea\u80fd\u6709\u4e00\u500b\u9818\u57df\u3002"
+      # 原文：。同一個題號只能有一個領域：請在第 3 步的題目表把這些直欄設成同一個領域，或清空題目表的 domain 再上傳。
+      "\u3002\u540c\u4e00\u500b\u984c\u865f\u53ea\u80fd\u6709\u4e00\u500b\u9818\u57df\uff1a\u8acb\u5728\u7b2c 3 \u6b65\u7684\u984c\u76ee\u8868\u628a\u9019\u4e9b\u76f4\u6b04\u8a2d\u6210\u540c\u4e00\u500b\u9818\u57df\uff0c\u6216\u6e05\u7a7a\u984c\u76ee\u8868\u7684 domain \u518d\u4e0a\u50b3\u3002"
     ))
   }
   out
+}
+
+#' 合成同一個輸出題號、領域卻不一樣的題號（轉換時擋下；第 2、3 步也先說）
+#' @param items 納入的題（column、domain、item_id_out）
+#' @noRd
+kits_domain_clash <- function(items) {
+  rename <- kits_item_rename(items)
+  if (length(rename) == 0) return(character(0))
+  doms <- dplyr::distinct(tibble::tibble(id = kits_out_ids(items$column, rename),
+                                         domain = items$domain))
+  kits_natural_sort(unique(doms$id[duplicated(doms$id)]))
+}
+
+#' 題號照自然順序排：fam1、fam2、…、fam10（不是 fam1、fam10、fam2）
+#' @noRd
+kits_natural_sort <- function(x) {
+  base <- sub("[0-9]+$", "", x)
+  num <- suppressWarnings(as.numeric(substring(x, nchar(base) + 1)))
+  x[order(base, num, x, na.last = FALSE)]
+}
+
+#' 比較變項標籤用的內容：去掉開頭的波次與題目代號（W1:、w1_、第一波、B14-1）和空白；
+#' 也看最後一個「_」或冒號之後的那一段（各波共同的題幹寫法不同時）
+#' @return list(full, tail)
+#' @noRd
+kits_label_core <- function(labs) {
+  # 原文：^(?:(?:第[一二三四五六七八九十]+波|[A-Za-z]*[0-9]+(?:[-.][0-9]+)*)[-_:：.\\s]*)+
+  lead <- "^(?:(?:\u7b2c[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]+\u6ce2|[A-Za-z]*[0-9]+(?:[-.][0-9]+)*)[-_:\uff1a.\\s]*)+"
+  core <- function(x) {
+    y <- gsub("\\s+", "", sub(lead, "", x, perl = TRUE), perl = TRUE)
+    ifelse(nzchar(y), y, x)
+  }
+  # 原文：.*[_：:]
+  list(full = core(labs), tail = core(sub(".*[_\uff1a:]", "", labs)))
 }
 
 #' 改題號後的提醒：不同的欄（通常是不同波次）合成同一個題號時，列出來請使用者確認
@@ -1491,6 +1537,7 @@ kits_rename_warning <- function(dfs, items, rename) {
   groups <- split(items$column, ids)
   groups <- groups[lengths(groups) > 1]
   if (length(groups) == 0) return(NULL)
+  groups <- groups[kits_natural_sort(names(groups))]
   label_of <- function(col) {
     for (df in dfs) {
       lab <- attr(df[[col]], "label", exact = TRUE)
@@ -1500,9 +1547,9 @@ kits_rename_warning <- function(dfs, items, rename) {
   }
   differ <- names(groups)[vapply(groups, function(cols) {
     labs <- vapply(cols, label_of, character(1))
-    # 原文：^[A-Za-z]*[0-9]+[:：]\\s*
-    labs <- sub("^[A-Za-z]*[0-9]+[:\uff1a]\\s*", "", labs[!is.na(labs)])
-    length(unique(labs)) > 1
+    # 各波標籤開頭的波次代號不同（W1:、W2:）不算不一樣；最後一段（題目本身）一樣也不算
+    core <- kits_label_core(labs[!is.na(labs)])
+    length(unique(core$full)) > 1 && (length(unique(core$tail)) > 1 || any(nchar(core$tail) < 4))
   }, logical(1))]
   # 原文： ←  | 、
   shown <- paste0(names(groups), " \u2190 ", vapply(groups, paste, character(1), collapse = "\u3001"))

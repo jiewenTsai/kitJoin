@@ -251,7 +251,7 @@ test_that("6 疊加：ID 只是存成文字（值都是數字）時只說明；�
   mixed <- list(tibble::tibble(id = 1:3, q = 1:3), tibble::tibble(id = c("4", "A05", "n/a"), q = 4:6))
   out2 <- stack_waves(mixed, c("a.sav", "b.sav"), c("t1", "t2"))
   w <- paste(out2$warnings, collapse = "")
-  expect_match(w, "請回原檔檢查非數字的值（例如 id 的「A05」、id 的「n/a」）", fixed = TRUE)
+  expect_match(w, "請回原檔檢查非數字的值（例如 id 的「A05」、「n/a」）", fixed = TRUE)
   expect_false(any(grepl("值都是數字", out2$notes)))
   # 頁面渲染沒問題
   shiny::testServer(mod_stack_server, args = r10b_args(mixed), {

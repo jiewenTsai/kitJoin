@@ -68,23 +68,21 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   cleaned <- clean_keys(list(baseline_df, followup_df), id_vars)
   baseline_df <- cleaned[[1]]
   followup_df <- cleaned[[2]]
-  conflict <- key_type_conflict(
-    list(baseline_df, followup_df),
-    id_vars,
-    # 原文：前期 | 後期
-    c("\u524d\u671f", "\u5f8c\u671f"),
-    list(id_vars, follow_id_vars)
-  )
-  if (!is.null(conflict)) {
-    converted <- keys_to_text(list(baseline_df, followup_df), id_vars)
-    baseline_df <- converted[[1]]
-    followup_df <- converted[[2]]
-    # 原文：已自動把 ID 轉成文字再比對。
-    notes <- c(notes, paste0(conflict, "\u5df2\u81ea\u52d5\u628a ID \u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\u3002"))
-  }
 
-  # 比對用的 ID（只有 ID 直欄）：勾了標準化時去掉前導零、不分大小寫；前期資料裡的 ID 不改
+  # 比對用的 ID（只有 ID 直欄）：型別不同時（w1_id 是數字、w4id 是文字）轉成文字，勾了標準化時
+  # 去掉前導零、不分大小寫。都只用在比對：前期資料裡的 ID 不改（型別、標籤照舊），
+  # 好幾個後期時下一個後期也是和原本的前期比
   match_dfs <- list(baseline_df[id_vars], followup_df)
+  type_info <- key_type_conflict_info(match_dfs, id_vars)
+  type_note <- NULL
+  if (!is.null(type_info)) {
+    match_dfs <- keys_to_text(match_dfs, id_vars)
+    type_info$base_col <- id_vars[type_info$k]
+    type_info$follow_col <- follow_id_vars[type_info$k]
+    # 原文：後期的 
+    type_note <- attrition_type_note(type_info, paste0("\u5f8c\u671f\u7684 ", type_info$follow_col))
+    notes <- c(notes, type_note)
+  }
   zeros_text <- NULL
   if (length(id_normalize) > 0) {
     match_dfs <- normalize_keys(match_dfs, id_vars, id_normalize)
@@ -238,6 +236,12 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
       n_id_only = n_lost_id_only, n_na = n_na
     ),
     id_only_text = if (n_lost_id_only > 0) attrition_id_only_text(n_lost_id_only, extra$first),
+    # ID 型別不同的說明（好幾個後期時 build_attrition_waves() 合成一句）
+    type_info = type_info,
+    type_note = type_note,
+    # 選反的提醒（好幾個後期都是照上傳順序自動給名稱時，合成一句）；more_later：後期多出不少人
+    reversed_text = reversed_text,
+    more_later = more_later,
     warnings = c(
       zeros_text,
       if (!is.null(extra)) extra_key_warning_text(extra),
@@ -378,6 +382,29 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
     current <- runs[[i]]$result
   }
   flag_cols <- vapply(runs, function(r) r$flag_col, character(1))
+  # ID 型別不同（w4id 是文字）：每個後期各說一次會變成好幾句，合成一句、寫出是哪幾個後期
+  typed <- which(vapply(runs, function(r) !is.null(r$type_info), logical(1)))
+  type_note <- NULL
+  if (length(typed) > 0) {
+    infos <- lapply(runs[typed], `[[`, "type_info")
+    base_same <- length(unique(vapply(infos, function(x) paste(x$base_col, x$kinds[1]), character(1)))) == 1
+    if (base_same) {
+      for (i in typed) runs[[i]]$notes <- setdiff(runs[[i]]$notes, runs[[i]]$type_note)
+      # 原文：後期  | 的 
+      who_col <- paste0("\u5f8c\u671f ", shown[typed], "\u7684 ", vapply(infos, `[[`, character(1), "follow_col"))
+      type_note <- attrition_type_note(infos[[1]], who_col, vapply(infos, function(x) x$kinds[x$other], character(1)))
+    }
+  }
+  # 好幾個後期都是「波次名稱照上傳順序自動給的」選反提醒：同一段長句只說一次，寫出是哪幾個後期
+  auto_rev <- which(vapply(seq_len(k), function(i) {
+    is_auto_reason(order_reversed[[i]]) && !isTRUE(runs[[i]]$more_later) && length(runs[[i]]$reversed_text) == 1
+  }, logical(1)))
+  reversed_once <- NULL
+  if (length(auto_rev) >= 2) {
+    for (i in auto_rev) runs[[i]]$warnings <- runs[[i]]$warnings[runs[[i]]$warnings != runs[[i]]$reversed_text]
+    merged <- attrition_reversed_merge(order_reversed[auto_rev])
+    reversed_once <- attrition_reversed_text(merged[[1]])
+  }
   # 每次都一樣的提醒（前期的 ID 重複、ID 多選了直欄…）只說一次；只有某個後期才有的，前面寫出是哪個後期
   merge_msgs <- function(field) {
     all <- lapply(runs, function(r) r[[field]] %||% character(0))
@@ -428,9 +455,10 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
       shown = shown, flag_col = flag_cols,
       n_keep = num("n_keep"), n_lost = num("n_lost")
     ),
-    warnings = merge_msgs("warnings"),
+    warnings = c(merge_msgs("warnings"), reversed_once),
     notes = c(
       merge_msgs("notes"),
+      type_note,
       # 原文：輸出直欄數：前期全部直欄，加上  | 、 | ，共  |  個。
       paste0("\u8f38\u51fa\u76f4\u6b04\u6578\uff1a\u524d\u671f\u5168\u90e8\u76f4\u6b04\uff0c\u52a0\u4e0a ", paste(flag_cols, collapse = "\u3001"), "\uff0c\u5171 ", kit_num(ncol(current)), " \u500b\u3002")
     )
@@ -637,22 +665,75 @@ attrition_reversed_reason <- function(labels, pos, file_names = NULL, auto = NUL
   if (auto_pair) {
     # 名稱是自動給的（檔名看不出波次，例如 a.sav、b.sav）：說出是哪兩個檔，也說怎麼不理它
     shown <- if (length(files) >= max(pos)) file_display_name(pair, basename(files[pos])) else pair
-    return(structure(paste0(
-      # 原文：波次名稱是照上傳順序自動給的：後期樣本（
-      "\u6ce2\u6b21\u540d\u7a31\u662f\u7167\u4e0a\u50b3\u9806\u5e8f\u81ea\u52d5\u7d66\u7684\uff1a\u5f8c\u671f\u6a23\u672c\uff08", shown[2],
-      # 原文：）在上傳順序裡排在前期樣本（
-      "\uff09\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\uff08", shown[1],
-      # 原文：）前面。如果前期樣本其實是較早的一波，可以不用管這個提醒，或到「檔案上傳」改波次名稱
-      "\uff09\u524d\u9762\u3002\u5982\u679c\u524d\u671f\u6a23\u672c\u5176\u5be6\u662f\u8f03\u65e9\u7684\u4e00\u6ce2\uff0c\u53ef\u4ee5\u4e0d\u7528\u7ba1\u9019\u500b\u63d0\u9192\uff0c\u6216\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u6539\u6ce2\u6b21\u540d\u7a31",
-      # 流失直欄叫 attrition_t1 但 t1 其實是 c.sav：說欄名從哪裡來
-      # 原文：（流失直欄的名稱照波次名稱取）。
-      "\uff08\u6d41\u5931\u76f4\u6b04\u7684\u540d\u7a31\u7167\u6ce2\u6b21\u540d\u7a31\u53d6\uff09\u3002"
-    ), source = "order", auto = TRUE))
+    return(attrition_auto_reason(shown[1], shown[2]))
   }
   structure(
     # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
     "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002",
     source = "order"
+  )
+}
+
+#' 波次名稱照上傳順序自動給、後期排在前期前面時的理由（attrition_reversed_reason()）
+#' @param base 前期的稱呼（「t3（a.sav）」）
+#' @param follow 後期的稱呼；好幾個後期時一起列出（「t1（c.sav）、t2（b.sav）」）
+#' @noRd
+attrition_auto_reason <- function(base, follow) {
+  structure(paste0(
+    # 原文：波次名稱是照上傳順序自動給的：後期樣本（
+    "\u6ce2\u6b21\u540d\u7a31\u662f\u7167\u4e0a\u50b3\u9806\u5e8f\u81ea\u52d5\u7d66\u7684\uff1a\u5f8c\u671f\u6a23\u672c\uff08",
+    # 原文：、
+    paste(follow, collapse = "\u3001"),
+    # 原文：）在上傳順序裡排在前期樣本（
+    "\uff09\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\uff08", base,
+    # 原文：）前面。如果前期樣本其實是較早的一波，可以不用管這個提醒，或到「檔案上傳」改波次名稱
+    "\uff09\u524d\u9762\u3002\u5982\u679c\u524d\u671f\u6a23\u672c\u5176\u5be6\u662f\u8f03\u65e9\u7684\u4e00\u6ce2\uff0c\u53ef\u4ee5\u4e0d\u7528\u7ba1\u9019\u500b\u63d0\u9192\uff0c\u6216\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u6539\u6ce2\u6b21\u540d\u7a31",
+    # 流失直欄叫 attrition_t1 但 t1 其實是 c.sav：說欄名從哪裡來
+    # 原文：（流失直欄的名稱照波次名稱取）。
+    "\uff08\u6d41\u5931\u76f4\u6b04\u7684\u540d\u7a31\u7167\u6ce2\u6b21\u540d\u7a31\u53d6\uff09\u3002"
+  ), source = "order", auto = TRUE, base = base, follow = follow)
+}
+
+#' 理由是「波次名稱照上傳順序自動給的」那一種嗎（attrition_auto_reason()）
+#' @noRd
+is_auto_reason <- function(reason) {
+  is.character(reason) && isTRUE(attr(reason, "auto", exact = TRUE))
+}
+
+#' 好幾個後期的選反理由（list，每個後期一個；NULL 是沒問題）：自動給名稱的那種、前期相同的，
+#' 合成一句放在第一個的位置，其他的改成 NULL（畫面上同一段長句只說一次，寫出是哪幾個後期）
+#' @noRd
+attrition_reversed_merge <- function(reasons) {
+  auto <- which(vapply(reasons, is_auto_reason, logical(1)))
+  if (length(auto) < 2) return(reasons)
+  bases <- unique(vapply(reasons[auto], function(r) as.character(attr(r, "base", exact = TRUE) %||% ""), character(1)))
+  if (length(bases) != 1) return(reasons)
+  follows <- unlist(lapply(reasons[auto], function(r) attr(r, "follow", exact = TRUE)))
+  merged <- attrition_auto_reason(bases, follows)
+  reasons[auto] <- list(NULL)
+  reasons[auto[1]] <- list(merged)
+  reasons
+}
+
+#' ID 型別不同時（前期的 w1_id 是數字、後期的 w4id 是文字）的說明：比對時轉成文字，
+#' 結果裡前期的 ID 不改
+#' @param info key_type_conflict_info() 的結果，加上 base_col（前期的 ID 欄）
+#' @param follow 後期的稱呼和欄名（「後期的 w4id」；好幾個後期時「後期 t4（w4.sav）的 w4id」）
+#' @param follow_kinds 各後期的型別（和 follow 一樣長）
+#' @noRd
+attrition_type_note <- function(info, follow, follow_kinds = info$kinds[info$other]) {
+  follow_kinds <- rep_len(follow_kinds, length(follow))
+  parts <- vapply(unique(follow_kinds), function(kind) {
+    # 原文：、 |  是
+    paste0(paste(follow[follow_kinds == kind], collapse = "\u3001"), " \u662f", kind)
+  }, character(1), USE.NAMES = FALSE)
+  paste0(
+    # 原文：前期的  |  是 | ，
+    "\u524d\u671f\u7684 ", info$base_col, " \u662f", info$kinds[1], "\uff0c",
+    # 原文：、 | ，已自動把 ID 轉成文字再比對；結果裡的 
+    paste(parts, collapse = "\u3001"), "\uff0c\u5df2\u81ea\u52d5\u628a ID \u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\uff1b\u7d50\u679c\u88e1\u7684 ",
+    # 原文：還是 | 。
+    info$base_col, " \u9084\u662f", info$kinds[1], "\u3002"
   )
 }
 
