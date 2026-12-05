@@ -257,3 +257,11 @@ test_that("第十六輪：是非題「1 有／2 沒有_請跳答／95 不適用�
                         labels = c("非常不同意" = 1, "非常同意" = 5, "跳答" = 7, "不適用" = 95, "不知道" = 97))
   expect_setequal(unname(label_na_codes_of(sc, kw)), c(7, 95))
 })
+
+test_that("第十七輪：只寫「跳答」「不適用」的小代碼照第十五輪換掉（1 有／7 跳答／97 不知道）", {
+  kw <- parse_na_keywords(kit_na_label_keywords_default())
+  a <- haven::labelled(c(1, 7, 97), labels = c("有" = 1, "跳答" = 7, "不知道" = 97))
+  expect_equal(unname(label_na_codes_of(a, kw)), 7)
+  b <- haven::labelled(c(1, 8, 97), labels = c("有使用" = 1, "不適用" = 8, "不知道" = 97))
+  expect_equal(unname(label_na_codes_of(b, kw)), 8)
+})

@@ -105,16 +105,28 @@ label_na_codes_of <- function(x, keywords) {
     # 第十五輪（使用者同意改資料）：標籤不是遺漏值字、但數字是一串 9 的代碼（「97 不知道或不清楚」）
     # 不算「其他選項」的上界。同一直欄的「95 不適用」「7 跳答」因此算代碼；97 本身照舊留著
     # （沒有其他一般選項時照舊用 97 當上界）。
-    # 第十六輪：不是一串 9 的小代碼（是非題「1 有／2 沒有_請跳答／97 不知道」的 2），一般選項不到兩個時
-    # 照舊用 97 當上界：那個 2 是真答案。95 這種一串 9 的代碼照第十五輪
+    # 第十六輪：標籤除了關鍵字還有答案字的小代碼（是非題「1 有／2 沒有_請跳答／97 不知道」的 2「沒有」），
+    # 一般選項不到兩個時照舊用 97 當上界：那個 2 是真答案。只寫「跳答」「不適用」的小代碼和 95 這種
+    # 一串 9 的代碼照第十五輪
     real <- !code_like & !na_nine_run(values)
-    top_nine <- max(c(-Inf, values[if (any(real)) real else !code_like]))
-    top_small <- max(c(-Inf, values[if (sum(real) >= 2) real else !code_like]))
-    top <- ifelse(na_nine_run(values), top_nine, top_small)
+    top_new <- max(c(-Inf, values[if (any(real)) real else !code_like]))
+    top_old <- max(c(-Inf, values[!code_like]))
+    answer_word <- !na_nine_run(values) & na_label_has_answer_words(names(labels), keywords)
+    top <- ifelse(answer_word & sum(real) < 2, top_old, top_new)
     is_na <- is_na & (values < 0 | values > top)
   }
   if (!any(is_na)) return(NULL)
   stats::setNames(values[is_na], names(labels)[is_na])
+}
+
+#' 標籤除了遺漏值關鍵字還有別的字（2 個字以上，不算標點、數字、空白）：「沒有_請跳答第5題」的「沒有」
+#' 和 na_small_answer_codes() 同一個判斷
+#' @noRd
+na_label_has_answer_words <- function(labs, keywords) {
+  words <- union(parse_na_keywords(kit_na_label_keywords_default()), keywords)
+  rest <- gsub(na_keyword_pattern(words), "", enc2utf8(labs), ignore.case = TRUE, perl = TRUE)
+  rest <- gsub("[\\p{P}\\p{S}\\p{Z}\\p{N}\\s]", "", rest, perl = TRUE)
+  nchar(rest, type = "chars") >= 2
 }
 
 #' 關鍵字寫成一個 regex（特殊字元跳脫）
