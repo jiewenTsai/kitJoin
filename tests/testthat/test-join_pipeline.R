@@ -226,7 +226,7 @@ test_that("各檔用自己的 ID 欄（w1_id、w2_id、w3id），改名成共同
 })
 
 test_that("TDCYP jsq w1–w5：各檔 ID 欄名不同也能串接（C1）", {
-  dir <- "/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031/tdcyp_data"
+  dir <- kg_tdcyp_dir()
   skip_if_not(dir.exists(dir))
   files <- sprintf("w%d_jsq.sav", 1:5)
   ids <- list("w1_id", "w2_id", "w3id", "w4id", "w5_id")

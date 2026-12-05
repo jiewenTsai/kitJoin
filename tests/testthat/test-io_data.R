@@ -88,7 +88,7 @@ test_that("歐洲語言的 Latin1 文字不會被誤判成 BIG5", {
 })
 
 test_that("TDCYP w1_pq.sav（BIG5）讀成正確中文", {
-  path <- "/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031/tdcyp_data/w1_pq.sav"
+  path <- kg_tdcyp("w1_pq.sav")
   skip_if_not(file.exists(path))
   out <- read_data_file(path, "w1_pq.sav")
   expect_equal(out$encoding, "BIG5")
@@ -132,7 +132,7 @@ test_that("SAV 寫完讀不回來時，清理文字欄的數值標籤再重寫�
 })
 
 test_that("TDCYP w1_jsq 的 SAV 匯出讀得回來", {
-  path <- "/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031/tdcyp_data/w1_jsq.sav"
+  path <- kg_tdcyp("w1_jsq.sav")
   skip_if_not(file.exists(path))
   df <- read_data_file(path, "w1_jsq.sav")$data
   out <- withr::local_tempfile(fileext = ".sav")

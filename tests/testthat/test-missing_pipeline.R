@@ -96,7 +96,7 @@ test_that("遺漏值格數提醒也算數值標籤標成遺漏的值（C5）", {
 })
 
 test_that("TDCYP w1_jsq：依數值標籤不會改到真實體重，999 會轉換，997（不知道或不清楚）預設不轉", {
-  path <- "/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031/tdcyp_data/w1_jsq.sav"
+  path <- kg_tdcyp("w1_jsq.sav")
   skip_if_not(file.exists(path))
   df <- read_data_file(path, "w1_jsq.sav")$data
   out <- replace_na_by_labels(df, kw, exclude = guess_id_cols(names(df)))

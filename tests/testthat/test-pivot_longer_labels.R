@@ -93,8 +93,7 @@ test_that("A2：⑦ 的畫面顯示提醒，程式碼也有拿掉標籤", {
 })
 
 test_that("A2：TDCYP w1_jsq（有檔案時才跑）", {
-  path <- file.path("/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031",
-                    "tdcyp_data", "w1_jsq.sav")
+  path <- kg_tdcyp("w1_jsq.sav")
   skip_if_not(file.exists(path))
   df <- haven::read_sav(path)
   cols <- c(paste0("w1d5_", 1:5), paste0("w1c21_", 1:6))

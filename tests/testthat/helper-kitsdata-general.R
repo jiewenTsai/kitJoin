@@ -41,7 +41,12 @@ kg_spec <- function(settings, map, cohorts, typed = list(), per_file = list()) {
   )
 }
 
-# TDCYP 的路徑（沒有這些檔案時，用到的測試會略過）
+# TDCYP 的資料夾：環境變數 KITJOIN_TDCYP_DIR（放 w1_jsq.sav 等檔案的資料夾），
+# 沒設時用作者電腦上的路徑。沒有這些檔案時，用到的測試會略過
+kg_tdcyp_dir <- function() {
+  env <- Sys.getenv("KITJOIN_TDCYP_DIR")
+  if (nzchar(env)) env else "/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031/tdcyp_data"
+}
 kg_tdcyp <- function(file) {
-  file.path("/Users/jiewentsai/Documents/ClaudePlayMac/lab20261030_kitsui/lab1031/tdcyp_data", file)
+  file.path(kg_tdcyp_dir(), file)
 }
