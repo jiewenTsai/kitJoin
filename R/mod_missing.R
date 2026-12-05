@@ -1039,31 +1039,39 @@ na_in_range_text <- function(info) {
   if (nrow(info) == 0) return(NULL)
   # 原文：、 | …
   few <- function(x, k) paste0(paste(utils::head(x, k), collapse = "\u3001"), if (length(x) > k) "\u2026" else "")
+  # 第十七輪：照直欄分開寫「yn2 的 2 沒有_請跳答（44 格）、only 的 95 不適用（3 格）」，
+  # 不再把不同直欄的代碼寫成一串（讀起來像每一欄都留著每一個代碼）
+  # 同一直欄、同一個代碼在好幾個檔案裡：格數加起來
+  items <- function(d) {
+    d <- stats::aggregate(n ~ col + text, data = d, FUN = sum)
+    d <- d[order(match(d$col, unique(info$col)), d$text), , drop = FALSE]
+    # 原文： 的  | （ |  格）
+    shown <- paste0(d$col, " \u7684 ", d$text, "\uff08", kit_num(d$n), " \u683c\uff09")
+    cols <- unique(d$col)
+    paste0(
+      few(shown, 4),
+      # 原文：等  |  個直欄，共  |  格
+      if (length(shown) > 4) paste0(" \u7b49 ", kit_num(length(cols)), " \u500b\u76f4\u6b04\uff0c\u5171 ", kit_num(sum(d$n)), " \u683c")
+    )
+  }
   a <- info[nzchar(info$blocker), , drop = FALSE]
   b <- info[!nzchar(info$blocker), , drop = FALSE]
   part_a <- if (nrow(a) > 0) {
-    cols <- unique(a$col)
     paste0(
-      # 原文：、
-      paste(utils::head(cols, 4), collapse = "\u3001"),
-      # 原文：等  |  個直欄 |  這些直欄
-      if (length(cols) > 4) paste0(" \u7b49 ", kit_num(length(cols)), " \u500b\u76f4\u6b04") else " \u9019\u4e9b\u76f4\u6b04",
-      # 原文：還有不當成遺漏值的代碼（
-      "\u9084\u6709\u4e0d\u7576\u6210\u907a\u6f0f\u503c\u7684\u4ee3\u78bc\uff08", few(unique(a$blocker), 2),
+      # 原文：這些直欄還有不當成遺漏值的代碼（
+      "\u9019\u4e9b\u76f4\u6b04\u9084\u6709\u4e0d\u7576\u6210\u907a\u6f0f\u503c\u7684\u4ee3\u78bc\uff08", few(unique(a$blocker), 2),
       # 原文：），比它小的有標籤代碼照範圍規則當成答案留著，沒有換成 NA：
       "\uff09\uff0c\u6bd4\u5b83\u5c0f\u7684\u6709\u6a19\u7c64\u4ee3\u78bc\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\u7559\u8457\uff0c\u6c92\u6709\u63db\u6210 NA\uff1a",
-      # 原文：（共  |  格）。分析前請先檢查這些直欄。
-      few(unique(a$text), 3), "\uff08\u5171 ", kit_num(sum(a$n)), " \u683c\uff09\u3002\u5206\u6790\u524d\u8acb\u5148\u6aa2\u67e5\u9019\u4e9b\u76f4\u6b04\u3002"
+      # 原文：。分析前請先檢查這些直欄。
+      items(a), "\u3002\u5206\u6790\u524d\u8acb\u5148\u6aa2\u67e5\u9019\u4e9b\u76f4\u6b04\u3002"
     )
   }
   part_b <- if (nrow(b) > 0) {
     paste0(
-      # 原文：標籤含上面關鍵字的值（
-      "\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08", few(unique(b$text), 2),
-      # 原文：）在同一直欄其他選項的範圍內，照範圍規則當成答案留著，沒有換成 NA（
-      "\uff09\u5728\u540c\u4e00\u76f4\u6b04\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\u7559\u8457\uff0c\u6c92\u6709\u63db\u6210 NA\uff08",
-      # 原文： 個直欄，共  |  格）。
-      kit_num(length(unique(b$col))), " \u500b\u76f4\u6b04\uff0c\u5171 ", kit_num(sum(b$n)), " \u683c\uff09\u3002"
+      # 原文：標籤含上面關鍵字的值在同一直欄其他選項的範圍內，照範圍規則當成答案留著，沒有換成 NA：
+      "\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\u5728\u540c\u4e00\u76f4\u6b04\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u7167\u7bc4\u570d\u898f\u5247\u7576\u6210\u7b54\u6848\u7559\u8457\uff0c\u6c92\u6709\u63db\u6210 NA\uff1a",
+      # 原文：。
+      items(b), "\u3002"
     )
   }
   # 原文：依數值標籤：

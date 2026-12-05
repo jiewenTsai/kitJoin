@@ -58,8 +58,8 @@ test_that("1 規則：97 不知道不算上界，95 不適用換掉；1 沒有_�
     expect_match(st, paste0("共替換 ", n_rep, " 格為 NA"), fixed = TRUE)
     expect_no_match(st, "可能是真的答案", fixed = TRUE)
     expect_no_match(st, "95 不適用", fixed = TRUE)
-    expect_match(st, paste0("依數值標籤：標籤含上面關鍵字的值（1 沒有_請跳答A31題）在同一直欄其他選項的範圍內，",
-                            "照範圍規則當成答案留著，沒有換成 NA（1 個直欄，共 ", sum(as.numeric(d$w1a28) == 1), " 格）。"),
+    expect_match(st, paste0("依數值標籤：標籤含上面關鍵字的值在同一直欄其他選項的範圍內，",
+                            "照範圍規則當成答案留著，沒有換成 NA：w1a28 的 1 沒有_請跳答A31題（", sum(as.numeric(d$w1a28) == 1), " 格）。"),
                  fixed = TRUE)
     expect_no_match(st, "依代碼清單」填", fixed = TRUE)
     session$setInputs(`missing-view_file` = "1")
@@ -82,8 +82,8 @@ test_that("1 還留著的 95（直欄沒有其他一般選項）：說是哪個�
     session$setInputs(`missing-na_mode` = "labels", `missing-keywords` = kit_na_label_keywords_default(),
                       `missing-run` = 1)
     st <- kd_text(output[["missing-status"]])
-    expect_match(st, paste0("依數值標籤：w1a50 這些直欄還有不當成遺漏值的代碼（97 不知道或不清楚），",
-                            "比它小的有標籤代碼照範圍規則當成答案留著，沒有換成 NA：95 不適用（共 80 格）。",
+    expect_match(st, paste0("依數值標籤：這些直欄還有不當成遺漏值的代碼（97 不知道或不清楚），",
+                            "比它小的有標籤代碼照範圍規則當成答案留著，沒有換成 NA：w1a50 的 95 不適用（80 格）。",
                             "分析前請先檢查這些直欄。"), fixed = TRUE)
     expect_no_match(st, "可能是真的答案", fixed = TRUE)
   })
@@ -264,4 +264,14 @@ test_that("第十七輪：只寫「跳答」「不適用」的小代碼照第十
   expect_equal(unname(label_na_codes_of(a, kw)), 7)
   b <- haven::labelled(c(1, 8, 97), labels = c("有使用" = 1, "不適用" = 8, "不知道" = 97))
   expect_equal(unname(label_na_codes_of(b, kw)), 8)
+})
+
+test_that("第十七輪：範圍規則句子照直欄分開寫，不同直欄的代碼不寫成一串", {
+  info <- data.frame(col = c("yn2", "only", "only"), text = c("2 沒有_請跳答第5題", "95 不適用", "95 不適用"),
+                     blocker = "97 不知道", n = c(44L, 2L, 1L), stringsAsFactors = FALSE)
+  expect_equal(na_in_range_text(info), paste0(
+    "依數值標籤：這些直欄還有不當成遺漏值的代碼（97 不知道），比它小的有標籤代碼照範圍規則當成答案留著，",
+    "沒有換成 NA：yn2 的 2 沒有_請跳答第5題（44 格）、only 的 95 不適用（3 格）。分析前請先檢查這些直欄。"))
+  many <- data.frame(col = paste0("c", 1:6), text = "1 沒有_請跳答", blocker = "", n = 10L, stringsAsFactors = FALSE)
+  expect_match(na_in_range_text(many), "c1 的 1 沒有_請跳答（10 格）、c2 的 1 沒有_請跳答（10 格）、c3 的 1 沒有_請跳答（10 格）、c4 的 1 沒有_請跳答（10 格）… 等 6 個直欄，共 60 格。", fixed = TRUE)
 })

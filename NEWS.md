@@ -192,7 +192,8 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
 * Missing values, labels mode: in a yes/no item labelled 「1 有／2 沒有_請跳答／95 不適用／97 不知道」 the
   answer 2 is kept again (a small code whose label also carries answer words, such as 沒有, keeps 97
   as the bound when fewer than two ordinary options exist); plain 跳答 / 不適用 codes and 95-type codes
-  still follow round 15. TDCYP is unchanged by this. The unlabelled-code
+  still follow round 15. The in-range sentence names each column with its own kept code and count
+  (「yn2 的 2 沒有_請跳答（44 格）、only 的 95 不適用（3 格）」) instead of one run of codes. TDCYP is unchanged by this. The unlabelled-code
   sentence says it counts cells without a label for that value.
 
 ## Fifteenth round: in-range rule (approved data change)
