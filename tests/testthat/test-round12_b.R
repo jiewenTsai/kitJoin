@@ -107,15 +107,15 @@ test_that("2 勾去前導零：每個檔案的 ID 都是數字時，結果照第
   expect_identical(out$result$id[1:2], c("001", "002"))
   expect_false(any(grepl("用數字", out$notes, fixed = TRUE)))
 
-  # 疊加頁勾去前導零也一樣
+  # 疊加頁不改型別：勾去前導零後 ID 照舊是文字（疊加結果的 ID 型別不跟著改，免得影響後面各頁）
   s <- stack_waves(v$dfs, v$files, v$f$wave, id_cols = ids, id_normalize = "zeros")
-  expect_true(is.numeric(s$result$ID))
-  expect_match(grep("去掉前導零", s$notes, value = TRUE), "結果裡照第一個檔案用數字。", fixed = TRUE)
+  expect_true(is.character(s$result$ID))
+  expect_false(any(grepl("用數字", s$notes, fixed = TRUE)))
   snip <- code_stack(v$f, id_cols = ids, id_normalize = "zeros")
   for (style in c("tidy", "base")) {
     env <- r12b_run(v, snip, style)
-    expect_true(is.numeric(env$stacked$ID), info = style)
-    expect_equal(as.numeric(env$stacked$ID), as.numeric(s$result$ID), info = style)
+    expect_true(is.character(env$stacked$ID), info = style)
+    expect_equal(env$stacked$ID, as.vector(unclass(s$result$ID)), info = style)
   }
 })
 
@@ -148,7 +148,7 @@ test_that("3 z_w2、z_w1 倒序：「到檔案上傳調整順序」連結在狀�
   })
 })
 
-test_that("4 疊加：ID 值都是數字時照第一個檔案用數字（和串接一樣）；A03、001 留文字；程式碼一樣", {
+test_that("4 疊加：ID 型別不同時結果裡一律用文字（不改回數字）；A03、001 也是文字；程式碼一樣", {
   # TDCYP 的樣子：w1_id 是有標籤的數字，w4id 存成文字
   x <- r12b_files(list(
     tibble::tibble(w1_id = haven::labelled(as.numeric(1:10), label = "ID"), q1 = 1:10),
@@ -156,16 +156,15 @@ test_that("4 疊加：ID 值都是數字時照第一個檔案用數字（和串�
   ))
   ids <- list("w1_id", "w4id")
   s <- stack_waves(x$dfs, x$files, x$f$wave, id_cols = ids)
-  expect_true(is.numeric(s$result$w1_id))
+  expect_true(is.character(s$result$w1_id))
   expect_equal(attr(s$result$w1_id, "label"), "ID")
-  expect_true("w1_id 在有的檔案存成文字（值都是數字）；比對時用文字，結果裡照第一個檔案用數字。" %in% s$notes)
-  j <- join_waves(x$dfs, x$files, x$f$wave, "w1_id", "full_join", id_cols = ids)
-  expect_equal(class(s$result$w1_id), class(j$result$w1_id))
+  expect_true(any(grepl("結果裡用文字", s$notes, fixed = TRUE)))
+  expect_false(any(grepl("用數字", s$notes, fixed = TRUE)))
   snip <- code_stack(x$f, id_cols = ids)
   for (style in c("tidy", "base")) {
     env <- r12b_run(x, snip, style)
-    expect_true(is.numeric(env$stacked$w1_id), info = style)
-    expect_equal(as.numeric(env$stacked$w1_id), as.numeric(s$result$w1_id), info = style)
+    expect_true(is.character(env$stacked$w1_id), info = style)
+    expect_equal(env$stacked$w1_id, as.vector(unclass(s$result$w1_id)), info = style)
   }
   # 狀態框照常（不是紅色）
   shiny::testServer(mod_stack_server, args = r12b_args(x$dfs, names = x$files), {
@@ -173,7 +172,7 @@ test_that("4 疊加：ID 值都是數字時照第一個檔案用數字（和串�
     session$setInputs(run = 1)
     html <- output$status$html
     expect_no_match(html, "alert-danger")
-    expect_match(html, "結果裡照第一個檔案用數字", fixed = TRUE)
+    expect_match(html, "結果裡用文字", fixed = TRUE)
   })
 
   # 有 A03：留文字，照舊提醒
@@ -197,12 +196,11 @@ test_that("4 疊加：ID 值都是數字時照第一個檔案用數字（和串�
   s <- stack_waves(emo, c("e1.sav", "e2.sav"), c("t1", "t2"))
   expect_true(is.numeric(s$result$id))
   expect_length(s$notes, 0)
-  expect_null(code_ids_restore(code_files(c("e1.sav", "e2.sav"), c("t1", "t2"), lapply(emo, names), 2L,
-                                          types = lapply(emo, code_col_types)),
-                               list("id", "id"), "id", obj = "stacked"))
+  expect_false(any(grepl("as.numeric", unlist(code_stack(code_files(c("e1.sav", "e2.sav"), c("t1", "t2"),
+    lapply(emo, names), 2L, types = lapply(emo, code_col_types)), id_cols = list("id", "id"))), fixed = TRUE)))
 })
 
-test_that("4 TDCYP jsq w1–w5 疊加（各檔 ID 欄名不同）：ID 照第一個檔案用數字", {
+test_that("4 TDCYP jsq w1–w5 疊加（各檔 ID 欄名不同）：結果裡 ID 用文字，橫列數對", {
   dir <- kg_tdcyp_dir()
   skip_if_not(dir.exists(dir))
   files <- sprintf("w%d_jsq.sav", 1:5)
@@ -213,8 +211,6 @@ test_that("4 TDCYP jsq w1–w5 疊加（各檔 ID 欄名不同）：ID 照第一
     df[c(id, setdiff(names(df), id)[1:3])]
   })
   s <- stack_waves(dfs, files, paste0("t", 1:5), id_cols = ids)
-  j <- join_waves(dfs, files, paste0("t", 1:5), "w1_id", "inner_join", id_cols = ids)
-  expect_true(is.numeric(s$result$w1_id))
-  expect_equal(is.numeric(s$result$w1_id), is.numeric(j$result$w1_id))
+  expect_true(is.character(s$result$w1_id))
   expect_equal(nrow(s$result), sum(vapply(dfs, nrow, integer(1))))
 })

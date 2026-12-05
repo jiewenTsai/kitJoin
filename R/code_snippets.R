@@ -810,11 +810,6 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
     id_vars <- by_vars
   }
   normalize <- if (length(id_vars) > 0) code_normalize_ids(f, id_vars, id_normalize)
-  # 疊加後 ID 照第一個檔案用數字（和 app 一樣）：型別要在下面改成文字之前判斷
-  restore <- if (length(id_vars) > 0) {
-    code_ids_restore(f, rep(list(id_vars), length(f$obj)), id_vars, obj = "stacked",
-                     as_text = !is.null(normalize))
-  }
   if (!is.null(normalize) && !is.null(f$types)) {
     # 標準化以後 ID 都是文字：不用再統一型別
     for (i in seq_along(f$types)) {
@@ -841,7 +836,6 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
       paste0("  .id = ", wave_str),
       ")",
       "",
-      restore,
       # 原文：)   # 各波次橫列數
       paste0("count(stacked, ", r_col(wave_col), ")   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")
     ),
@@ -865,7 +859,6 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
       paste0("stacked <- rbind(", paste(long, collapse = ", "), ")"),
       paste0("stacked <- stacked[c(", wave_str, ", setdiff(names(stacked), ", wave_str, "))]"),
       "",
-      restore,
       # 原文：]])   # 各波次橫列數
       paste0("table(stacked[[", wave_str, "]])   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")
     )

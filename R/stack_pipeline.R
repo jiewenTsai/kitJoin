@@ -37,13 +37,10 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
   if (length(id_vars) == 0 && is.null(id_cols)) {
     id_warnings <- stack_partial_id_text(dfs, names_shown)
   }
-  # 第 1 個檔案轉成文字前的 ID：疊加後照它的型別改回數字（和串接頁一樣，keys_restorable()）
-  first_ids <- if (length(id_vars) > 0) dfs[[1]][id_vars]
   if (length(id_vars) > 0) {
     if (length(id_normalize) > 0) {
       dfs <- normalize_keys(dfs, id_vars, id_normalize, keep_first = TRUE)
       notes <- c(notes, id_normalize_note(id_normalize))
-      norm_note_at <- length(notes)
     } else {
       id_warnings <- c(id_warnings, id_format_mismatch(dfs, id_vars))
     }
@@ -74,13 +71,6 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
       }
     }
   )
-  # ID 在比對、疊加時轉成了文字（型別不一致、標準化）：值都能原樣轉回數字時，照第 1 個檔案用數字
-  restore_cols <- if (length(id_vars) > 0) keys_restorable(result, first_ids, id_vars) else character(0)
-  result <- keys_restore_type(result, first_ids, restore_cols)
-  if (length(id_normalize) > 0 && length(restore_cols) > 0) {
-    # 原文：結果裡照第一個檔案用數字。
-    notes[norm_note_at] <- paste0(notes[norm_note_at], "\u7d50\u679c\u88e1\u7167\u7b2c\u4e00\u500b\u6a94\u6848\u7528\u6578\u5b57\u3002")
-  }
   result <- restore_var_labels(result, dfs)
   # 波次直欄的變項標籤（SPSS、codebook 看得到）
   # 原文：波次
@@ -107,10 +97,7 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
     order_warning = order_warning,
     notes = c(
       notes,
-      # 改回數字的 ID 和串接頁用同一句；其他直欄結果裡用文字
-      # 原文：第一個檔案
-      if (length(intersect(num_cols, restore_cols)) > 0) text_number_note(intersect(num_cols, restore_cols), kept = "\u7b2c\u4e00\u500b\u6a94\u6848"),
-      if (length(setdiff(num_cols, restore_cols)) > 0) text_number_note(setdiff(num_cols, restore_cols))
+      if (length(num_cols) > 0) text_number_note(num_cols)
     ),
     warnings = c(
       ladder,
