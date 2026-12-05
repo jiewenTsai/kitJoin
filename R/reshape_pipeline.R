@@ -240,21 +240,21 @@ reshape_wider <- function(data, args, check_id = NULL) {
   overlap <- intersect(id_cols, c(args$names_from, args$values_from))
   if (length(overlap) > 0) {
     kit_abort(
-      # 原文：、 |  同時是「認出同一個人的直欄」和「新直欄名稱／要填的值」，
-      paste(overlap, collapse = "\u3001"), " \u540c\u6642\u662f\u300c\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u300d\u548c\u300c\u65b0\u76f4\u6b04\u540d\u7a31\uff0f\u8981\u586b\u7684\u503c\u300d\uff0c",
-      # 原文：請從「認出同一個人的直欄」拿掉。
-      "\u8acb\u5f9e\u300c\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u300d\u62ff\u6389\u3002"
+      # 原文：、 |  同時是「辨認每一橫列的直欄」和「新直欄名稱／要填的值」，
+      paste(overlap, collapse = "\u3001"), " \u540c\u6642\u662f\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u548c\u300c\u65b0\u76f4\u6b04\u540d\u7a31\uff0f\u8981\u586b\u7684\u503c\u300d\uff0c",
+      # 原文：請從「辨認每一橫列的直欄」拿掉。
+      "\u8acb\u5f9e\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u62ff\u6389\u3002"
     )
   }
   dup <- check_key_unique(data, c(id_cols, args$names_from))
   if (!dup$ok) {
     kit_abort(
-      # 原文：有  |  組「認出同一個人的直欄 ×  | 」出現不只一次，
-      "\u6709 ", kit_num(dup$n_keys), " \u7d44\u300c\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04 \u00d7 ", args$names_from, "\u300d\u51fa\u73fe\u4e0d\u53ea\u4e00\u6b21\uff0c",
+      # 原文：有  |  組「辨認每一橫列的直欄 ×  | 」出現不只一次，
+      "\u6709 ", kit_num(dup$n_keys), " \u7d44\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04 \u00d7 ", args$names_from, "\u300d\u51fa\u73fe\u4e0d\u53ea\u4e00\u6b21\uff0c",
       # 原文：同一格會有好幾個值，所以停下來沒有轉換（本工具不自動彙總）。
       "\u540c\u4e00\u683c\u6703\u6709\u597d\u5e7e\u500b\u503c\uff0c\u6240\u4ee5\u505c\u4e0b\u4f86\u6c92\u6709\u8f49\u63db\uff08\u672c\u5de5\u5177\u4e0d\u81ea\u52d5\u5f59\u7e3d\uff09\u3002",
-      # 原文：請看下方列出的重複橫列：把能區分它們的直欄加進「認出同一個人的直欄」，或先回原檔處理重複。
-      "\u8acb\u770b\u4e0b\u65b9\u5217\u51fa\u7684\u91cd\u8907\u6a6b\u5217\uff1a\u628a\u80fd\u5340\u5206\u5b83\u5011\u7684\u76f4\u6b04\u52a0\u9032\u300c\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u300d\uff0c\u6216\u5148\u56de\u539f\u6a94\u8655\u7406\u91cd\u8907\u3002"
+      # 原文：請看下方列出的重複橫列：把能區分它們的直欄加進「辨認每一橫列的直欄」，或先回原檔處理重複。
+      "\u8acb\u770b\u4e0b\u65b9\u5217\u51fa\u7684\u91cd\u8907\u6a6b\u5217\uff1a\u628a\u80fd\u5340\u5206\u5b83\u5011\u7684\u76f4\u6b04\u52a0\u9032\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\uff0c\u6216\u5148\u56de\u539f\u6a94\u8655\u7406\u91cd\u8907\u3002"
     )
   }
   nm <- check_wider_names(data, args)
@@ -339,6 +339,7 @@ wider_choice_warnings <- function(data, args) {
   shown <- function(x) paste(utils::head(x, 3), collapse = "\u3001")
   n <- nrow(data)
   out <- character(0)
+  out_names <- character(0)
   for (v in args$values_from) {
     raw <- data[[v]]
     x <- if (is.factor(raw)) as.character(raw) else as.vector(unclass(raw))
@@ -351,8 +352,8 @@ wider_choice_warnings <- function(data, args) {
         "\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u9078\u4e86 ", v, "\uff0c\u5b83\u770b\u8d77\u4f86\u662f\u7de8\u865f\uff08\u6bcf\u500b\u6a6b\u5217\u90fd\u4e0d\u4e00\u6a23\uff09\u3002",
         # 原文：這樣新直欄裡放的是編號、不是分數，通常不是你要的。
         "\u9019\u6a23\u65b0\u76f4\u6b04\u88e1\u653e\u7684\u662f\u7de8\u865f\u3001\u4e0d\u662f\u5206\u6578\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
-        # 原文：「要填進新直欄的值」通常選分數這類直欄； |  留在「認出同一個人的直欄」。
-        "\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\u901a\u5e38\u9078\u5206\u6578\u9019\u985e\u76f4\u6b04\uff1b", v, " \u7559\u5728\u300c\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u300d\u3002"
+        # 原文：「要填進新直欄的值」通常選分數這類直欄； |  留在「辨認每一橫列的直欄」。
+        "\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\u901a\u5e38\u9078\u5206\u6578\u9019\u985e\u76f4\u6b04\uff1b", v, " \u7559\u5728\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u3002"
       ))
     } else if (is.character(x) && all(vapply(data[args$values_from], is.character, logical(1)))) {
       # 只在要攤開的值全部是文字時提醒（kitsUI 分數表的 scale 這種文字直欄和分數一起攤開是正常的）
@@ -377,7 +378,7 @@ wider_choice_warnings <- function(data, args) {
     person_name <- grepl("^(sex|gender|group|grp|school|class|city|area|cohort)$|\u6027\u5225|\u7d44\u5225|\u73ed\u7d1a|\u5b78\u6821|\u7e23\u5e02",
                          nf, ignore.case = TRUE)
     if (same && (n_id < n || person_name)) {
-      out <- c(out, paste0(
+      out_names <- paste0(
         # 原文：新直欄名稱來自  | ，它只有  |  個值（ | ），
         "\u65b0\u76f4\u6b04\u540d\u7a31\u4f86\u81ea ", nf, "\uff0c\u5b83\u53ea\u6709 ", length(lev), " \u500b\u503c\uff08", shown(lev), "\uff09\uff0c",
         # 原文：而且同一個人每一橫列都一樣，看起來是人的特徵（例如性別），不是波次或題號。
@@ -386,35 +387,37 @@ wider_choice_warnings <- function(data, args) {
         "\u9019\u6a23\u8f49\u51fa\u4f86\u7684\u65b0\u76f4\u6b04\u5c31\u53eb ", shown(lev), "\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
         # 原文：「哪一個直欄的值變成新的直欄名稱」通常選波次（例如 wave）或題號（例如 item_id）。
         "\u300c\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31\u300d\u901a\u5e38\u9078\u6ce2\u6b21\uff08\u4f8b\u5982 wave\uff09\u6216\u984c\u865f\uff08\u4f8b\u5982 item_id\uff09\u3002"
-      ))
+      )
     }
   }
-  out
+  # 新直欄名稱來自人的特徵最直接，先講
+  c(out_names, out)
 }
 
 #' 長轉寬的提醒：id 欄不一致、names_from 有空白、values_fill 沒用上、SAV 改名
 #' @noRd
 wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
   n_na_name <- sum(is.na(data[[args$names_from]]))
-  # 最有用的先講：方向可能選錯了（不像長資料），再講直欄選錯；畫面只先列前兩點
+  # 最直接的先講：選的直欄本身看起來選錯了（新直欄名稱、要填的值），再講方向可能選錯了；
+  # 畫面只先列前兩點
   few <- function(x) paste0(paste(utils::head(x, 4), collapse = "\u3001"), if (length(x) > 4) "\u2026")
   c(
+    wider_choice_warnings(data, args),
     if (!id_check$ok) {
       paste0(
         # 先講白話：這個組合不像長資料，方向可能選錯了
-        # 原文：選的組合看起來不像長資料：同一個  |  被拆成好幾個橫列，方向可能選錯了（這個檔案也許要「寬轉長」）。
-        "\u9078\u7684\u7d44\u5408\u770b\u8d77\u4f86\u4e0d\u50cf\u9577\u8cc7\u6599\uff1a\u540c\u4e00\u500b ", check_id, " \u88ab\u62c6\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff0c\u65b9\u5411\u53ef\u80fd\u9078\u932f\u4e86\uff08\u9019\u500b\u6a94\u6848\u4e5f\u8a31\u8981\u300c\u5bec\u8f49\u9577\u300d\uff09\u3002",
-        # 原文：原因： |  在同一個  |  裡不只一個值，所以 
-        "\u539f\u56e0\uff1a", few(id_check$cols), " \u5728\u540c\u4e00\u500b ", check_id, " \u88e1\u4e0d\u53ea\u4e00\u500b\u503c\uff0c\u6240\u4ee5 ",
-        # 原文： 個  |  各被拆成好幾橫列（例子在下方「被拆開的橫列」）。
-        kit_num(id_check$n_ids), " \u500b ", check_id, " \u5404\u88ab\u62c6\u6210\u597d\u5e7e\u6a6b\u5217\uff08\u4f8b\u5b50\u5728\u4e0b\u65b9\u300c\u88ab\u62c6\u958b\u7684\u6a6b\u5217\u300d\uff09\u3002",
+        # 原文：選的組合看起來不像長資料： |  相同的資料被拆成好幾個橫列，方向可能選錯了（這個檔案也許要「寬轉長」）。
+        "\u9078\u7684\u7d44\u5408\u770b\u8d77\u4f86\u4e0d\u50cf\u9577\u8cc7\u6599\uff1a", check_id, " \u76f8\u540c\u7684\u8cc7\u6599\u88ab\u62c6\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff0c\u65b9\u5411\u53ef\u80fd\u9078\u932f\u4e86\uff08\u9019\u500b\u6a94\u6848\u4e5f\u8a31\u8981\u300c\u5bec\u8f49\u9577\u300d\uff09\u3002",
+        # 原文：原因： |  在 |  相同的橫列裡不只一個值，所以 
+        "\u539f\u56e0\uff1a", few(id_check$cols), " \u5728 ", check_id, " \u76f8\u540c\u7684\u6a6b\u5217\u88e1\u4e0d\u53ea\u4e00\u500b\u503c\uff0c\u6240\u4ee5 ",
+        # 原文： 個  |  值各被拆成好幾橫列（例子在下方「被拆開的橫列」）。
+        kit_num(id_check$n_ids), " \u500b ", check_id, " \u503c\u5404\u88ab\u62c6\u6210\u597d\u5e7e\u6a6b\u5217\uff08\u4f8b\u5b50\u5728\u4e0b\u65b9\u300c\u88ab\u62c6\u958b\u7684\u6a6b\u5217\u300d\uff09\u3002",
         # 原文：可以把 
         "\u53ef\u4ee5\u628a ", few(id_check$cols),
-        # 原文： 移到「要填進新直欄的值」，或從「認出同一個人的直欄」拿掉。
-        " \u79fb\u5230\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\uff0c\u6216\u5f9e\u300c\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u300d\u62ff\u6389\u3002"
+        # 原文： 移到「要填進新直欄的值」，或從「辨認每一橫列的直欄」拿掉。
+        " \u79fb\u5230\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\uff0c\u6216\u5f9e\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u62ff\u6389\u3002"
       )
     },
-    wider_choice_warnings(data, args),
     if (n_na_name > 0) {
       paste0(
         # 原文： 有  |  橫列是空白，
@@ -447,7 +450,7 @@ wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
 #' 轉換本身和 ⑥ 共用 pivot_longer_run()（同一套檢查與中文錯誤訊息）。
 #' @param data 資料框
 #' @param args mod_pivot_longer_server() 或 longer_args() 的參數 list
-#' @return list(result, summary, warnings)
+#' @return list(result, summary, note, warnings, labels)；note 在狀態框裡一定看得到
 #' @noRd
 reshape_longer <- function(data, args) {
   args <- utils::modifyList(PIVOT_LONGER_DEFAULTS, args)
@@ -486,10 +489,11 @@ reshape_longer <- function(data, args) {
         }
       ),
       # 原文：要轉的直欄變項標籤不一樣，值直欄不放變項標籤。
-      if (labels$zap_var) "\u8981\u8f49\u7684\u76f4\u6b04\u8b8a\u9805\u6a19\u7c64\u4e0d\u4e00\u6a23\uff0c\u503c\u76f4\u6b04\u4e0d\u653e\u8b8a\u9805\u6a19\u7c64\u3002",
-      # 原文：如果手上是好幾個波次的檔案，要變成每人每波一個橫列，請用「直向波次疊加」。
-      "\u5982\u679c\u624b\u4e0a\u662f\u597d\u5e7e\u500b\u6ce2\u6b21\u7684\u6a94\u6848\uff0c\u8981\u8b8a\u6210\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\uff0c\u8acb\u7528\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\u3002"
+      if (labels$zap_var) "\u8981\u8f49\u7684\u76f4\u6b04\u8b8a\u9805\u6a19\u7c64\u4e0d\u4e00\u6a23\uff0c\u503c\u76f4\u6b04\u4e0d\u653e\u8b8a\u9805\u6a19\u7c64\u3002"
     ),
+    # 狀態框裡一定看得到的一句（不收進「還有 n 點」）
+    # 原文：如果手上是好幾個波次的檔案，要變成每人每波一個橫列，請用「直向波次疊加」。
+    note = "\u5982\u679c\u624b\u4e0a\u662f\u597d\u5e7e\u500b\u6ce2\u6b21\u7684\u6a94\u6848\uff0c\u8981\u8b8a\u6210\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\uff0c\u8acb\u7528\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\u3002",
     warnings = c(
       labels$warning,
       reshape_kept_wave_note(setdiff(names(data), cols)),
@@ -620,6 +624,15 @@ reshape_guess_format <- function(df, id_col = NULL) {
     out$reason <- "\u6bcf\u500b ID \u53ea\u6709\u4e00\u500b\u6a6b\u5217\uff0c\u4f46\u6c92\u6709\u6210\u7d44\u7684\u76f4\u6b04\u540d\u7a31\uff08\u4f8b\u5982 lan01\u3001lan02\u2026\uff09"
   }
   out
+}
+
+#' 寬轉長時先幫忙選好的直欄：看起來是寬格式、而且只猜到一組同一開頭的直欄時，就是那一組
+#' @param g reshape_guess_format() 的結果（可以是 NULL）
+#' @return 直欄名稱；沒有時 character(0)
+#' @noRd
+reshape_longer_preselect <- function(g) {
+  if (is.null(g) || !identical(g$suggest, "longer") || nrow(g$groups) != 1) return(character(0))
+  g$groups$cols[[1]]
 }
 
 # 同一個 ID 內會變的欄（只看常見的欄名，最多 3 欄）

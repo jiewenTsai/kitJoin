@@ -38,9 +38,9 @@ test_that("依檔名判斷格式、可轉成的格式、輸出檔名", {
     convert_kind(c("a.csv", "b.CSV.GZ", "c.gz", "d.sav", "e.zsav", "f.xlsx")),
     c("csv", "csv.gz", "csv.gz", "sav", "sav", NA)
   )
-  expect_equal(unname(convert_targets("csv")), c("csv.gz", "sav"))
-  expect_equal(unname(convert_targets("csv.gz")), c("csv", "sav"))
-  expect_equal(unname(convert_targets("sav")), c("csv", "csv.gz"))
+  expect_equal(unname(convert_targets("csv")), c("csv.gz", "sav", "dta"))
+  expect_equal(unname(convert_targets("csv.gz")), c("csv", "sav", "dta"))
+  expect_equal(unname(convert_targets("sav")), c("csv", "csv.gz", "dta"))
   expect_equal(convert_out_name("w1.csv.gz", "sav"), "w1.sav")
   expect_equal(convert_out_name("W1.SAV", "csv.gz"), "W1.csv.gz")
   expect_equal(format_bytes(c(500, 2048, 5 * 1024^2, NA)), c("500 B", "2.0 KB", "5.0 MB", "—"))

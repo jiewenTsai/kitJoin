@@ -128,6 +128,10 @@ codebook_table <- function(df,
                            codes = parse_na_codes(kit_na_codes_default())$codes,
                            keywords = parse_na_keywords(kit_na_label_keywords_default())) {
   id_cols <- guess_id_cols(names(df))
+  # 串接的結果：各直欄有幾個橫列是「這一波沒來」（wave_absent_counts()）；
+  # 不是串接的結果時沒有這個屬性，codebook 照舊
+  absent_n <- attr(df, "kit_absent_n", exact = TRUE)
+  if (length(absent_n) == 0 || is.null(names(absent_n))) absent_n <- NULL
   rows <- lapply(names(df), function(col) {
     x <- df[[col]]
     labels <- attr(x, "labels", exact = TRUE)
@@ -140,7 +144,7 @@ codebook_table <- function(df,
     type <- if (inherits(x, c("Date", "POSIXt"))) "\u65e5\u671f"
             # 原文：數字 | 是非 | 文字
             else if (num) "\u6578\u5b57" else if (is.logical(raw)) "\u662f\u975e" else "\u6587\u5b57"
-    tibble::tibble(
+    out <- tibble::tibble(
       # 原文：欄位
       "\u6b04\u4f4d" = col,
       # 原文：變項標籤
@@ -166,7 +170,18 @@ codebook_table <- function(df,
       # 原文：有效筆數
       "\u6709\u6548\u7b46\u6578" = sum(!missing),
       # 原文：遺漏筆數
-      "\u907a\u6f0f\u7b46\u6578" = sum(missing),
+      "\u907a\u6f0f\u7b46\u6578" = sum(missing)
+    )
+    # 串接的結果：遺漏筆數拆成「這一波沒來」和「有來但沒填」（學生常把沒來的人當成沒填答）；
+    # 不屬於某一波的直欄（ID、合成一欄的性別）兩欄都空白
+    if (!is.null(absent_n)) {
+      n_absent <- if (col %in% names(absent_n)) min(absent_n[[col]], sum(missing)) else NA_integer_
+      # 原文：其中這一波沒來
+      out[["\u5176\u4e2d\u9019\u4e00\u6ce2\u6c92\u4f86"]] <- as.integer(n_absent)
+      # 原文：其中有來但沒填
+      out[["\u5176\u4e2d\u6709\u4f86\u4f46\u6c92\u586b"]] <- as.integer(sum(missing) - n_absent)
+    }
+    dplyr::bind_cols(out, tibble::tibble(
       # 原文：不同的值
       "\u4e0d\u540c\u7684\u503c" = length(unique(raw[!missing])),
       # 原文：最小值
@@ -175,7 +190,7 @@ codebook_table <- function(df,
       "\u6700\u5927\u503c" = if (num && any(!missing)) num_to_text(max(raw[!missing])) else "",
       # 原文：疑似遺漏值代碼
       "\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc" = if (col %in% id_cols) "" else codebook_na_like(x, raw, missing, codes, keywords)
-    )
+    ))
   })
   dplyr::bind_rows(rows)
 }

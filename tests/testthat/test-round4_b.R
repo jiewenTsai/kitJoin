@@ -88,9 +88,11 @@ test_that("6 選反的提醒：例子用實際的波次名稱", {
   # 沒有名稱：用 t1、t2
   expect_match(attrition_reversed_text("x"), "例如 t1")
   dfs <- r4_dfs(flip = 0)
-  out <- build_attrition(dfs[[1]], dfs[[2]], "id", wave_labels = c("w3", "w1"),
-                         order_reversed = attrition_reversed_reason(c("w1", "w3"), c(2L, 1L)))
-  w <- grep("選反", out$warnings, value = TRUE)
+  # 第六輪起看名稱得出的選反會停下來：停下來的說明裡也用實際的波次名稱
+  w <- tryCatch(build_attrition(dfs[[1]], dfs[[2]], "id", wave_labels = c("w3", "w1"),
+                                order_reversed = attrition_reversed_reason(c("w1", "w3"), c(2L, 1L))),
+                error = function(e) conditionMessage(e))
+  expect_match(w, "選反")
   expect_match(w, "例如 w1）")
   expect_match(w, "例如 w3）")
 })

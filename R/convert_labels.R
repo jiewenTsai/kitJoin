@@ -240,6 +240,20 @@ code_convert <- function(name, target, labels_as_text = FALSE, dict_name = NULL)
   if (is.na(kind) || !target %in% convert_targets(kind)) return(NULL)
   out <- convert_out_name(name, target)
   write_fun <- if (target == "csv") "write_excel_csv" else "write_csv"
+  if (target == "dta") {
+    read <- if (kind == "sav") {
+      paste0("data <- zap_missing(read_sav(", r_str(name), "))")
+    } else {
+      paste0("data <- read_csv(", r_str(name), ")")
+    }
+    return(code_lines(
+      if (kind != "sav") "library(readr)", "library(haven)", "",
+      read,
+      # 原文：# Stata 檔：變項標籤、數值標籤留著（Stata 14 以後的格式）
+      "# Stata \u6a94\uff1a\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u7559\u8457\uff08Stata 14 \u4ee5\u5f8c\u7684\u683c\u5f0f\uff09",
+      paste0("write_dta(data, ", r_str(out), ", version = 15)")
+    ))
+  }
   if (kind == "sav") {
     return(code_lines(
       "library(haven)", "library(readr)", "library(labelled)", "",
@@ -334,6 +348,6 @@ code_convert <- function(name, target, labels_as_text = FALSE, dict_name = NULL)
 #' 變項檔和 codebook 的關係：格式轉換的兩個方向（SAV 轉 CSV、CSV 轉 SAV）都用這一句
 #' @noRd
 convert_dict_note <- function() {
-  # 原文：變項檔（_variables.csv）是精簡的 codebook，只記標籤；完整的 codebook 要在其他分頁（例如「遺漏值處理」）轉換後下載。CSV 轉 SAV 時，兩種都可以上傳，依直欄名稱貼回標籤。
-  "\u8b8a\u9805\u6a94\uff08_variables.csv\uff09\u662f\u7cbe\u7c21\u7684 codebook\uff0c\u53ea\u8a18\u6a19\u7c64\uff1b\u5b8c\u6574\u7684 codebook \u8981\u5728\u5176\u4ed6\u5206\u9801\uff08\u4f8b\u5982\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\uff09\u8f49\u63db\u5f8c\u4e0b\u8f09\u3002CSV \u8f49 SAV \u6642\uff0c\u5169\u7a2e\u90fd\u53ef\u4ee5\u4e0a\u50b3\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002"
+  # 原文：變項檔（_variables.csv）是精簡的 codebook，只記標籤；完整的 codebook 在轉換後按「下載 codebook」。CSV 轉 SAV 時，兩種都可以上傳，依直欄名稱貼回標籤。
+  "\u8b8a\u9805\u6a94\uff08_variables.csv\uff09\u662f\u7cbe\u7c21\u7684 codebook\uff0c\u53ea\u8a18\u6a19\u7c64\uff1b\u5b8c\u6574\u7684 codebook \u5728\u8f49\u63db\u5f8c\u6309\u300c\u4e0b\u8f09 codebook\u300d\u3002CSV \u8f49 SAV \u6642\uff0c\u5169\u7a2e\u90fd\u53ef\u4ee5\u4e0a\u50b3\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002"
 }

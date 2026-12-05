@@ -166,7 +166,7 @@ test_that("9 SAV 轉 CSV 的完成訊息短，generate_dictionary 收進細節",
 test_that("8 變項檔和 codebook 的關係說一次；10 技術說明有 visit_id 的例子", {
   txt <- kd_text(as.character(mod_convert_ui("convert")))
   expect_no_match(txt, "不做 codebook")
-  expect_match(txt, "精簡的 codebook")
+  expect_match(txt, "下載 codebook")
   kd <- kd_text(as.character(mod_kitsdata_ui("kitsdata")))
   expect_match(kd, "S1_K001_1", fixed = TRUE)
 })

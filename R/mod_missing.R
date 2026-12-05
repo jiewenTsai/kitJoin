@@ -415,7 +415,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
             } else {
               # 原文：依代碼清單：資料裡沒有等於這些代碼的值，請確認代碼。
               "\u4f9d\u4ee3\u78bc\u6e05\u55ae\uff1a\u8cc7\u6599\u88e1\u6c92\u6709\u7b49\u65bc\u9019\u4e9b\u4ee3\u78bc\u7684\u503c\uff0c\u8acb\u78ba\u8a8d\u4ee3\u78bc\u3002"
-            }
+            },
+            # 一格都沒換時，列出檔案裡真的有的代碼，學生才知道該填什麼
+            found_codes_hint(res$mode)
           )
         }
         # 轉完還有像遺漏值代碼的格子（例如只填了 9999，8888 不適用還在）：黃色提醒
@@ -498,6 +500,20 @@ mod_missing_server <- function(id, files, goto = NULL) {
     clear_error_on_new_files(tab, files)
     result <- tab$result
     status <- tab$status
+
+    # 檔案裡真的出現的代碼（一格都沒換時列出來）；沒有找到時是 ""
+    found_codes_hint <- function(mode) {
+      dfs <- files$data()
+      if (length(dfs) == 0) return("")
+      found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L)
+      if (!nzchar(found)) return("")
+      paste0(
+        # 原文：你的檔案裡出現的代碼：
+        "\u4f60\u7684\u6a94\u6848\u88e1\u51fa\u73fe\u7684\u4ee3\u78bc\uff1a", found,
+        # 原文：。 | ，請把要換成 NA 的代碼填進上面的清單。
+        if (identical(mode, "labels")) "\u3002" else "\uff0c\u8acb\u628a\u8981\u63db\u6210 NA \u7684\u4ee3\u78bc\u586b\u9032\u4e0a\u9762\u7684\u6e05\u55ae\u3002"
+      )
+    }
 
     # 狀態框裡「後面的分頁用哪一份資料」跟著目前的勾選（勾掉、勾回來不用重新執行）
     downstream_note <- function() {

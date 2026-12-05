@@ -130,6 +130,23 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
 * 長/寬: at most two warnings visible; 「認出同一個人的直欄」 replaces 「辨認同一個橫列的直欄」.
 * 檔案格式轉換: one sentence on how the variables file relates to a codebook.
 
+## Sixth round
+
+* Upload: the same file added twice is flagged (same name or same content) with no sort button; the
+  row total says it is summed over files, not people; sorting with no files says so.
+* Missing values: when nothing is replaced, the codes found in the files are listed; source notes and
+  download warnings use the codes actually found (8888 不適用、9999 未填答).
+* Filter: the summary source names the file.
+* Join: the method example and diagram say 「排在第一個的檔案」; several ID columns use 「ID 組合」
+  throughout. Codebook of a join splits 遺漏筆數 into 這一波沒來 and 有來但沒填.
+* Attrition stops whenever wave labels or file names show base and follow-up reversed; the page says
+  how to handle three waves.
+* kits: a per-child age used as the time point needs a confirmation before converting; the wave_m
+  note says it is one value per wave; stop messages show only the problem; 「還有…」 is spelled out.
+* 長/寬: 「辨認每一橫列的直欄」 (例如 id，或 id＋wave); the warning about the chosen columns comes first;
+  wide-to-long preselects the guessed columns; the stacking hint stays visible.
+* 檔案格式轉換: a 「下載 codebook」 button; Stata (.dta) as a target; the variables-file sentence shows once.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

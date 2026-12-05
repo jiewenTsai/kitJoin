@@ -105,7 +105,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   order_warning <- wave_order_text(wave_order_info(wave_labels, file_names), method)
   # ID 組合對不上（id 相同、sex 不同）：「沒有納入」的人其實在第一個檔案，只是 ID 組合不一樣
   id_mismatch <- !is.null(extra)
-  summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch)
+  summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch,
+                                multi_id = length(by_vars) > 1)
   # 全樣本：ID 組合對不上的同一個人（第一欄相同）會分成好幾個橫列，說出有幾人
   n_split <- if (id_mismatch) extra_key_split_count(result, extra$first) else 0L
   split_warning <- if (n_split > 0) {
@@ -126,6 +127,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     warnings <- c(warnings, merged$warnings)
   }
   result <- label_wave_suffix(result, dfs, wave_labels, by_vars)
+  attr(result, "kit_absent_n") <- wave_absent_counts(result, dfs, suffixed, by_vars)
   list(
     result = result,
     audit = join_audit_tables(stats, steps, names_shown, method),
@@ -136,6 +138,29 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     notes = notes,
     order_warning = order_warning
   )
+}
+
+#' 每個直欄有幾個橫列是「這一波沒來」（那個人不在這個檔案）
+#'
+#' 給 codebook 把「遺漏筆數」拆成「這一波沒來」和「有來但沒填」（codebook_table()）。
+#' ID 空白的橫列不算。沒有人缺席時回傳 NULL（不加屬性）。
+#' @param dfs 合併前的各檔案（ID 已清理）
+#' @param suffixed 加上後綴的各檔案（用來知道哪些直欄屬於哪個檔案）
+#' @return 具名整數向量：名稱是結果的直欄名稱
+#' @noRd
+wave_absent_counts <- function(result, dfs, suffixed, by_vars) {
+  if (length(dfs) < 2 || nrow(result) == 0) return(NULL)
+  keys <- key_strings(result, by_vars)
+  out <- integer(0)
+  for (i in seq_along(dfs)) {
+    cols <- intersect(setdiff(names(suffixed[[i]]), by_vars), names(result))
+    if (length(cols) == 0) next
+    in_file <- key_strings(dfs[[i]], by_vars)
+    n_absent <- sum(!is.na(keys) & !keys %in% in_file[!is.na(in_file)])
+    out[cols] <- as.integer(n_absent)
+  }
+  if (length(out) == 0 || all(out == 0)) return(NULL)
+  out
 }
 
 #' 第一個檔案是不是最早的一波
@@ -848,58 +873,75 @@ join_stats <- function(dfs, by_vars, method, result) {
 #' @return 字元向量，每個元素一句
 #' @param id_mismatch ID 多選了直欄、有人 ID 組合對不上（extra_key_info()）：
 #'   沒有納入的人不一定不在第一個檔案，改說「ID 組合對不上」
+#' @param multi_id ID 選了不只一個直欄：整句都用「ID 組合」當單位（不和「人」混用）
 #' @noRd
-join_plain_summary <- function(stats, names_shown, method, result, id_mismatch = FALSE) {
+join_plain_summary <- function(stats, names_shown, method, result, id_mismatch = FALSE,
+                               multi_id = id_mismatch) {
   sets <- stats$key_sets
   first <- names_shown[1]
   n <- kit_num
+  # 單位：一個 ID 直欄時「人」，好幾個 ID 直欄時「ID 組合」
+  cnt <- function(x) {
+    if (multi_id) {
+      # 原文： 個 ID 組合
+      paste0(n(x), " \u500b ID \u7d44\u5408")
+    } else {
+      # 原文： 人
+      paste0(n(x), " \u4eba")
+    }
+  }
+  # 原文： ID 組合 | 人
+  unit <- if (multi_id) " ID \u7d44\u5408" else "\u4eba"
   out <- switch(method,
     left_join = {
       later <- unique(unlist(sets[-1]))
       extra <- sum(!later %in% sets[[1]])
       paste0(
-        # 原文：以  | 的  |  | 個不重複 ID  | 人 | 為準，其中 
-        "\u4ee5 ", first, "\u7684 ", n(length(sets[[1]])), " ",
+        # 原文：以  | 的 
+        "\u4ee5 ", first, "\u7684 ",
         # 第 1 個檔案的 ID 有重複時，數到的是不重複的 ID，不是人數
-        if (stats$n_dup[1] > 0) "\u500b\u4e0d\u91cd\u8907 ID " else "\u4eba",
-        "\u70ba\u6e96\uff0c\u5176\u4e2d ", n(stats$n_in_all),
-        # 原文： 人每個檔案都有資料；在某一波沒有資料的人，那一波的直欄是空白
-        " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff1b\u5728\u67d0\u4e00\u6ce2\u6c92\u6709\u8cc7\u6599\u7684\u4eba\uff0c\u90a3\u4e00\u6ce2\u7684\u76f4\u6b04\u662f\u7a7a\u767d",
-        # 原文：。另有  |  人不在  | ，依「向後追蹤樣本」沒有納入
-        if (extra > 0 && !id_mismatch) paste0("\u3002\u53e6\u6709 ", n(extra), " \u4eba\u4e0d\u5728 ", first, "\uff0c\u4f9d\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u6c92\u6709\u7d0d\u5165"),
-        # 原文：。另有  |  個 ID 組合和  |  對不上（見上方 ID 的提醒），沒有納入
-        if (extra > 0 && id_mismatch) paste0("\u3002\u53e6\u6709 ", n(extra), " \u500b ID \u7d44\u5408\u548c ", first, " \u5c0d\u4e0d\u4e0a\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\uff0c\u6c92\u6709\u7d0d\u5165"),
+        if (stats$n_dup[1] > 0) {
+          # 原文：個不重複 ID | 組合
+          # 原文： 個不重複 ID |  組合
+          paste0(n(length(sets[[1]])), " \u500b\u4e0d\u91cd\u8907 ID", if (multi_id) " \u7d44\u5408", " ")
+        } else {
+          cnt(length(sets[[1]]))
+        },
+        # 原文：為準，其中 
+        "\u70ba\u6e96\uff0c\u5176\u4e2d ", cnt(stats$n_in_all),
+        # 原文：每個檔案都有資料；在某一波沒有資料的
+        "\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff1b\u5728\u67d0\u4e00\u6ce2\u6c92\u6709\u8cc7\u6599\u7684", unit,
+        # 原文：，那一波的直欄是空白
+        "\uff0c\u90a3\u4e00\u6ce2\u7684\u76f4\u6b04\u662f\u7a7a\u767d",
+        # 原文：。另有  | 不在  | ，依「向後追蹤樣本」沒有納入
+        if (extra > 0 && !id_mismatch) paste0("\u3002\u53e6\u6709 ", cnt(extra), "\u4e0d\u5728 ", first, "\uff0c\u4f9d\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u6c92\u6709\u7d0d\u5165"),
+        # 原文：。另有  | 和  |  對不上（見上方 ID 的提醒），沒有納入
+        if (extra > 0 && id_mismatch) paste0("\u3002\u53e6\u6709 ", cnt(extra), "\u548c ", first, " \u5c0d\u4e0d\u4e0a\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\uff0c\u6c92\u6709\u7d0d\u5165"),
         # 原文：。
         "\u3002"
       )
     },
-    inner_join = if (id_mismatch) {
-      paste0(
-        # 原文：共有  |  人在每個檔案都有資料，結果只保留這些人；
-        "\u5171\u6709 ", n(stats$n_in_all), " \u4eba\u5728\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u7d50\u679c\u53ea\u4fdd\u7559\u9019\u4e9b\u4eba\uff1b",
-        # 原文：其他  |  個 ID 組合不是每個檔案都有，沒有納入；
-        "\u5176\u4ed6 ", n(stats$n_in_any - stats$n_in_all), " \u500b ID \u7d44\u5408\u4e0d\u662f\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u6c92\u6709\u7d0d\u5165\uff1b",
-        # 原文：其中有些人其實每個檔案都有，只是 ID 組合對不上（見上方 ID 的提醒）。
-        "\u5176\u4e2d\u6709\u4e9b\u4eba\u5176\u5be6\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u53ea\u662f ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\u3002"
-      )
-    } else paste0(
-      # 原文：共有  |  人在每個檔案都有資料，結果只保留這些人；
-      "\u5171\u6709 ", n(stats$n_in_all), " \u4eba\u5728\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u7d50\u679c\u53ea\u4fdd\u7559\u9019\u4e9b\u4eba\uff1b",
-      # 原文：其他  |  人因為不是每個檔案都有而沒有納入。
-      "\u5176\u4ed6 ", n(stats$n_in_any - stats$n_in_all), " \u4eba\u56e0\u70ba\u4e0d\u662f\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u800c\u6c92\u6709\u7d0d\u5165\u3002"
+    inner_join = paste0(
+      # 原文：共有  | 在每個檔案都有資料，結果只保留這些
+      "\u5171\u6709 ", cnt(stats$n_in_all), "\u5728\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u7d50\u679c\u53ea\u4fdd\u7559\u9019\u4e9b", unit,
+      # 原文：；其他  | 不是每個檔案都有，沒有納入
+      "\uff1b\u5176\u4ed6 ", cnt(stats$n_in_any - stats$n_in_all), "\u4e0d\u662f\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u6c92\u6709\u7d0d\u5165",
+      if (id_mismatch) {
+        # 原文：；其中有些其實是同一個人，只是 ID 組合對不上（見上方 ID 的提醒）
+        "\uff1b\u5176\u4e2d\u6709\u4e9b\u5176\u5be6\u662f\u540c\u4e00\u500b\u4eba\uff0c\u53ea\u662f ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09"
+      },
+      # 原文：。
+      "\u3002"
     ),
-    full_join = if (id_mismatch) {
-      paste0(
-        # 原文：所有檔案合計出現過  |  個 ID 組合，全部保留；其中 
-        "\u6240\u6709\u6a94\u6848\u5408\u8a08\u51fa\u73fe\u904e ", n(stats$n_in_any), " \u500b ID \u7d44\u5408\uff0c\u5168\u90e8\u4fdd\u7559\uff1b\u5176\u4e2d ", n(stats$n_in_all),
-        # 原文： 個每個檔案都有。ID 組合對不上的同一個人會分成好幾個橫列（見上方 ID 的提醒）。
-        " \u500b\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u3002ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\u7684\u540c\u4e00\u500b\u4eba\u6703\u5206\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\u3002"
-      )
-    } else paste0(
-      # 原文：所有檔案合計出現過  |  人，全部保留；其中 
-      "\u6240\u6709\u6a94\u6848\u5408\u8a08\u51fa\u73fe\u904e ", n(stats$n_in_any), " \u4eba\uff0c\u5168\u90e8\u4fdd\u7559\uff1b\u5176\u4e2d ", n(stats$n_in_all),
-      # 原文： 人每個檔案都有資料，其他人在缺席波次的直欄會是空白。
-      " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u5176\u4ed6\u4eba\u5728\u7f3a\u5e2d\u6ce2\u6b21\u7684\u76f4\u6b04\u6703\u662f\u7a7a\u767d\u3002"
+    full_join = paste0(
+      # 原文：所有檔案合計出現過  | ，全部保留；其中 
+      "\u6240\u6709\u6a94\u6848\u5408\u8a08\u51fa\u73fe\u904e ", cnt(stats$n_in_any), "\uff0c\u5168\u90e8\u4fdd\u7559\uff1b\u5176\u4e2d ", cnt(stats$n_in_all),
+      # 原文：每個檔案都有資料，其他 | 在缺席波次的直欄會是空白。
+      "\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u5176\u4ed6", unit, "\u5728\u7f3a\u5e2d\u6ce2\u6b21\u7684\u76f4\u6b04\u6703\u662f\u7a7a\u767d\u3002",
+      if (id_mismatch) {
+        # 原文：ID 組合對不上的同一個人會分成好幾個橫列（見上方 ID 的提醒）。
+        "ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\u7684\u540c\u4e00\u500b\u4eba\u6703\u5206\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\u3002"
+      }
     )
   )
   n_na <- sum(stats$n_na_key)

@@ -3,14 +3,17 @@
 # CSV 與 CSV.GZ 之間不解析成資料框：逐段複製位元組（BIG5 則逐段轉成 UTF-8），
 # 大檔也只佔一小段記憶體。只有輸入或輸出是 SAV 時才把整個檔案讀成資料框。
 
-# 三種格式：值為副檔名，名稱為給使用者看的說明
+# 四種格式：值為副檔名，名稱為給使用者看的說明（DTA 只能是轉成的格式）
 KIT_CONVERT_FORMATS <- c(
   # 原文：CSV（.csv，可用 Excel 開啟）
   "CSV\uff08.csv\uff0c\u53ef\u7528 Excel \u958b\u555f\uff09" = "csv",
   # 原文：CSV.GZ（.csv.gz，檔案較小，可上傳 kitsUI）
   "CSV.GZ\uff08.csv.gz\uff0c\u6a94\u6848\u8f03\u5c0f\uff0c\u53ef\u4e0a\u50b3 kitsUI\uff09" = "csv.gz",
   # 原文：SPSS（.sav）
-  "SPSS\uff08.sav\uff09" = "sav"
+  "SPSS\uff08.sav\uff09" = "sav",
+  # 只能轉成 DTA，不能上傳 DTA（和長/寬等分頁的下載一樣用 write_kit_dta()）
+  # 原文：Stata（.dta）
+  "Stata\uff08.dta\uff09" = "dta"
 )
 
 # 逐段處理時每次讀多少：位元組數（直接複製）與列數（轉編碼、判斷編碼）
@@ -34,7 +37,7 @@ convert_kind <- function(name) {
   )
 }
 
-#' 可以轉成的格式：另外兩種（不列出原檔的格式）
+#' 可以轉成的格式：原檔以外的格式（不列出原檔的格式）
 #' @noRd
 convert_targets <- function(kind) {
   if (length(kind) == 0 || is.na(kind)) return(KIT_CONVERT_FORMATS)
@@ -44,7 +47,7 @@ convert_targets <- function(kind) {
 #' 輸出檔名：去掉原本的副檔名，換成新的（wave1.csv.gz → wave1.sav）
 #' @noRd
 convert_out_name <- function(name, target) {
-  base <- sub("[.](csv[.]gz|csv|gz|zsav|sav)$", "", basename(name), ignore.case = TRUE)
+  base <- sub("[.](csv[.]gz|csv|gz|zsav|sav|dta)$", "", basename(name), ignore.case = TRUE)
   if (!nzchar(base)) base <- "data"
   paste0(base, ".", target)
 }
@@ -214,12 +217,14 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
   data <- read$data
   notes <- character(0)
   dict_out <- NULL
-  if (kind == "sav") {
+  # SAV 轉 DTA：標籤留在 DTA 裡，不另外寫變項檔
+  keep_labels <- target == "dta"
+  if (kind == "sav" && !keep_labels) {
     # 變項檔要在自訂遺漏值變成空白之前做，才留得住 na_values
     dict_out <- file.path(dirname(out), convert_dict_name(basename(out)))
     write_kit_csv(sav_dictionary(data), dict_out)
-    data <- haven::zap_missing(data)
   }
+  if (kind == "sav") data <- haven::zap_missing(data)
   # 像遺漏值代碼的格數（9999 這類，或數值標籤寫著「未填答」的值）：這一頁不改它們，只提醒
   code_cells <- count_code_cells(list(data), keywords = parse_na_keywords(kit_na_label_keywords_default()))
   if (!is.null(dict) && target == "sav") {
@@ -233,7 +238,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     # 原文：無法判斷編碼（不是 UTF-8 也不是 BIG5），中文可能是亂碼。
     notes <- "\u7121\u6cd5\u5224\u65b7\u7de8\u78bc\uff08\u4e0d\u662f UTF-8 \u4e5f\u4e0d\u662f BIG5\uff09\uff0c\u4e2d\u6587\u53ef\u80fd\u662f\u4e82\u78bc\u3002"
   }
-  if (kind == "sav") {
+  if (kind == "sav" && !keep_labels) {
     data <- if (labels_as_text) {
       haven::as_factor(data, levels = "default")
     } else {
@@ -260,10 +265,26 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
       ))
     }
   }
+  if (target == "dta") {
+    renamed <- names(data)[dta_safe_names(names(data)) != names(data)]
+    if (length(renamed) > 0) {
+      notes <- c(notes, paste0(
+        # 原文：有  |  個直欄名稱不符合 Stata 規則，已改名：
+        "\u6709 ", kit_num(length(renamed)), " \u500b\u76f4\u6b04\u540d\u7a31\u4e0d\u7b26\u5408 Stata \u898f\u5247\uff0c\u5df2\u6539\u540d\uff1a",
+        # 原文：→ | 、 | 。
+        paste(paste(renamed, "\u2192", dta_safe_names(names(data))[names(data) %in% renamed]), collapse = "\u3001"), "\u3002"
+      ))
+    }
+    if (kind == "sav") {
+      # 原文：變項標籤與數值標籤都留在 DTA 裡；SPSS 自訂遺漏值已變成空白。
+      notes <- c(notes, "\u8b8a\u9805\u6a19\u7c64\u8207\u6578\u503c\u6a19\u7c64\u90fd\u7559\u5728 DTA \u88e1\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\u3002")
+    }
+  }
   written <- switch(target,
     csv = write_kit_csv(data, out),
     csv.gz = write_kit_csv_gz(data, out),
-    sav = write_kit_sav(data, out)
+    sav = write_kit_sav(data, out),
+    dta = write_kit_dta(data, out)
   )
   # SAV 寫完讀不回來而修改了數值標籤時，寫進說明
   if (target == "sav") notes <- c(notes, sav_fix_message(written))
@@ -279,13 +300,13 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
 #'
 #' @param path 上傳檔的暫存路徑
 #' @param name 原始檔名
-#' @param target 輸出格式："csv"、"csv.gz" 或 "sav"（須與原檔格式不同）
+#' @param target 輸出格式："csv"、"csv.gz"、"sav" 或 "dta"（須與原檔格式不同）
 #' @param out_dir 輸出資料夾
 #' @param labels_as_text SAV 轉 CSV 時，數值標籤是否轉成文字（haven::as_factor()）；
 #'   預設保留代碼
 #' @param dict CSV 轉 SAV 時的變項檔：list(path, name)；NULL 表示不貼標籤
 #' @return list(name, out_name, warnings, out_path, nrow, ncol, size_before, size_after, notes,
-#'   code_cells, dict_name, dict_path)；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
+#'   code_cells, dict_name, dict_path, in_path, kind, target)；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
 #' @noRd
 convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, dict = NULL) {
   kind <- convert_kind(name)
@@ -305,7 +326,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
   }
   out_name <- convert_out_name(name, target)
   out <- file.path(out_dir, out_name)
-  info <- if (kind != "sav" && target != "sav") {
+  info <- if (kind != "sav" && !target %in% c("sav", "dta")) {
     convert_csv_stream(path, kind, out, target)
   } else {
     convert_df(path, name, kind, out, target, labels_as_text, dict)
@@ -322,8 +343,37 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
     notes = info$notes,
     code_cells = info$code_cells %||% 0L,
     dict_name = if (!is.null(info$dict_path)) basename(info$dict_path),
-    dict_path = info$dict_path
+    dict_path = info$dict_path,
+    in_path = path,
+    kind = kind,
+    target = target
   )
+}
+
+#' codebook 的檔名：w1.sav → w1_codebook.csv
+#' @noRd
+convert_codebook_name <- function(out_name) {
+  paste0(sub("[.](csv[.]gz|csv|gz|zsav|sav|dta)$", "", out_name, ignore.case = TRUE), "_codebook.csv")
+}
+
+#' 寫出這次轉換的 codebook（資料字典，codebook_table()）
+#'
+#' 有標籤的那一份檔案：轉成 SAV、DTA 時讀轉出來的檔；其他讀上傳的檔（SAV 用 user_na = TRUE，
+#' 自訂遺漏值才看得到）。
+#' @param res convert_file() 的結果
+#' @param file 寫到哪裡
+#' @noRd
+convert_write_codebook <- function(res, file) {
+  data <- if (identical(res$target, "dta")) {
+    haven::read_dta(res$out_path)
+  } else if (identical(res$target, "sav")) {
+    read_data_file(res$out_path, res$out_name, user_na = TRUE)$data
+  } else if (identical(res$kind, "csv.gz")) {
+    read_csv_auto(kit_gz_path(res$in_path))$data
+  } else {
+    read_data_file(res$in_path, res$name, user_na = TRUE)$data
+  }
+  write_kit_csv(codebook_table(data), file)
 }
 
 #' 檔案看起來不像資料檔：沒有資料橫列，或只有 1 個直欄（例如只寫了一行字的 CSV）

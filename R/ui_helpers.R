@@ -45,23 +45,23 @@ kit_max_upload_mb <- function() {
   round(getOption("shiny.maxRequestSize", KIT_UPLOAD_MB * 1024^2) / 1024^2)
 }
 
-#' 串接方法的小比較：和頁首圖解同一個例子（第 1 波 1、2 號；第 2 波 1、3 號），三種方式各留下誰
+#' 串接方法的小比較：和頁首圖解同一個例子（排在第一個的檔案 1、2 號；第二個 1、3 號），三種方式各留下誰
 #' @noRd
 join_method_example <- function() {
   shiny::tags$div(
     class = "kit-dg-compare",
     kit_dg_table(
       data.frame(
-        # 原文：方式 | 向後追蹤樣本（預設） | 全勤樣本 | 全樣本
-        "\u65b9\u5f0f" = c("\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\uff08\u9810\u8a2d\uff09", "\u5168\u52e4\u6a23\u672c", "\u5168\u6a23\u672c"),
+        # 原文：方式 | 向後追蹤樣本（預設：排在第一個的檔案有的人） | 全勤樣本 | 全樣本
+        "\u65b9\u5f0f" = c("\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\uff08\u9810\u8a2d\uff1a\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\u6709\u7684\u4eba\uff09", "\u5168\u52e4\u6a23\u672c", "\u5168\u6a23\u672c"),
         # 原文：留下的人 | 1、2 號 | 1 號 | 1、2、3 號
         "\u7559\u4e0b\u7684\u4eba" = c("1\u30012 \u865f", "1 \u865f", "1\u30012\u30013 \u865f"),
         # 原文：空白的格子 | 2 號的 t2 | 沒有 | 2 號的 t2、3 號的 t1
         "\u7a7a\u767d\u7684\u683c\u5b50" = c("2 \u865f\u7684 t2", "\u6c92\u6709", "2 \u865f\u7684 t2\u30013 \u865f\u7684 t1"),
         check.names = FALSE
       ),
-      # 原文：三種方式各留下誰（第 1 波有 1、2 號，第 2 波有 1、3 號）
-      title = "\u4e09\u7a2e\u65b9\u5f0f\u5404\u7559\u4e0b\u8ab0\uff08\u7b2c 1 \u6ce2\u6709 1\u30012 \u865f\uff0c\u7b2c 2 \u6ce2\u6709 1\u30013 \u865f\uff09",
+      # 原文：三種方式各留下誰（排在第一個的檔案 t1 有 1、2 號，第二個 t2 有 1、3 號）
+      title = "\u4e09\u7a2e\u65b9\u5f0f\u5404\u7559\u4e0b\u8ab0\uff08\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848 t1 \u6709 1\u30012 \u865f\uff0c\u7b2c\u4e8c\u500b t2 \u6709 1\u30013 \u865f\uff09",
       row_header = TRUE
     )
   )
@@ -195,8 +195,7 @@ kit_source_note_missing <- function(source, code_cells, ns, processed = FALSE) {
       warn = TRUE,
       # 原文：目前使用：原始資料。資料中有  |  格看起來是遺漏值代碼
       "\u76ee\u524d\u4f7f\u7528\uff1a\u539f\u59cb\u8cc7\u6599\u3002\u8cc7\u6599\u4e2d\u6709 ", kit_num(code_cells), " \u683c\u770b\u8d77\u4f86\u662f\u907a\u6f0f\u503c\u4ee3\u78bc",
-      # 原文：（7777、9999 等，或 SPSS 數值標籤寫著「遺漏值」「跳答」的值），
-      "\uff087777\u30019999 \u7b49\uff0c\u6216 SPSS \u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u300c\u8df3\u7b54\u300d\u7684\u503c\uff09\uff0c",
+      kit_found_codes_paren(),
       # 原文：若它們代表遺漏，請先
       "\u82e5\u5b83\u5011\u4ee3\u8868\u907a\u6f0f\uff0c\u8acb\u5148",
       # 原文：到「遺漏值處理」處理
@@ -207,6 +206,32 @@ kit_source_note_missing <- function(source, code_cells, ns, processed = FALSE) {
   }
   # 原文：目前使用：原始資料。
   shiny::tags$p(class = "kit-source-note", "\u76ee\u524d\u4f7f\u7528\uff1a\u539f\u59cb\u8cc7\u6599\u3002")
+}
+
+#' 上傳的檔案裡真的出現的遺漏值代碼（kit_server() 放在 session$userData$kit_found_codes）
+#'
+#' @param what "text"（「8888 不適用、9999 未填答」）或 "numbers"（「8888、9999」）
+#' @return 文字；沒有檔案、沒有找到或沒有登記（模組單獨測試）時 ""
+#' @noRd
+kit_found_codes <- function(what = c("text", "numbers"), session = shiny::getDefaultReactiveDomain()) {
+  what <- match.arg(what)
+  f <- if (!is.null(session)) session$userData$kit_found_codes
+  if (!is.function(f)) return("")
+  out <- tryCatch(f()[[what]], error = function(e) "")
+  if (is.character(out) && length(out) == 1 && !is.na(out)) out else ""
+}
+
+#' 來源說明裡括號中的代碼：有找到就用檔案裡的代碼，找不到時用一般的說法
+#' @noRd
+kit_found_codes_paren <- function() {
+  found <- kit_found_codes("text")
+  if (nzchar(found)) {
+    # 原文：（例如  | ），
+    paste0("\uff08\u4f8b\u5982 ", found, "\uff09\uff0c")
+  } else {
+    # 原文：（例如 9999，或 SPSS 數值標籤寫著「遺漏值」「跳答」的值），
+    "\uff08\u4f8b\u5982 9999\uff0c\u6216 SPSS \u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u300c\u8df3\u7b54\u300d\u7684\u503c\uff09\uff0c"
+  }
 }
 
 #' 2 個以上的檔案：「並排」與「疊起來」兩條路一樣重要，各一行說什麼時候選（下一步的文字用）
@@ -344,10 +369,17 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
     }
     write_sav_notify <- sav_notify_writer(session)
     codes_warn <- if (n_codes > 0) {
+      found_text <- kit_found_codes("text")
+      found_numbers <- kit_found_codes("numbers")
+      # 原文：例如 9999
+      if (!nzchar(found_text)) found_text <- "\u4f8b\u5982 9999"
+      if (!nzchar(found_numbers)) found_numbers <- "9999"
       kit_callout(
         warn = TRUE,
-        # 原文：這份結果用的是沒處理過的原始資料；上傳的檔案裡有  |  格像遺漏值代碼（例如 9999）。下載的檔案會把它們當成一般數字（CSV 不會是空白，SAV 也不會標成遺漏值）；要改成遺漏值，請先到「遺漏值處理」按「執行轉換」，再回來重新執行。
-        "\u9019\u4efd\u7d50\u679c\u7528\u7684\u662f\u6c92\u8655\u7406\u904e\u7684\u539f\u59cb\u8cc7\u6599\uff1b\u4e0a\u50b3\u7684\u6a94\u6848\u88e1\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff09\u3002\u4e0b\u8f09\u7684\u6a94\u6848\u6703\u628a\u5b83\u5011\u7576\u6210\u4e00\u822c\u6578\u5b57\uff08CSV \u4e0d\u6703\u662f\u7a7a\u767d\uff0cSAV \u4e5f\u4e0d\u6703\u6a19\u6210\u907a\u6f0f\u503c\uff09\uff1b\u8981\u6539\u6210\u907a\u6f0f\u503c\uff0c\u8acb\u5148\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\uff0c\u518d\u56de\u4f86\u91cd\u65b0\u57f7\u884c\u3002"
+        # 原文：這份結果用的是沒處理過的原始資料；上傳的檔案裡有  |  格像遺漏值代碼（ | ）。下載的檔案會把它們當成一般數字：CSV 裡會是  |  這些數字（還沒換成空白），SAV 也不會標成遺漏值；要改成遺漏值，請先到「遺漏值處理」按「執行轉換」，再回來重新執行。
+        paste0("\u9019\u4efd\u7d50\u679c\u7528\u7684\u662f\u6c92\u8655\u7406\u904e\u7684\u539f\u59cb\u8cc7\u6599\uff1b\u4e0a\u50b3\u7684\u6a94\u6848\u88e1\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08",
+          found_text, "\uff09\u3002\u4e0b\u8f09\u7684\u6a94\u6848\u6703\u628a\u5b83\u5011\u7576\u6210\u4e00\u822c\u6578\u5b57\uff1aCSV \u88e1\u6703\u662f ", found_numbers,
+          " \u9019\u4e9b\u6578\u5b57\uff08\u9084\u6c92\u63db\u6210\u7a7a\u767d\uff09\uff0cSAV \u4e5f\u4e0d\u6703\u6a19\u6210\u907a\u6f0f\u503c\uff1b\u8981\u6539\u6210\u907a\u6f0f\u503c\uff0c\u8acb\u5148\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\uff0c\u518d\u56de\u4f86\u91cd\u65b0\u57f7\u884c\u3002")
       )
     }
     shiny::tagList(codes_warn, shiny::tags$div(

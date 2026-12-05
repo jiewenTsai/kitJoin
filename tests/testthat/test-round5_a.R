@@ -32,14 +32,14 @@ test_that("1. 沒處理遺漏值時，下載區的 CSV 說明不再說「遺漏�
     session$setInputs(`missing-use_downstream` = TRUE)
     session$setInputs(`stack-run` = 1)
     dl <- output[["stack-downloads"]]$html
-    expect_match(dl, "CSV 不會是空白")
+    expect_match(dl, "還沒換成空白")
     expect_match(dl, "代碼會照原樣留在格子裡")
     expect_no_match(dl, "CSV 的遺漏值為空白儲存格")
     # 處理過以後：照舊說遺漏值是空白
     session$setInputs(`missing-codes` = "8888, 9999", `missing-run` = 1)
     session$setInputs(`stack-run` = 2)
     dl <- output[["stack-downloads"]]$html
-    expect_no_match(dl, "CSV 不會是空白")
+    expect_no_match(dl, "還沒換成空白")
     expect_match(dl, "CSV 的遺漏值為空白儲存格")
   })
 })

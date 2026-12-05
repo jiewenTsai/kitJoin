@@ -657,7 +657,9 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
             # 原文：kitsUI 把 wave_m 當成月齡：圖的時間軸、用 wave_m 挑題目參數、以月計算的結果（例如幾個月大有一半孩子通過）
             "kitsUI \u628a wave_m \u7576\u6210\u6708\u9f61\uff1a\u5716\u7684\u6642\u9593\u8ef8\u3001\u7528 wave_m \u6311\u984c\u76ee\u53c3\u6578\u3001\u4ee5\u6708\u8a08\u7b97\u7684\u7d50\u679c\uff08\u4f8b\u5982\u5e7e\u500b\u6708\u5927\u6709\u4e00\u534a\u5b69\u5b50\u901a\u904e\uff09",
             # 原文：都照月來算。用年或波次序號時，看這些結果要自己換算。
-            "\u90fd\u7167\u6708\u4f86\u7b97\u3002\u7528\u5e74\u6216\u6ce2\u6b21\u5e8f\u865f\u6642\uff0c\u770b\u9019\u4e9b\u7d50\u679c\u8981\u81ea\u5df1\u63db\u7b97\u3002"
+            "\u90fd\u7167\u6708\u4f86\u7b97\u3002\u7528\u5e74\u6216\u6ce2\u6b21\u5e8f\u865f\u6642\uff0c\u770b\u9019\u4e9b\u7d50\u679c\u8981\u81ea\u5df1\u63db\u7b97\u3002",
+            # 原文：這裡的月齡是每個檔案（每一波）一個值，不是每個孩子自己的月齡；孩子自己的月齡放在「還有性別、實際月齡、波次標籤」裡的「實際月齡」。
+            "\u9019\u88e1\u7684\u6708\u9f61\u662f\u6bcf\u500b\u6a94\u6848\uff08\u6bcf\u4e00\u6ce2\uff09\u4e00\u500b\u503c\uff0c\u4e0d\u662f\u6bcf\u500b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61\uff1b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61\u653e\u5728\u300c\u9084\u6709\u6027\u5225\u3001\u5be6\u969b\u6708\u9f61\u3001\u6ce2\u6b21\u6a19\u7c64\u300d\u88e1\u7684\u300c\u5be6\u969b\u6708\u9f61\u300d\u3002"
           )
         )
       )
@@ -693,13 +695,38 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       # 同一個孩子在不同檔案的世代不一樣：一直提醒（不擋「對，下一步」）
       # 單位選「波次序號」、值卻像月齡：也在這裡提醒
       notes <- if (has_files()) c(step1()$notes, kits_step1_unit_note(dfs(), step1(), wave_unit()))
+      # 時間點像每個孩子的實際月齡：要按「我確定…」才能轉換（或回去改波次）
+      spread <- if (has_files()) step1()$wave_spread
+      wave_btn <- if (length(spread) > 0) {
+        if (wave_acked()) {
+          # 原文：已確認時間點是每個孩子的月齡。 | 改回來
+          shiny::tags$div(class = "kit-hint", "\u5df2\u78ba\u8a8d\u6642\u9593\u9ede\u662f\u6bcf\u500b\u5b69\u5b50\u7684\u6708\u9f61\u3002",
+                          # 原文：改回來
+                          shiny::actionLink(ns("unack_wave"), "\u6539\u56de\u4f86"))
+        } else {
+          shiny::tags$div(
+            # 原文：不改的話，要先按這個才能轉換：
+            shiny::tags$span(class = "kit-hint", "\u4e0d\u6539\u7684\u8a71\uff0c\u8981\u5148\u6309\u9019\u500b\u624d\u80fd\u8f49\u63db\uff1a"),
+            # 原文：我確定時間點是每個孩子的月齡
+            shiny::actionButton(ns("ack_wave"), "\u6211\u78ba\u5b9a\u6642\u9593\u9ede\u662f\u6bcf\u500b\u5b69\u5b50\u7684\u6708\u9f61", class = "btn-default btn-choice")
+          )
+        }
+      }
       shiny::tagList(
         # 原文：還差：
         if (length(msg) > 0) kit_problems(msg, head = "\u9084\u5dee\uff1a"),
         # 好幾點提醒時一點一段（直接放字元向量會出錯）
-        if (length(notes) > 0) kit_callout(warn = TRUE, lapply(notes, shiny::tags$div))
+        if (length(notes) > 0) kit_callout(warn = TRUE, lapply(notes, shiny::tags$div), wave_btn)
       )
     })
+    # 「我確定時間點是每個孩子的月齡」：記下當時那一句；時間點改了（那一句變了）就要再按一次
+    wave_ack <- shiny::reactiveVal(NULL)
+    wave_acked <- shiny::reactive({
+      spread <- step1()$wave_spread
+      length(spread) == 0 || identical(wave_ack(), spread)
+    })
+    shiny::observeEvent(input$ack_wave, wave_ack(step1()$wave_spread))
+    shiny::observeEvent(input$unack_wave, wave_ack(NULL))
     shiny::observeEvent(cells(), step1_msg(NULL), ignoreInit = TRUE)
     # 第 1 步按過「對，下一步」之後又改出問題（例如孩子編號改成 sex）：拿掉打勾，要再確認一次
     shiny::observeEvent(step1(), {
@@ -1353,6 +1380,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       c(if (!ok$s1) "\u7b2c 1 \u6b65\u78ba\u8a8d",
         # 原文：第 2 步確認 | 第 2 步挑題目
         if (!ok$s2) (if (counts()$n_cols > 0) "\u7b2c 2 \u6b65\u78ba\u8a8d" else "\u7b2c 2 \u6b65\u6311\u984c\u76ee"),
+        # 原文：第 1 步確認時間點（像每個孩子的月齡）
+        if (ok$s1 && !wave_acked()) "\u7b2c 1 \u6b65\u78ba\u8a8d\u6642\u9593\u9ede\uff08\u50cf\u6bcf\u500b\u5b69\u5b50\u7684\u6708\u9f61\uff09",
         # 原文：第 3 步有  |  件事要決定
         if (ok$s1 && ok$s2 && n_todo() > 0) paste0("\u7b2c 3 \u6b65\u6709 ", n_todo(), " \u4ef6\u4e8b\u8981\u6c7a\u5b9a"))
     })
@@ -1383,7 +1412,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         # 原文：還不能轉換： | 、 | 。
         # 第 1 步還沒確認、又有問題（例如孩子編號後來改成 sex）：把問題那一句也放進來
         if (length(m) > 0) kit_status("error", paste0("\u9084\u4e0d\u80fd\u8f49\u63db\uff1a", paste(m, collapse = "\u3001"), "\u3002"),
-                                      warnings = if (!ok$s1) step1()$problems)
+                                      warnings = c(if (!ok$s1) step1()$problems,
+                                                   if (ok$s1 && !wave_acked()) step1()$wave_spread))
       },
       # 原文：正在轉換…
       progress = "\u6b63\u5728\u8f49\u63db\u2026",
@@ -1397,7 +1427,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
             "error",
             # 原文：有  |  個問題要先處理，處理後再按一次「轉換成作答檔」：
             paste0("\u6709 ", length(out$problems), " \u500b\u554f\u984c\u8981\u5148\u8655\u7406\uff0c\u8655\u7406\u5f8c\u518d\u6309\u4e00\u6b21\u300c\u8f49\u63db\u6210\u4f5c\u7b54\u6a94\u300d\uff1a"),
-            warnings = out$problems, notes = out$notes
+            # 停下來時只說問題（列次編號的樣子、計分對照等說明等轉換成功再說）
+            warnings = out$problems
           ))
         }
         # 長格式不在這裡做出來：下載時才一段一段寫進 .csv.gz（省記憶體）

@@ -181,10 +181,13 @@ test_that("6 長轉寬選錯：方向的提醒在最前面、白話；畫面最�
   args <- wider_args(names_from = "sex", values_from = "id")
   out <- reshape_wider(d, args, check_id = "age_m")
   expect_gte(length(out$warnings), 3)
-  expect_match(out$warnings[1], "^選的組合看起來不像長資料：")
-  expect_no_match(out$warnings[1], "辨認同一個橫列的直欄不一致")
-  expect_match(out$warnings[1], "emo1、emo2、emo3、emo4…", fixed = TRUE)
-  expect_match(out$warnings[1], "被拆開的橫列", fixed = TRUE)
+  # 第六輪：選的直欄本身選錯（新直欄名稱來自 sex）最直接，排第一；方向的提醒接在選直欄的提醒後面
+  expect_match(out$warnings[1], "^新直欄名稱來自 sex")
+  w <- out$warnings[grepl("^選的組合看起來不像長資料：", out$warnings)]
+  expect_length(w, 1)
+  expect_no_match(w, "辨認同一個橫列的直欄不一致")
+  expect_match(w, "emo1、emo2、emo3、emo4…", fixed = TRUE)
+  expect_match(w, "被拆開的橫列", fixed = TRUE)
 })
 
 test_that("6 畫面：長轉寬選錯時狀態框只列兩點，其他收進「還有 n 點」", {
@@ -230,7 +233,7 @@ test_that("7 畫面：選轉成 SAV 時，按鈕旁說 codebook 在哪裡下載"
     session$setInputs(file = data.frame(name = "a.csv", size = file.size(csv), type = "",
                                         datapath = csv, stringsAsFactors = FALSE))
     session$setInputs(target = "sav")
-    expect_match(output$dict_ui$html, "完整的 codebook 要在其他分頁", fixed = TRUE)
+    expect_match(output$dict_ui$html, "完整的 codebook 在轉換後按「下載 codebook」", fixed = TRUE)
     session$setInputs(target = "csv.gz")
     expect_null(output$dict_ui)
   })

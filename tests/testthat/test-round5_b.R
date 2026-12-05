@@ -113,9 +113,8 @@ test_that("3 流失：選反、後期比較多人、又沒有人流失時停下�
   # 只有人數的線索（順序看起來沒反）：照舊只提醒
   out <- build_attrition(base, follow, "id")
   expect_true(any(grepl("選反", out$warnings)))
-  # 順序反了但有人流失：照舊只提醒
-  out2 <- build_attrition(base, tibble::tibble(id = 2:30), "id", order_reversed = reason)
-  expect_true(any(grepl("選反", out2$warnings)))
+  # 順序反了但有人流失：第六輪起也停下來（看名稱得出的選反，算到的不是流失）
+  expect_error(build_attrition(base, tibble::tibble(id = 2:30), "id", order_reversed = reason), "對調")
 })
 
 test_that("3 流失頁：t3 → t1（後期多、沒人流失）時狀態是停下來，不能下載", {

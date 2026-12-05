@@ -553,7 +553,7 @@ join_diagram <- function() {
       # 原文：結果
       data.frame(id = c(1, 2), score_t1 = c(5, 3), score_t2 = c(6, NA)), "\u7d50\u679c"
     ),
-    # 原文：依 id 左右接起來：每人一個橫列，各波的變項加上波次名稱；預設只留第 1 波有的人
-    caption = "\u4f9d id \u5de6\u53f3\u63a5\u8d77\u4f86\uff1a\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\uff0c\u5404\u6ce2\u7684\u8b8a\u9805\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff1b\u9810\u8a2d\u53ea\u7559\u7b2c 1 \u6ce2\u6709\u7684\u4eba"
+    # 原文：依 id 左右接起來：每人一個橫列，各波的變項加上波次名稱；預設只留排在第一個的檔案有的人
+    caption = "\u4f9d id \u5de6\u53f3\u63a5\u8d77\u4f86\uff1a\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\uff0c\u5404\u6ce2\u7684\u8b8a\u9805\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff1b\u9810\u8a2d\u53ea\u7559\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\u6709\u7684\u4eba"
   )
 }

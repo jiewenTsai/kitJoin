@@ -798,15 +798,17 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       dims <- kit_dims(nrow(src$data), ncol(src$data))
       pending <- isTRUE(specs()[[src$key]]$active)
       n_codes <- leftover_code_cells(working)()
+      # 哪一個檔案：「t1（emo_w1.sav）」
+      who <- shown_of(src$key)
       head_text <- if (src$filtered) {
-        # 原文：摘要用的是：上面篩選後的資料（ | ）。
-        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u4e0a\u9762\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002")
+        # 原文：摘要用的是： | 上面篩選後的資料（ | ）。
+        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a", who, " \u4e0a\u9762\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002")
       } else if (pending) {
-        # 原文：摘要用的是：篩選前的資料（ | ）。這個檔案有篩選設定，按「執行篩選」後才會用篩選後的資料。
-        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002\u9019\u500b\u6a94\u6848\u6709\u7be9\u9078\u8a2d\u5b9a\uff0c\u6309\u300c\u57f7\u884c\u7be9\u9078\u300d\u5f8c\u624d\u6703\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002")
+        # 原文：摘要用的是： | 篩選前的資料（ | ）。這個檔案有篩選設定，按「執行篩選」後才會用篩選後的資料。
+        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a", who, " \u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002\u9019\u500b\u6a94\u6848\u6709\u7be9\u9078\u8a2d\u5b9a\uff0c\u6309\u300c\u57f7\u884c\u7be9\u9078\u300d\u5f8c\u624d\u6703\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002")
       } else {
-        # 原文：摘要用的是：篩選前的資料（ | ；這個檔案沒有篩選設定）。
-        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff1b\u9019\u500b\u6a94\u6848\u6c92\u6709\u7be9\u9078\u8a2d\u5b9a\uff09\u3002")
+        # 原文：摘要用的是： | 篩選前的資料（ | ；這個檔案沒有篩選設定）。
+        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a", who, " \u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff1b\u9019\u500b\u6a94\u6848\u6c92\u6709\u7be9\u9078\u8a2d\u5b9a\uff09\u3002")
       }
       shiny::tagList(shiny::tags$p(class = "kit-source-note", head_text), if (n_codes > 0) {
         found <- na_codes_found_text(

@@ -84,6 +84,16 @@ kit_server <- function(input, output, session) {
   files <- mod_upload_server("upload", goto)
   # 已上傳幾個檔案：下載區沒有結果時，沒有檔案要說「還沒有檔案」（kit_download_server()）
   session$userData$kit_n_files <- shiny::reactive(length(files$keys()))
+  # 上傳的檔案裡真的出現的遺漏值代碼：各頁提醒用它，不用 7777、9999 這種固定的例子（kit_found_codes()）
+  session$userData$kit_found_codes <- shiny::reactive({
+    dfs <- files$data()
+    if (length(dfs) == 0) return(list(text = "", numbers = ""))
+    hits <- upload_code_hits(files)
+    list(
+      text = na_codes_found_text(dfs, hits = hits),
+      numbers = na_codes_found_text(dfs, hits = hits, labels = FALSE)
+    )
+  })
   working <- mod_missing_server("missing", files, goto)
   # 篩選與摘要：介面和 working 一樣，後面的分頁拿它（勾選時是篩選後的資料）
   prepared <- mod_filter_server("filter", files, working, goto)

@@ -96,8 +96,8 @@ WIDER_LABELS <- c(
   names_from = "\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31",
   # 原文：要填進新直欄的值
   values_from = "\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c",
-  # 原文：認出同一個人的直欄
-  id_cols = "\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04"
+  # 原文：辨認每一橫列的直欄
+  id_cols = "\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04"
 )
 
 # 長轉寬的控制項（參數一對一對應 tidyr::pivot_wider()；參數名在進階設定裡）
@@ -127,15 +127,15 @@ wider_controls_ui <- function(ns) {
     ),
     shiny::checkboxInput(
       ns("id_auto"),
-      # 原文：其餘的直欄都用來認出同一個人（預設）
-      "\u5176\u9918\u7684\u76f4\u6b04\u90fd\u7528\u4f86\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\uff08\u9810\u8a2d\uff09",
+      # 原文：其餘的直欄都用來辨認每一橫列（預設）
+      "\u5176\u9918\u7684\u76f4\u6b04\u90fd\u7528\u4f86\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\uff08\u9810\u8a2d\uff09",
       value = TRUE, width = "100%"
     ),
     shiny::conditionalPanel(
       "!input.id_auto", ns = ns,
       shiny::selectizeInput(
-        # 原文：（可多選）
-        ns("id_cols"), paste0(WIDER_LABELS[["id_cols"]], "\uff08\u53ef\u591a\u9078\uff09"),
+        # 原文：（可多選，例如 id，或 id＋wave）
+        ns("id_cols"), paste0(WIDER_LABELS[["id_cols"]], "\uff08\u53ef\u591a\u9078\uff0c\u4f8b\u5982 id\uff0c\u6216 id\uff0bwave\uff09"),
         choices = NULL, multiple = TRUE, width = "100%"
       )
     ),
@@ -341,9 +341,6 @@ mod_reshape_server <- function(id, files, working, goto) {
         names_sort = input$names_sort
       )
     })
-    # 寬轉長的設定：和 ⑥ 共用的元件（mod_pivot_longer.R）
-    longer <- mod_pivot_longer_server("longer", data = src)
-
     # 轉換前掃一下：看起來是長格式還是寬格式（只提示，不自動換方向）
     guess <- shiny::reactive({
       df <- src()
@@ -351,6 +348,10 @@ mod_reshape_server <- function(id, files, working, goto) {
       id <- input$guess_id
       reshape_guess_format(df, if (isTRUE(id %in% names(df))) id)
     })
+    # 寬轉長的設定：和 ⑥ 共用的元件（mod_pivot_longer.R）；猜到一組直欄時先幫忙選好
+    longer <- mod_pivot_longer_server(
+      "longer", data = src, preselect = shiny::reactive(reshape_longer_preselect(guess()))
+    )
     # 換檔案時：方向預設跟著判斷走（看起來是寬格式 → 寬轉長）；之後使用者可以自己改
     shiny::observeEvent(input$file, {
       to <- shiny::isolate(guess())$suggest
@@ -398,14 +399,14 @@ mod_reshape_server <- function(id, files, working, goto) {
     output$id_note <- shiny::renderUI({
       df <- src()
       if (is.null(df)) return(NULL)
-      # 寬轉長時不列（那時辨認同一個人的是留下來的直欄，見 longer_id_note）
+      # 寬轉長時不列（那時辨認每一橫列的是留下來的直欄，見 longer_id_note）
       if (identical(input$direction, "longer")) return(NULL)
       ids <- wider_id_cols(df, wider())
       shiny::tags$small(
         class = "kit-hint",
         paste0(
-          # 原文：目前用來認出同一個人的直欄（ |  直欄）：
-          "\u76ee\u524d\u7528\u4f86\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\uff08", kit_num(length(ids)), " \u76f4\u6b04\uff09\uff1a",
+          # 原文：目前用來辨認每一橫列的直欄（ |  直欄）：
+          "\u76ee\u524d\u7528\u4f86\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\uff08", kit_num(length(ids)), " \u76f4\u6b04\uff09\uff1a",
           # 原文：、
           paste(utils::head(ids, 12), collapse = "\u3001"),
           # 原文： … | 。
@@ -555,8 +556,8 @@ mod_reshape_server <- function(id, files, working, goto) {
                 class = "kit-hint",
                 # 原文：轉成寬格式後，下面兩種情況都會是空白：
                 "\u8f49\u6210\u5bec\u683c\u5f0f\u5f8c\uff0c\u4e0b\u9762\u5169\u7a2e\u60c5\u6cc1\u90fd\u6703\u662f\u7a7a\u767d\uff1a",
-                # 原文：「沒有這一個橫列」＝原檔沒有這組（認出同一個人的直欄 ×  | ）的橫列；
-                "\u300c\u6c92\u6709\u9019\u4e00\u500b\u6a6b\u5217\u300d\uff1d\u539f\u6a94\u6c92\u6709\u9019\u7d44\uff08\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04 \u00d7 ", names(res$empty)[1], "\uff09\u7684\u6a6b\u5217\uff1b",
+                # 原文：「沒有這一個橫列」＝原檔沒有這組（辨認每一橫列的直欄 ×  | ）的橫列；
+                "\u300c\u6c92\u6709\u9019\u4e00\u500b\u6a6b\u5217\u300d\uff1d\u539f\u6a94\u6c92\u6709\u9019\u7d44\uff08\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04 \u00d7 ", names(res$empty)[1], "\uff09\u7684\u6a6b\u5217\uff1b",
                 # 原文：「有橫列但空白」＝有這一個橫列，但值本來就是空的。
                 "\u300c\u6709\u6a6b\u5217\u4f46\u7a7a\u767d\u300d\uff1d\u6709\u9019\u4e00\u500b\u6a6b\u5217\uff0c\u4f46\u503c\u672c\u4f86\u5c31\u662f\u7a7a\u7684\u3002"
               ),
@@ -660,8 +661,8 @@ reshape_longer_id_note <- function(df, args) {
   shiny::tags$small(
     class = "kit-hint",
     paste0(
-      # 原文：認出同一個人的直欄是留下來的  |  直欄： | 、
-      "\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u662f\u7559\u4e0b\u4f86\u7684 ", kit_num(length(ids)), " \u76f4\u6b04\uff1a", paste(utils::head(ids, 12), collapse = "\u3001"),
+      # 原文：辨認每一橫列的直欄是留下來的  |  直欄： | 、
+      "\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u662f\u7559\u4e0b\u4f86\u7684 ", kit_num(length(ids)), " \u76f4\u6b04\uff1a", paste(utils::head(ids, 12), collapse = "\u3001"),
       # 原文： … | 。
       if (length(ids) > 12) " \u2026" else "", "\u3002",
       # 原文：轉換後，這些直欄的每一組值會有好幾個橫列（轉的每一個直欄一個）。
@@ -690,8 +691,9 @@ reshape_done_status <- function(out) {
   msg <- paste0("\u8f49\u63db\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
   w <- out$warnings %||% character(0)
   rest <- c(w[-seq_len(min(2L, length(w)))], out$summary)
+  note <- out$note %||% character(0)
   if (length(w) < 2 || length(rest) == 0) {
-    return(kit_done_status(msg, warnings = w, points = rest))
+    return(kit_done_status(msg, warnings = w, notes = note, points = rest))
   }
   more <- shiny::tags$details(
     class = "kit-status-more",
@@ -699,7 +701,7 @@ reshape_done_status <- function(out) {
     shiny::tags$summary(paste0("\u9084\u6709 ", kit_num(length(rest)), " \u9ede")),
     shiny::tags$ul(lapply(rest, shiny::tags$li))
   )
-  kit_done_status(msg, warnings = utils::head(w, 2), points = list(more))
+  kit_done_status(msg, warnings = utils::head(w, 2), notes = note, points = list(more))
 }
 
 # 一個檔案裡像遺漏值代碼的格數（預設代碼與數值標籤的關鍵字）；沒有資料時 0

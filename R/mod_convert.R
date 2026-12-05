@@ -9,8 +9,8 @@ mod_convert_ui <- function(id) {
     # 原文：開始轉換
     id, "\u958b\u59cb\u8f49\u63db",
     guide = kit_tab_guide(
-      # 原文：把一個 CSV、CSV.GZ 或 SPSS（.sav）檔轉成另一種格式。
-      goal = "\u628a\u4e00\u500b CSV\u3001CSV.GZ \u6216 SPSS\uff08.sav\uff09\u6a94\u8f49\u6210\u53e6\u4e00\u7a2e\u683c\u5f0f\u3002",
+      # 原文：把一個 CSV、CSV.GZ 或 SPSS（.sav）檔轉成另一種格式（也可以轉成 Stata 的 .dta）。
+      goal = "\u628a\u4e00\u500b CSV\u3001CSV.GZ \u6216 SPSS\uff08.sav\uff09\u6a94\u8f49\u6210\u53e6\u4e00\u7a2e\u683c\u5f0f\uff08\u4e5f\u53ef\u4ee5\u8f49\u6210 Stata \u7684 .dta\uff09\u3002",
       steps = kit_steps(
         # 原文：按「選擇檔案…」選一個檔案
         "\u6309\u300c\u9078\u64c7\u6a94\u6848\u2026\u300d\u9078\u4e00\u500b\u6a94\u6848",
@@ -24,8 +24,8 @@ mod_convert_ui <- function(id) {
         "\u5167\u5bb9\u76f8\u540c\u3001\u683c\u5f0f\u4e0d\u540c\u7684\u65b0\u6a94\u3002",
         # 原文：這一頁和其他分頁無關：這裡上傳的檔案不會出現在其他分頁。
         "\u9019\u4e00\u9801\u548c\u5176\u4ed6\u5206\u9801\u7121\u95dc\uff1a\u9019\u88e1\u4e0a\u50b3\u7684\u6a94\u6848\u4e0d\u6703\u51fa\u73fe\u5728\u5176\u4ed6\u5206\u9801\u3002",
-        # 原文：只換格式，不處理遺漏值。SAV 轉 CSV 時會多一個變項檔。
-        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3002SAV \u8f49 CSV \u6642\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\u3002", convert_dict_note(),
+        # 原文：只換格式，不處理遺漏值。SAV 轉 CSV 時會多一個變項檔。轉換後可以下載 codebook。
+        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3002SAV \u8f49 CSV \u6642\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\u3002\u8f49\u63db\u5f8c\u53ef\u4ee5\u4e0b\u8f09 codebook\u3002",
         # 原文：要把 9999 這類代碼改成遺漏值：在「檔案上傳」加入檔案，到「遺漏值處理」按「執行轉換」。
         "\u8981\u628a 9999 \u9019\u985e\u4ee3\u78bc\u6539\u6210\u907a\u6f0f\u503c\uff1a\u5728\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\uff0c\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
       ),
@@ -97,7 +97,8 @@ mod_convert_server <- function(id) {
           choices = choices, selected = choices[[1]], width = "100%"
         ),
         if (identical(kind(), "sav")) {
-          kit_callout(
+          # 轉成 DTA 時標籤留在 DTA 裡，不用這一塊
+          shiny::conditionalPanel("input.target != 'dta'", ns = ns, kit_callout(
             # 原文：數值標籤轉成文字（例如 1 → 男）
             shiny::checkboxInput(ns("labels_as_text"), "\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff08\u4f8b\u5982 1 \u2192 \u7537\uff09"),
             shiny::tags$small(
@@ -121,7 +122,7 @@ mod_convert_server <- function(id) {
                 "\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\u90fd\u8a18\u5728\u88e1\u9762\uff08\u683c\u5f0f\u540c labelled::generate_dictionary()\uff09\u3002"
               )
             )
-          )
+          ))
         }
       )
     })
@@ -152,7 +153,6 @@ mod_convert_server <- function(id) {
           "\u8b8a\u9805\u6a94\u600e\u9ebc\u586b\uff1f\u6c92\u6709\u7684\u8a71\u600e\u9ebc\u8fa6\uff1f",
           shiny::tags$small(
             class = "kit-hint",
-            convert_dict_note(),
             # 原文：沒有的話可以下載空白變項檔照著填：variable 已填好這個檔案的直欄名稱，
             "\u6c92\u6709\u7684\u8a71\u53ef\u4ee5\u4e0b\u8f09\u7a7a\u767d\u8b8a\u9805\u6a94\u7167\u8457\u586b\uff1avariable \u5df2\u586b\u597d\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u540d\u7a31\uff0c",
             # 原文：其他直欄不用的留空。label 填變項標籤；value_labels 填數值標籤，寫成「[1] 男; [2] 女」
@@ -177,7 +177,7 @@ mod_convert_server <- function(id) {
           )
         )
       ),
-      # 轉成 SAV 的人常常也要 codebook：這一頁不做；和 SAV 轉 CSV 用同一句說變項檔和 codebook 的關係
+      # 變項檔和 codebook 的關係只在這裡說一次（說明裡不重複）
       shiny::tags$p(class = "kit-hint", convert_dict_note()))
     })
     use_dict <- function() {
@@ -196,7 +196,7 @@ mod_convert_server <- function(id) {
           # 原文： → 
           input$file$name, " \u2192 ", toupper(input$target),
           # 原文：（數值標籤轉成文字）
-          if (identical(kind(), "sav") && isTRUE(input$labels_as_text)) "\uff08\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff09",
+          if (identical(kind(), "sav") && !identical(input$target, "dta") && isTRUE(input$labels_as_text)) "\uff08\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff09",
           # 原文：（標籤來自  | ）
           if (!is.null(use_dict())) paste0("\uff08\u6a19\u7c64\u4f86\u81ea ", input$dict$name, "\uff09")
         )
@@ -260,7 +260,18 @@ mod_convert_server <- function(id) {
                 function(file) file.copy(res$dict_path, file, overwrite = TRUE),
                 class = kit_btn_class("secondary")
               )
-            }
+            },
+            kit_download_button(
+              # 原文：下載 codebook
+              session, "download_codebook", "\u4e0b\u8f09 codebook", convert_codebook_name(res$out_name),
+              function(file) convert_write_codebook(res, file),
+              class = kit_btn_class("secondary")
+            )
+          ),
+          shiny::tags$small(
+            class = "kit-hint",
+            # 原文：codebook 是資料字典：每個直欄一個橫列，有變項標籤、數值標籤、遺漏值設定與有效筆數（CSV，Excel 可以開）。
+            "codebook \u662f\u8cc7\u6599\u5b57\u5178\uff1a\u6bcf\u500b\u76f4\u6b04\u4e00\u500b\u6a6b\u5217\uff0c\u6709\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u3001\u907a\u6f0f\u503c\u8a2d\u5b9a\u8207\u6709\u6548\u7b46\u6578\uff08CSV\uff0cExcel \u53ef\u4ee5\u958b\uff09\u3002"
           ),
           # 狀態框只留一兩行；變項檔的細節收在這裡
           if (!is.null(res$dict_path)) {

@@ -17,7 +17,8 @@ KIT_ID_MIN_UNIQUE <- 0.5
 #' @param wave_labels 前期、後期的波次名稱（例如 c("t1", "t2")），用在流失欄的變項標籤
 #'   「t1 到 t2 是否流失」；沒有時用「前期到後期是否流失」
 #' @param order_reversed 前期、後期可能選反了：TRUE（後期的檔案在上傳順序裡排在前面），
-#'   或 attrition_reversed_reason() 的一句理由；FALSE / NULL 表示順序沒問題
+#'   或 attrition_reversed_reason() 的一句理由；FALSE / NULL 表示順序沒問題。理由是看波次名稱或檔名
+#'   得出的（attrition_reversed_sure()）時一律停下來：算到的不是流失
 #' @return list(result, flag_col, summary, warnings, notes)。流失欄是 haven 的 labelled
 #'   數字（0、1）：有變項標籤，數值標籤 0 = 留存、1 = 流失（匯出 SAV 與 codebook 都看得到）
 #' @noRd
@@ -138,6 +139,15 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   if (reversed && more_later) {
     # 原文：照這樣標記，每個人都算留存，結果不對。請把前期、後期對調再執行。
     kit_abort(reversed_text, "\u7167\u9019\u6a23\u6a19\u8a18\uff0c\u6bcf\u500b\u4eba\u90fd\u7b97\u7559\u5b58\uff0c\u7d50\u679c\u4e0d\u5c0d\u3002\u8acb\u628a\u524d\u671f\u3001\u5f8c\u671f\u5c0d\u8abf\u518d\u57f7\u884c\u3002")
+  }
+  # 波次名稱或檔名看得出選反了（例如前期 t3、後期 t2）：就算有人「流失」，算到的也是
+  # 較晚那一波有、較早那一波沒有的人（中途沒來又回來的人），不是流失。停下來（不給下載）
+  if (attrition_reversed_sure(order_reversed)) {
+    kit_abort(
+      reversed_text,
+      # 原文：照這樣標記，「流失」的其實是較晚那一波有、較早那一波沒有的人（例如中途沒來又回來的人），不是流失。請把前期、後期對調再執行。
+      "\u7167\u9019\u6a23\u6a19\u8a18\uff0c\u300c\u6d41\u5931\u300d\u7684\u5176\u5be6\u662f\u8f03\u665a\u90a3\u4e00\u6ce2\u6709\u3001\u8f03\u65e9\u90a3\u4e00\u6ce2\u6c92\u6709\u7684\u4eba\uff08\u4f8b\u5982\u4e2d\u9014\u6c92\u4f86\u53c8\u56de\u4f86\u7684\u4eba\uff09\uff0c\u4e0d\u662f\u6d41\u5931\u3002\u8acb\u628a\u524d\u671f\u3001\u5f8c\u671f\u5c0d\u8abf\u518d\u57f7\u884c\u3002"
+    )
   }
 
   # ID 多選了直欄（id＋sex）：流失的人裡，只用第一欄（id）其實配得上的人數
@@ -342,24 +352,56 @@ chinese_numerals_to_digits <- function(x) {
   x
 }
 
-#' 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，不然看上傳順序
+#' 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，再看檔名裡的編號
+#' （emo_w3.sav → 3），都看不出時看上傳順序
 #'
+#' 前期、後期的波次名稱（或檔名的編號）一樣時（例如同一個檔上傳兩次）不算選反。
 #' @param labels 全部檔案的波次名稱（上傳順序）
 #' @param pos 前期、後期在上傳順序裡是第幾個
-#' @return 一句理由；順序沒問題（或選到同一個檔）時 NULL
+#' @param file_names 全部檔案的檔名（上傳順序）；可不給
+#' @return 一句理由，屬性 "source" 是 "label"（名稱）、"file"（檔名）或 "order"（上傳順序）；
+#'   順序沒問題（或選到同一個檔、同一波）時 NULL。名稱或檔名看得出選反時 build_attrition() 會停下來
 #' @noRd
-attrition_reversed_reason <- function(labels, pos) {
+attrition_reversed_reason <- function(labels, pos, file_names = NULL) {
   if (length(pos) != 2 || anyNA(pos) || pos[1] == pos[2]) return(NULL)
+  labels <- trimws(as.character(labels %||% character(0)))
+  pair <- if (length(labels) >= max(pos)) labels[pos] else c(NA_character_, NA_character_)
+  # 同一波（名稱一樣，例如同一個檔上傳兩次）：不算選反
+  if (!anyNA(pair) && all(nzchar(pair)) && tolower(pair[1]) == tolower(pair[2])) return(NULL)
   nums <- wave_label_numbers(labels)
+  nums <- if (!is.null(nums)) nums[pos] else if (!anyNA(pair)) wave_label_numbers(pair)
   if (!is.null(nums)) {
-    if (nums[pos[2]] > nums[pos[1]]) return(NULL)
-    lab <- trimws(labels[pos])
-    return(paste0(
+    if (nums[2] > nums[1]) return(NULL)
+    return(structure(paste0(
       # 原文：後期樣本（ | ）的波次排在前期樣本（ | ）前面。
-      "\u5f8c\u671f\u6a23\u672c\uff08", lab[2], "\uff09\u7684\u6ce2\u6b21\u6392\u5728\u524d\u671f\u6a23\u672c\uff08", lab[1], "\uff09\u524d\u9762\u3002"
-    ))
+      "\u5f8c\u671f\u6a23\u672c\uff08", pair[2], "\uff09\u7684\u6ce2\u6b21\u6392\u5728\u524d\u671f\u6a23\u672c\uff08", pair[1], "\uff09\u524d\u9762\u3002"
+    ), source = "label"))
+  }
+  files <- as.character(file_names %||% character(0))
+  if (length(files) >= max(pos)) {
+    fpair <- basename(files[pos])
+    # 同一個檔名（同一個檔上傳兩次）：不算選反
+    if (!anyNA(fpair) && fpair[1] == fpair[2]) return(NULL)
+    fnums <- wave_number_from_name(fpair)
+    if (!anyNA(fnums)) {
+      if (fnums[2] >= fnums[1]) return(NULL)
+      return(structure(paste0(
+        # 原文：後期樣本的檔名（ | ）編號比前期樣本（ | ）小。
+        "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u540d\uff08", fpair[2], "\uff09\u7de8\u865f\u6bd4\u524d\u671f\u6a23\u672c\uff08", fpair[1], "\uff09\u5c0f\u3002"
+      ), source = "file"))
+    }
   }
   if (pos[2] > pos[1]) return(NULL)
-  # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
-  "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002"
+  structure(
+    # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
+    "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002",
+    source = "order"
+  )
+}
+
+#' 選反的理由是看名稱或檔名得出的（不只是上傳順序）：這時結果幾乎一定不對，要停下來
+#' @noRd
+attrition_reversed_sure <- function(reason) {
+  src <- if (is.character(reason)) attr(reason, "source", exact = TRUE)
+  identical(src, "label") || identical(src, "file")
 }

@@ -45,7 +45,7 @@ test_that("1 波次選到 age_m（單位月）：說一個檔案裡有 N 種值�
   expect_match(s$wave_spread, "age_m 這一欄在同一個檔案裡有 11 種值", fixed = TRUE)
   expect_match(s$wave_spread, "像每個孩子的實際月齡，不像波次", fixed = TRUE)
   expect_match(s$wave_spread, "波次要填每個檔案一個值", fixed = TRUE)
-  expect_match(s$wave_spread, "「還有…」的實際月齡", fixed = TRUE)
+  expect_match(s$wave_spread, "「還有性別、實際月齡、波次標籤」裡的「實際月齡」", fixed = TRUE)
   expect_true(s$wave_spread %in% s$notes)
   # 單位是波次序號：那一句指回這裡，不只叫人改單位
   unit <- kits_step1_unit_note(r5c_dfs(), s, "index")
@@ -60,7 +60,7 @@ test_that("1 波次選到 age_m（單位月）：說一個檔案裡有 N 種值�
   # 自己填的大值、沒有實際月齡：還是說「如果每個檔案真的是一個月齡，單位改成月」
   s3 <- kits_step1_spec(r5c_dfs(), r5c_files, r5c_cells(wave = c("36", "48", "60")))
   expect_match(kits_step1_unit_note(r5c_dfs(), s3, "index"), "單位改成月", fixed = TRUE)
-  expect_match(kits_step1_unit_note(r5c_dfs(), s3, "index"), "「還有…」的實際月齡", fixed = TRUE)
+  expect_match(kits_step1_unit_note(r5c_dfs(), s3, "index"), "「還有性別、實際月齡、波次標籤」裡的「實際月齡」", fixed = TRUE)
 })
 
 test_that("1 畫面：單位選月也提醒；完成時再說一次", {
@@ -78,6 +78,8 @@ test_that("1 畫面：單位選月也提醒；完成時再說一次", {
     kd_click(session, "ok2")
     kd_domain(session, "emo", "distress")
     try(kd_click(session, "do_shift"), silent = TRUE)
+    # 第六輪：時間點像實際月齡時，要先按「我確定…」才能轉換
+    kd_click(session, "ack_wave")
     kd_click(session, "run")
     status <- kd_out(output, "status")
     expect_match(status, "完成")
@@ -179,7 +181,7 @@ test_that("3 長轉寬選錯：狀態框只看到兩點提醒，其餘收進「�
   expect_match(html, paste0("還有 ", n_more, " 點"), fixed = TRUE)
   expect_equal(lengths(regmatches(html, gregexpr("還有 [0-9]+ 點", html))), 1L)
   expect_no_match(html, "辨認同一個橫列")
-  expect_match(out$warnings[1], "認出同一個人的直欄", fixed = TRUE)
+  expect_true(any(grepl("辨認每一橫列的直欄", out$warnings, fixed = TRUE)))
   # 只有一點提醒：照舊（摘要可以接著列）
   one <- list(result = d, warnings = "a", summary = c("s1", "s2"))
   expect_equal(reshape_done_status(one)$warnings, "a")
@@ -197,9 +199,10 @@ test_that("3 長轉寬的畫面不再出現「辨認同一個橫列」", {
 test_that("6 變項檔和 codebook：兩個方向用同一句", {
   note <- convert_dict_note()
   expect_match(note, "變項檔（_variables.csv）是精簡的 codebook", fixed = TRUE)
-  expect_match(note, "完整的 codebook 要在其他分頁", fixed = TRUE)
+  # 第六輪：這一頁可以下載 codebook；說明裡不再重複這一句
+  expect_match(note, "完整的 codebook 在轉換後按「下載 codebook」", fixed = TRUE)
   ui <- as.character(mod_convert_ui("cv"))
-  expect_match(ui, note, fixed = TRUE)
+  expect_no_match(ui, note, fixed = TRUE)
   dir <- withr::local_tempdir()
   csv <- file.path(dir, "a.csv")
   utils::write.csv(data.frame(id = 1:3, x = 1:3), csv, row.names = FALSE)

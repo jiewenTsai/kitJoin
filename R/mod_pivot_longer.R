@@ -87,11 +87,12 @@ mod_pivot_longer_ui <- function(id) {
 #' @param data reactive：要轉換的資料（給 cols 的選項；NULL 時沒有選項）
 #' @param fixed 具名 list：要固定的參數（畫面上只顯示、不能改），例如
 #'   `list(names_to = "item_id")`。值可以是 reactive（例如 cols 由別的設定決定）。
+#' @param preselect NULL 或 reactive：還沒選要轉的直欄時，先幫忙選好的直欄（例如猜到的那一組）
 #' @return reactive：參數 list（names(PIVOT_LONGER_DEFAULTS)），沒改的用 tidyr 的預設。
 #'   用點選設定欄名時多兩個欄位：names_by_app（規則是 app 寫的）、names_problem
 #'   （點選的設定有問題時給使用者看的文字；pivot_longer_run() 會擋下來）
 #' @noRd
-mod_pivot_longer_server <- function(id, data, fixed = list()) {
+mod_pivot_longer_server <- function(id, data, fixed = list(), preselect = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
     value_of <- function(x) if (is.function(x)) x() else x
@@ -176,6 +177,10 @@ mod_pivot_longer_server <- function(id, data, fixed = list()) {
       if (locked("cols")) return()
       cols <- all_cols()
       keep <- intersect(shiny::isolate(input$cols) %||% character(0), cols)
+      # 還沒選任何直欄：先選好猜到的那一組（使用者可以再改）
+      if (length(keep) == 0 && is.function(preselect)) {
+        keep <- pivot_order_cols(intersect(shiny::isolate(preselect()) %||% character(0), cols), cols)
+      }
       shiny::updateSelectizeInput(session, "cols", choices = cols, selected = keep)
     })
     groups <- shiny::reactive(pivot_name_groups(all_cols()))

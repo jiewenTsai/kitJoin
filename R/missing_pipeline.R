@@ -239,17 +239,19 @@ count_code_cells <- function(
 #' 不用 7777、9999 這種固定的例子。
 #' @param hits code_hits_by_col() 的結果（dfs 是原始上傳的資料時才給）
 #' @param max 最多列幾個
+#' @param labels FALSE 時只列數字（「8888、9999」），不附標籤
 #' @return 文字；沒有找到時 ""
 #' @noRd
 na_codes_found_text <- function(
     dfs,
     keywords = parse_na_keywords(kit_na_label_keywords_default()),
     hits = NULL,
-    max = 4L) {
+    max = 4L,
+    labels = TRUE) {
   codes <- parse_na_codes(kit_na_codes_default())$codes
   use_hits <- !is.null(hits) && length(hits) == length(dfs)
   found <- numeric(0)
-  labels <- character(0)
+  found_labels <- character(0)
   memo <- new.env(parent = emptyenv())
   for (i in seq_along(dfs)) {
     df <- dfs[[i]]
@@ -270,15 +272,16 @@ na_codes_found_text <- function(
       by_label <- label_na_codes_of(df[[col]], keywords)
       if (!is.numeric(by_label)) next
       found <- union(found, unname(by_label))
-      new <- setdiff(as.character(unname(by_label)), names(labels))
-      labels[new] <- names(by_label)[match(new, as.character(unname(by_label)))]
+      new <- setdiff(as.character(unname(by_label)), names(found_labels))
+      found_labels[new] <- names(by_label)[match(new, as.character(unname(by_label)))]
     }
   }
   if (length(found) == 0) return("")
   found <- sort(found)
   shown <- utils::head(found, max)
+  with_labels <- isTRUE(labels)
   text <- vapply(shown, function(v) {
-    lab <- labels[as.character(v)]
+    lab <- if (with_labels) found_labels[as.character(v)] else NA_character_
     if (is.na(lab)) num_to_text(v) else paste(num_to_text(v), trimws(lab))
   }, character(1))
   # 原文：、 | …

@@ -321,6 +321,11 @@ mod_upload_server <- function(id, goto) {
     }
     shiny::observeEvent(input$sort_by_name, {
       recs <- records()
+      if (length(recs) == 0) {
+        # 原文：還沒有檔案：先按「選擇檔案…」加入檔案。
+        shiny::showNotification("\u9084\u6c92\u6709\u6a94\u6848\uff1a\u5148\u6309\u300c\u9078\u64c7\u6a94\u6848\u2026\u300d\u52a0\u5165\u6a94\u6848\u3002", type = "warning")
+        return()
+      }
       if (length(recs) < 2) return()
       nums <- wave_number_from_name(purrr::map_chr(recs, "name"))
       recs <- recs[order(nums, na.last = TRUE)]
@@ -337,6 +342,10 @@ mod_upload_server <- function(id, goto) {
           shiny::updateTextInput(session, paste0("label_", ks[i]), value = new[i])
         }
       }
+      if (identical(purrr::map_chr(recs, "key"), purrr::map_chr(records(), "key")) && identical(new, now)) {
+        # 原文：已經照檔名排好了，順序沒有改。
+        shiny::showNotification("\u5df2\u7d93\u7167\u6a94\u540d\u6392\u597d\u4e86\uff0c\u9806\u5e8f\u6c92\u6709\u6539\u3002", type = "message")
+      }
       records(recs)
     })
 
@@ -348,6 +357,14 @@ mod_upload_server <- function(id, goto) {
         if (length(bad) == 0) return(kit_status())
         # 原文：沒有加入任何檔案：檔案讀不了。
         return(kit_status("error", "\u6c92\u6709\u52a0\u5165\u4efb\u4f55\u6a94\u6848\uff1a\u6a94\u6848\u8b80\u4e0d\u4e86\u3002", warnings = bad))
+      }
+      # 同一個檔案加了兩次：先問要不要移除一個；不放「照檔名排順序」（排了也沒用）
+      dups <- duplicate_file_problems(recs)
+      if (length(dups) > 0) {
+        return(kit_status(
+          "warning", shiny::tags$strong(class = "kit-order-alert", dups[1]),
+          warnings = c(dups[-1], bad)
+        ))
       }
       order_problem <- order_warns()
       action <- if (length(order_problem) > 0) sort_button()
@@ -368,8 +385,8 @@ mod_upload_server <- function(id, goto) {
           paste0(r$name, "\uff1a\u6709 ", kit_num(r$n_problems), " \u8655\u8cc7\u6599\u683c\u5f0f\u7570\u5e38\uff08\u4f8b\u5982\u76f4\u6b04\u6578\u4e0d\u5c0d\uff09\u3002")
         })
       )
-      # 原文：已加入  |  個檔案，共  |  橫列。
-      msg <- paste0("\u5df2\u52a0\u5165 ", length(recs), " \u500b\u6a94\u6848\uff0c\u5171 ", kit_num(n_rows), " \u6a6b\u5217\u3002")
+      # 原文：已加入  |  個檔案，共  |  橫列（各檔相加，不是人數）。
+      msg <- paste0("\u5df2\u52a0\u5165 ", length(recs), " \u500b\u6a94\u6848\uff0c\u5171 ", kit_num(n_rows), " \u6a6b\u5217\uff08\u5404\u6a94\u76f8\u52a0\uff0c\u4e0d\u662f\u4eba\u6578\uff09\u3002")
       if (length(order_problem) > 0) {
         # 趕時間的人只看第一行：先用粗體說順序或名稱可能錯了，再說加入了幾個檔案
         head <- if (is.unsorted(stats::na.omit(wave_number_from_name(purrr::map_chr(recs, "name"))))) {
@@ -692,6 +709,39 @@ wave_order_problems <- function(names, labels) {
       # 原文： 的波次名稱是  | ，但檔名是第  |  波。
       names[i], " \u7684\u6ce2\u6b21\u540d\u7a31\u662f ", labels[i], "\uff0c\u4f46\u6a94\u540d\u662f\u7b2c ", nums[i], " \u6ce2\u3002"
     ))
+  }
+  out
+}
+
+#' 同一個檔案加了兩次：檔名相同，或內容完全相同（直欄名稱、橫列數、每一格都一樣）
+#'
+#' @param recs 上傳頁的檔案清單（每個元素有 name、data）
+#' @return 每一對一句：「這兩個檔案一樣（a.sav 和 b.sav：檔名相同），要移除一個嗎？……」
+#' @noRd
+duplicate_file_problems <- function(recs) {
+  n <- length(recs)
+  if (n < 2) return(character(0))
+  out <- character(0)
+  for (i in seq_len(n - 1)) {
+    for (j in (i + 1):n) {
+      a <- recs[[i]]
+      b <- recs[[j]]
+      why <- if (identical(a$name, b$name)) {
+        # 原文：檔名相同
+        "\u6a94\u540d\u76f8\u540c"
+      } else if (identical(dim(a$data), dim(b$data)) && identical(names(a$data), names(b$data)) &&
+                   identical(a$data, b$data)) {
+        # 原文：內容完全相同
+        "\u5167\u5bb9\u5b8c\u5168\u76f8\u540c"
+      }
+      if (is.null(why)) next
+      out <- c(out, paste0(
+        # 原文：這兩個檔案一樣（第  |  個  |  和第  |  個  | ：
+        "\u9019\u5169\u500b\u6a94\u6848\u4e00\u6a23\uff08\u7b2c ", i, " \u500b ", a$name, " \u548c\u7b2c ", j, " \u500b ", b$name, "\uff1a", why,
+        # 原文：），要移除一個嗎？請在下面的清單按「移除」。
+        "\uff09\uff0c\u8981\u79fb\u9664\u4e00\u500b\u55ce\uff1f\u8acb\u5728\u4e0b\u9762\u7684\u6e05\u55ae\u6309\u300c\u79fb\u9664\u300d\u3002"
+      ))
+    }
   }
   out
 }
