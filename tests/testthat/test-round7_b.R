@@ -65,12 +65,12 @@ test_that("1 流失：後期一次選 t2、t3，前期加上 attrition_t2、attr
   one <- build_attrition_waves(dfs[[1]], dfs[2], "id", flag_names = "attrition_t2")
   expect_identical(one$flag_cols, "attrition_t2")
   expect_identical(one$summary, build_attrition(dfs[[1]], dfs[[2]], "id", flag_name = "attrition_t2")$summary)
-  # 後期的 ID 直欄名稱不一樣：說請分開執行
+  # 後期的 ID 直欄名稱不一樣、卻只給一組：說是哪個後期沒有（第十輪起每個後期可以各選自己的 ID）
   odd <- list(dfs[[2]], dplyr::rename(dfs[[3]], w3id = id))
   err <- tryCatch(build_attrition_waves(dfs[[1]], odd, "id", follow_shown = c("t2", "t3")),
                   error = function(e) conditionMessage(e))
   expect_match(err, "後期 t3 沒有 id 直欄")
-  expect_match(err, "分開執行")
+  expect_match(err, "請重新選 ID 直欄")
 })
 
 test_that("1 流失頁：選 t2、t3 一次執行，狀態框、下載、程式碼都有兩個流失直欄", {

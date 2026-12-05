@@ -4,11 +4,30 @@
 #' @noRd
 r_chr1 <- function(x) encodeString(x, quote = '"')
 
-#' tidyselect 的欄位寫法：一欄 x，多欄 c(x, y)
+#' tidyselect 的欄位寫法：一欄 x，多欄 c(x, y)；太長時自己換行
+#'
+#' 一般長度照舊寫成一行（太長時畫面上的程式碼框會自己斷行）。上千直欄寫成一行時，
+#' 程式碼框要逐字找斷行的地方，會花好幾分鐘，所以超過 200 字時在這裡先按欄名換行（不會從欄名中間斷開）。
 #' @noRd
 r_cols <- function(x) {
   x <- r_col(x)
-  if (length(x) == 1) x else paste0("c(", paste(x, collapse = ", "), ")")
+  if (length(x) == 1) return(x)
+  one <- paste0("c(", paste(x, collapse = ", "), ")")
+  if (nchar(one) <= 200) return(one)
+  indent <- "      "
+  lines <- character(0)
+  line <- ""
+  for (item in x) {
+    piece <- if (nzchar(line)) paste0(line, ", ", item) else item
+    if (nzchar(line) && nchar(piece) > 70 - nchar(indent) - 1) {
+      lines <- c(lines, paste0(line, ","))
+      line <- item
+    } else {
+      line <- piece
+    }
+  }
+  lines <- c(lines, line)
+  paste0("c(\n", paste0(indent, lines, collapse = "\n"), "\n    )")
 }
 
 #' 值轉成 R 程式碼：數字原樣、文字加引號、具名 list 寫成 list(a = 0)

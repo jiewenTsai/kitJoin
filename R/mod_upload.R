@@ -382,7 +382,8 @@ mod_upload_server <- function(id, goto) {
       ks <- purrr::map_chr(recs, "key")
       now <- purrr::map_chr(ks, function(k) labels[[k]] %||% "")
       # 「t + 數字」的名稱照檔名的編號改；改了會重複時就不改名稱，只排順序
-      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now)
+      # 好幾個檔名是同一個編號（emo_followup_1、emo_followup_2 都是 3）：保持上傳的順序、不改名稱
+      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now) & !nums %in% nums[duplicated(nums)]
       new <- now
       new[fix] <- paste0("t", nums[fix])
       if (!anyDuplicated(new[nzchar(new)])) {
@@ -647,6 +648,8 @@ mod_upload_server <- function(id, goto) {
       # 各檔各欄等於預設遺漏值代碼的格數（code_hits_by_col()）
       code_hits = shiny::reactive(purrr::map(records(), "code_hits")),
       encodings = shiny::reactive(purrr::map_chr(records(), "encoding")),
+      # 各檔 SPSS 自訂遺漏值讀進來時已變成空白的直欄數（read_data_file()；不是 SAV 或保留時 0）
+      user_na_cols = shiny::reactive(purrr::map_int(records(), ~ as.integer(.x$user_na_cols %||% 0L))),
       # CSV 的分隔符號與小數點（「用 R 怎麼做」的讀檔程式碼跟著寫）；SAV 等是 NA
       delims = shiny::reactive(purrr::map_chr(records(), ~ .x$delim %||% NA_character_)),
       decimals = shiny::reactive(purrr::map_chr(records(), ~ .x$decimal %||% NA_character_)),
@@ -741,6 +744,14 @@ file_read_notes <- function(record) {
         )
       )
     },
+    # SPSS 自訂遺漏值讀進來時已變成空白（read_data_file() 的 user_na_cols）：② 換的格數少，不是沒處理
+    if (isTRUE(record$user_na_cols > 0)) {
+      shiny::tags$div(
+        class = "text-muted small",
+        # 原文：　 |  個直欄的 SPSS 自訂遺漏值，讀進來時已變成空白。
+        paste0("\u3000", kit_num(record$user_na_cols), " \u500b\u76f4\u6b04\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\uff0c\u8b80\u9032\u4f86\u6642\u5df2\u8b8a\u6210\u7a7a\u767d\u3002")
+      )
+    },
     if (isTRUE(record$dropped_cols > 0)) {
       shiny::tags$div(
         class = "text-muted small",
@@ -763,6 +774,7 @@ file_read_notes <- function(record) {
 #' 只認 1–2 位數，年份（2023）不算。
 #' 沒有編號時看前測、後測、追蹤：pre／pretest／前測 → 1、post／posttest／後測 → 2、
 #' follow／followup／follow-up／追蹤 → 3（emo_pre.sav、pre_emo.csv、情緒前測.sav）。
+#' 有這些字時不看結尾的數字：emo_followup_1、emo_followup_2 都是 3（不是 1、2）。
 #' @param name 檔名（可以是好幾個）
 #' @return 整數；找不到時 NA
 #' @noRd
@@ -784,7 +796,11 @@ wave_number_from_name <- function(name) {
   one <- function(x) {
     if (is.na(x)) return(NA_integer_)
     base <- tolower(tools::file_path_sans_ext(sub("\\.gz$", "", basename(x), ignore.case = TRUE)))
-    for (p in pats) {
+    hit <- which(vapply(words, grepl, logical(1), x = base, perl = TRUE) |
+                   vapply(zh_words, grepl, logical(1), x = base, fixed = TRUE))
+    # 有前測、後測、追蹤的字時，不看結尾的數字（emo_followup_2 是第 2 次追蹤，不是第 2 波）
+    use <- if (length(hit) > 0) pats[-3] else pats
+    for (p in use) {
       m <- regmatches(base, regexec(p, base, perl = TRUE))[[1]]
       if (length(m) >= 2) {
         n <- suppressWarnings(as.integer(m[2]))
@@ -792,8 +808,6 @@ wave_number_from_name <- function(name) {
       }
     }
     # 同一個檔名有兩種字（pre_post.csv）：看不出是哪一波
-    hit <- which(vapply(words, grepl, logical(1), x = base, perl = TRUE) |
-                   vapply(zh_words, grepl, logical(1), x = base, fixed = TRUE))
     if (length(hit) == 1) hit else NA_integer_
   }
   # Windows 上的檔名可能是系統編碼（CP950）：先轉成 UTF-8 再比對中文
@@ -841,7 +855,8 @@ wave_order_problems <- function(names, labels) {
   }
   labels <- labels %||% rep("", length(names))
   lab_num <- wave_number_from_label(labels)
-  bad <- has & !is.na(lab_num) & lab_num != nums
+  # 好幾個檔名是同一個編號（emo_followup_1、emo_followup_2 都是 3）時，名稱不一樣是對的
+  bad <- has & !is.na(lab_num) & lab_num != nums & !nums %in% nums[duplicated(nums)]
   for (i in which(bad)) {
     out <- c(out, paste0(
       # 原文： 的波次名稱是  | ，但檔名是第  |  波。

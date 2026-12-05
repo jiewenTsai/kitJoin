@@ -576,6 +576,11 @@ mod_reshape_server <- function(id, files, working, goto) {
                 # 原文：「有橫列但空白」＝有這一個橫列，但值本來就是空的。
                 "\u300c\u6709\u6a6b\u5217\u4f46\u7a7a\u767d\u300d\uff1d\u6709\u9019\u4e00\u500b\u6a6b\u5217\uff0c\u4f46\u503c\u672c\u4f86\u5c31\u662f\u7a7a\u7684\u3002"
               ),
+              if (ncol(res$empty) > KIT_RESHAPE_TABLE_COLS) {
+                shiny::tags$p(class = "kit-hint", kit_rows_note(
+                  nrow(res$empty), ncol(res$empty), nrow(res$empty), KIT_RESHAPE_TABLE_COLS
+                ))
+              },
               shiny::tags$div(class = "kit-table-scroll", shiny::tableOutput(ns("empty_table")))
             )
           },
@@ -583,7 +588,7 @@ mod_reshape_server <- function(id, files, working, goto) {
             kit_audit_detail(
               shiny::h6(paste0(
                 # 原文：被拆開的橫列（
-                "\u88ab\u62c6\u958b\u7684\u6a6b\u5217\uff08", kit_rows_note(nrow(res$id_check$rows), NULL, 50), "\uff09"
+                "\u88ab\u62c6\u958b\u7684\u6a6b\u5217\uff08", reshape_table_note(res$id_check$rows), "\uff09"
               )),
               shiny::tags$div(class = "kit-table-scroll", shiny::tableOutput(ns("id_rows")))
             )
@@ -615,7 +620,7 @@ mod_reshape_server <- function(id, files, working, goto) {
       if (is.null(dup)) return(NULL)
       shiny::tagList(
         # 原文：重複的橫列（ | ）
-        shiny::h5(paste0("\u91cd\u8907\u7684\u6a6b\u5217\uff08", kit_rows_note(nrow(dup$rows), NULL, 50), "\uff09")),
+        shiny::h5(paste0("\u91cd\u8907\u7684\u6a6b\u5217\uff08", reshape_table_note(dup$rows), "\uff09")),
         shiny::tags$div(
           class = "kit-table-scroll",
           shiny::tableOutput(ns("blocked_rows"))
@@ -623,7 +628,7 @@ mod_reshape_server <- function(id, files, working, goto) {
       )
     })
     output$blocked_rows <- shiny::renderTable(
-      df_for_display(blocked()$rows, 50),
+      df_for_display(reshape_table_cols(blocked()$rows, keep_last = TRUE), 50),
       striped = TRUE, spacing = "s"
     )
 
@@ -640,10 +645,10 @@ mod_reshape_server <- function(id, files, working, goto) {
     )
 
     output$empty_table <- shiny::renderTable(
-      result()$empty, digits = 0, format.args = list(big.mark = ",")
+      reshape_table_cols(result()$empty), digits = 0, format.args = list(big.mark = ",")
     )
     output$id_rows <- shiny::renderTable(
-      df_for_display(result()$id_check$rows, 50),
+      df_for_display(reshape_table_cols(result()$id_check$rows), 50),
       striped = TRUE, spacing = "s"
     )
     output$preview_meta <- shiny::renderText({
@@ -685,6 +690,23 @@ reshape_longer_id_note <- function(df, args) {
       "\u8f49\u63db\u5f8c\uff0c\u9019\u4e9b\u76f4\u6b04\u7684\u6bcf\u4e00\u7d44\u503c\u6703\u6709\u597d\u5e7e\u500b\u6a6b\u5217\uff08\u8f49\u7684\u6bcf\u4e00\u500b\u76f4\u6b04\u4e00\u500b\uff09\u3002"
     )
   )
+}
+
+# 細節裡的表（重複的橫列、被拆開的橫列、空白格）最多列幾個直欄。
+# shiny::renderTable() 每一直欄都把整張表的 HTML 掃一次，上千直欄（例如各波題目欄名不同的疊加檔）
+# 要好幾十秒；一般的檔案不會超過
+KIT_RESHAPE_TABLE_COLS <- 30L
+
+# keep_last：最後一直欄也留著（重複的橫列表最後是「重複次數」）
+reshape_table_cols <- function(df, n = KIT_RESHAPE_TABLE_COLS, keep_last = FALSE) {
+  if (is.null(df) || ncol(df) <= n) return(df)
+  df[, if (keep_last) c(seq_len(n - 1), ncol(df)) else seq_len(n), drop = FALSE]
+}
+
+# 表的標題括號裡的說明：直欄太多時才說「前 30 直欄」，一般的檔案照舊只說橫列
+reshape_table_note <- function(rows) {
+  wide <- ncol(rows) > KIT_RESHAPE_TABLE_COLS
+  kit_rows_note(nrow(rows), if (wide) ncol(rows), 50, if (wide) KIT_RESHAPE_TABLE_COLS)
 }
 
 # 執行長轉寬；id × names_from 重複時把重複列存進 blocked 再停下

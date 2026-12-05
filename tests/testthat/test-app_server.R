@@ -235,7 +235,7 @@ test_that("③⑤ 各檔 ID 欄名不同（w1_id、w2_id、w3id）時自動改�
     session$setInputs(
       `attrition-baseline` = "f1", `attrition-followup` = "f3",
       `attrition-id_per_file` = TRUE, `attrition-id_vars` = "w1_id",
-      `attrition-follow_id_vars` = "w3id"
+      `attrition-follow_id_f3` = "w3id"
     )
     session$setInputs(`attrition-run` = 1)
     expect_match(output[["attrition-status"]]$html, "留存 2 人、流失 2 人")

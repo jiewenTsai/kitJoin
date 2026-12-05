@@ -46,8 +46,13 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
     }
   }
 
+  # 各波的題目直欄名稱都不同（w1a2、w2a2）：疊出來是「階梯檔」，放在狀態框第一句
+  ladder <- stack_ladder_text(dfs, id_vars)
   wave_col <- unused_name("wave", unlist(purrr::map(dfs, names)))
   harmonized <- harmonize_for_bind_rows(dfs)
+  # 轉成文字的直欄：值都是數字（只是有的檔存成文字，例如 w4id）的只說明；真的有非數字的值才請人檢查
+  text_cols <- names(harmonized$non_numeric)[lengths(harmonized$non_numeric) > 0]
+  num_cols <- setdiff(harmonized$cols, text_cols)
   label_conflicts <- value_label_conflicts(harmonized$dfs)
 
   # 波次名稱用 .env（檔案最下面宣告給 R CMD check）取函式內的值：資料裡剛好有名為 label、w 的欄（例如權數 w）時，
@@ -88,8 +93,17 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
     audit = stack_audit_tables(stats, names_shown),
     summary = stack_plain_summary(stats, names_shown, wave_col),
     order_warning = order_warning,
-    notes = notes,
+    notes = c(
+      notes,
+      if (length(num_cols) > 0) {
+        paste0(
+          # 原文：、 | 在有的檔案存成文字（值都是數字）；為了讓各檔對得上，結果裡用文字。
+          paste(num_cols, collapse = "\u3001"), " \u5728\u6709\u7684\u6a94\u6848\u5b58\u6210\u6587\u5b57\uff08\u503c\u90fd\u662f\u6578\u5b57\uff09\uff1b\u70ba\u4e86\u8b93\u5404\u6a94\u5c0d\u5f97\u4e0a\uff0c\u7d50\u679c\u88e1\u7528\u6587\u5b57\u3002"
+        )
+      }
+    ),
     warnings = c(
+      ladder,
       order_warning,
       id_warnings,
       if (!audit_ok) {
@@ -108,12 +122,19 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
           "\u6ce2\u6b21\u6a19\u8a18\u653e\u5728\u65b0\u7684 ", wave_col, " \u76f4\u6b04\u3002"
         )
       },
-      if (length(harmonized$cols) > 0) {
+      if (length(text_cols) > 0) {
+        # 舉一兩個非數字的值（例如 id 的 "A03"）
+        examples <- unlist(lapply(text_cols, function(col) {
+          # 原文：「 | 」
+          paste0(col, " \u7684\u300c", harmonized$non_numeric[[col]], "\u300d")
+        }))
         paste0(
           # 原文：這些直欄在各波的型別不同（有的是數字、有的是文字），已統一轉成文字：
           "\u9019\u4e9b\u76f4\u6b04\u5728\u5404\u6ce2\u7684\u578b\u5225\u4e0d\u540c\uff08\u6709\u7684\u662f\u6578\u5b57\u3001\u6709\u7684\u662f\u6587\u5b57\uff09\uff0c\u5df2\u7d71\u4e00\u8f49\u6210\u6587\u5b57\uff1a",
-          # 原文：、 | 。若應該是數字，請回原檔檢查是否有非數字的值。
-          paste(harmonized$cols, collapse = "\u3001"), "\u3002\u82e5\u61c9\u8a72\u662f\u6578\u5b57\uff0c\u8acb\u56de\u539f\u6a94\u6aa2\u67e5\u662f\u5426\u6709\u975e\u6578\u5b57\u7684\u503c\u3002"
+          # 原文：、 | 。若應該是數字，請回原檔檢查非數字的值（例如 | ）。
+          paste(text_cols, collapse = "\u3001"), "\u3002\u82e5\u61c9\u8a72\u662f\u6578\u5b57\uff0c\u8acb\u56de\u539f\u6a94\u6aa2\u67e5\u975e\u6578\u5b57\u7684\u503c\uff08\u4f8b\u5982 ",
+          # 原文：、 | ）。
+          paste(utils::head(examples, 2), collapse = "\u3001"), "\uff09\u3002"
         )
       },
       if (nrow(measures$conflicts) > 0) {
@@ -221,23 +242,117 @@ col_bind_signature <- function(x) {
 }
 
 #' 同名欄型別不一致時，各檔該欄都轉成文字
-#' @return list(dfs, cols = 被轉換的欄名)
+#' @return list(dfs, cols = 被轉換的欄名, non_numeric = 每個轉換的欄最多兩個不是數字的值
+#'   （list，依 cols 命名；值都是數字、只是有的檔存成文字時是 character(0)）)
 #' @noRd
 harmonize_for_bind_rows <- function(dfs) {
   all_cols <- unique(unlist(purrr::map(dfs, names)))
   converted <- character(0)
+  non_numeric <- list()
   for (col in all_cols) {
     sigs <- purrr::map_chr(dfs, function(df) {
       if (col %in% names(df)) col_bind_signature(df[[col]]) else NA_character_
     })
     if (length(unique(stats::na.omit(sigs))) <= 1) next
     converted <- c(converted, col)
+    odd <- character(0)
     dfs <- purrr::map(dfs, function(df) {
-      if (col %in% names(df)) df[[col]] <- to_text_keep_label(df[[col]])
+      if (col %in% names(df)) {
+        df[[col]] <- to_text_keep_label(df[[col]])
+        if (length(odd) < 2) odd <<- utils::head(unique(c(odd, text_not_number(df[[col]]))), 2)
+      }
       df
     })
+    non_numeric[[col]] <- odd
   }
-  list(dfs = dfs, cols = converted)
+  list(dfs = dfs, cols = converted, non_numeric = non_numeric)
+}
+
+#' 文字直欄裡不是數字的值（不算空白），最多兩個；全部都是數字時 character(0)
+#' @noRd
+text_not_number <- function(x) {
+  v <- trimws(as.vector(unclass(x)))
+  v <- unique(v[!is.na(v) & nzchar(v)])
+  if (length(v) == 0) return(character(0))
+  bad <- v[is.na(suppressWarnings(as.numeric(v)))]
+  utils::head(bad, 2)
+}
+
+#' 各波的直欄名稱大多不同（w1a2、w2a2）：各波都有的直欄（不算 ID）不到全部直欄（不算 ID）的 20%
+#'
+#' emo_w1..3、ord_w1..3 這種同名的題目不算，各波多幾個自己的直欄也不算。
+#' 疊加的「階梯檔」提醒（stack_ladder_text()）和串接的後綴說明（join_waves()）共用。
+#' @param dfs 各檔案（ID 已改成同一個名稱）
+#' @param id_vars ID 直欄
+#' @return 不是這樣時 NULL；是的話 list(pair = 一組例子 c("w1a2", "w2a2")（找不到時 NULL）,
+#'   only_first = 只在第 1 個檔案、不像 ID 的直欄)
+#' @noRd
+wave_named_cols <- function(dfs, id_vars = character(0)) {
+  if (length(dfs) < 2) return(NULL)
+  cols <- lapply(dfs, function(df) setdiff(names(df), id_vars))
+  all_cols <- unique(unlist(cols))
+  shared <- Reduce(intersect, cols)
+  if (length(all_cols) == 0 || length(shared) >= 0.2 * length(all_cols)) return(NULL)
+  first <- setdiff(cols[[1]], c(shared, guess_id_cols(cols[[1]])))
+  list(pair = stack_ladder_pair(cols, shared), only_first = first)
+}
+
+#' 疊出「階梯檔」時（各波的題目直欄名稱都不同，例如 w1a2、w2a2）的提醒；不是這樣時 character(0)
+#' @param dfs 各檔案（ID 已改成同一個名稱）
+#' @param id_vars ID 直欄（stack_id_vars()）
+#' @noRd
+stack_ladder_text <- function(dfs, id_vars = character(0)) {
+  info <- wave_named_cols(dfs, id_vars)
+  if (is.null(info)) return(character(0))
+  pair <- info$pair
+  paste0(
+    if (!is.null(pair)) {
+      # 原文：各波的直欄名稱大多不同： |  和  |  被當成不同直欄。
+      paste0("\u5404\u6ce2\u7684\u76f4\u6b04\u540d\u7a31\u5927\u591a\u4e0d\u540c\uff1a", pair[1], " \u548c ", pair[2], " \u88ab\u7576\u6210\u4e0d\u540c\u76f4\u6b04\u3002")
+    } else {
+      # 原文：各波的直欄名稱大多不同，被當成不同直欄。
+      "\u5404\u6ce2\u7684\u76f4\u6b04\u540d\u7a31\u5927\u591a\u4e0d\u540c\uff0c\u88ab\u7576\u6210\u4e0d\u540c\u76f4\u6b04\u3002"
+    },
+    # 原文：這不是同一題上下疊在一起的長格式，大部分格子會是空白。
+    "\u9019\u4e0d\u662f\u540c\u4e00\u984c\u4e0a\u4e0b\u758a\u5728\u4e00\u8d77\u7684\u9577\u683c\u5f0f\uff0c\u5927\u90e8\u5206\u683c\u5b50\u6703\u662f\u7a7a\u767d\u3002",
+    # 原文：量表題目請到「kits 作答檔」合成同一組題號；其他直欄請先改成各波相同的名稱再疊加。
+    "\u91cf\u8868\u984c\u76ee\u8acb\u5230\u300ckits \u4f5c\u7b54\u6a94\u300d\u5408\u6210\u540c\u4e00\u7d44\u984c\u865f\uff1b\u5176\u4ed6\u76f4\u6b04\u8acb\u5148\u6539\u6210\u5404\u6ce2\u76f8\u540c\u7684\u540d\u7a31\u518d\u758a\u52a0\u3002"
+  )
+}
+
+#' 階梯檔提醒的例子：第 1 個檔案和另一個檔案裡，只差一段數字的兩個直欄（w1a2 和 w2a2）；找不到時 NULL
+#' @param cols 各檔的直欄（不算 ID）
+#' @param shared 各檔都有的直欄
+#' @noRd
+stack_ladder_pair <- function(cols, shared) {
+  # 第 k 段數字換成 #：w1a2 → w#a2（k = 1）；沒有第 k 段時 NA
+  key_of <- function(x, k) {
+    m <- gregexpr("[0-9]+", x)
+    vapply(seq_along(x), function(i) {
+      at <- m[[i]]
+      if (at[1] == -1 || length(at) < k) return(NA_character_)
+      len <- attr(at, "match.length")[k]
+      paste0(substr(x[i], 1, at[k] - 1), "#", substring(x[i], at[k] + len))
+    }, character(1))
+  }
+  for (j in seq_along(cols)[-1]) {
+    # 不拿像 ID 的直欄當例子（w1_id 和 w2_id 另有提醒）
+    a <- setdiff(cols[[1]], c(shared, cols[[j]], guess_id_cols(cols[[1]])))
+    b <- setdiff(cols[[j]], c(shared, cols[[1]], guess_id_cols(cols[[j]])))
+    if (length(a) == 0 || length(b) == 0) next
+    hits <- lapply(1:3, function(k) {
+      ka <- key_of(a, k)
+      kb <- key_of(b, k)
+      hit <- which(!is.na(ka) & ka %in% kb)
+      data.frame(a = a[hit], b = b[match(ka[hit], kb)], key = ka[hit], stringsAsFactors = FALSE)
+    })
+    hits <- do.call(rbind, hits)
+    if (nrow(hits) == 0) next
+    # 像題目的優先：換掉的數字後面還有題號（w#a2），名稱短的優先（w1st_month 排後面）
+    best <- order(!grepl("#.*[0-9]", hits$key), nchar(hits$a))[1]
+    return(c(hits$a[best], hits$b[best]))
+  }
+  NULL
 }
 
 #' 轉成文字，保留變項標籤；標籤欄用「標籤文字」而非代碼

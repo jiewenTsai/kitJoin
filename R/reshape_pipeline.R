@@ -87,6 +87,8 @@ pick_check_id <- function(id_cols) {
 #' @return list(ok, n_keys = 重複的組合數, rows = 重複的列；第一欄「列次」為原檔列次)
 #' @noRd
 check_key_unique <- function(data, keys) {
+  # 沒有重複（最常見）：用 0 橫列的表走同一條路，回傳的形狀一樣，但不用在上千直欄上分組
+  if (!vctrs::vec_duplicate_any(data[keys])) data <- data[0, , drop = FALSE]
   counted <- data |>
     # 原文：列次
     dplyr::mutate("\u5217\u6b21" = dplyr::row_number(), .before = 1) |>
@@ -351,13 +353,16 @@ wider_choice_warnings <- function(data, args) {
   n <- nrow(data)
   out <- character(0)
   out_names <- character(0)
+  # 像 ID 的欄名只算一次（要填的值有上千直欄時，每一直欄各算一次很慢）
+  id_like <- guess_id_cols(names(data))
+  all_text <- all(vapply(data[args$values_from], is.character, logical(1)))
   for (v in args$values_from) {
     raw <- data[[v]]
     x <- if (is.factor(raw)) as.character(raw) else as.vector(unclass(raw))
     # 每個橫列都不一樣、而且是整數或文字（連續的分數也可能都不一樣，不算）
     whole <- is.character(x) || is.numeric(x) && all(x == round(x))
     all_diff <- n >= 10 && !anyNA(x) && whole && vctrs::vec_unique_count(x) == n
-    if (v %in% guess_id_cols(names(data)) || all_diff) {
+    if (v %in% id_like || all_diff) {
       out <- c(out, paste0(
         # 原文：要填進新直欄的值選了  | ，它看起來是編號（每個橫列都不一樣）。
         "\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u9078\u4e86 ", v, "\uff0c\u5b83\u770b\u8d77\u4f86\u662f\u7de8\u865f\uff08\u6bcf\u500b\u6a6b\u5217\u90fd\u4e0d\u4e00\u6a23\uff09\u3002",
@@ -366,7 +371,7 @@ wider_choice_warnings <- function(data, args) {
         # 原文：「要填進新直欄的值」通常選分數這類直欄； |  留在「辨認每一橫列的直欄」。
         "\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\u901a\u5e38\u9078\u5206\u6578\u9019\u985e\u76f4\u6b04\uff1b", v, " \u7559\u5728\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u3002"
       ))
-    } else if (is.character(x) && all(vapply(data[args$values_from], is.character, logical(1)))) {
+    } else if (is.character(x) && all_text) {
       # 只在要攤開的值全部是文字時提醒（kitsUI 分數表的 scale 這種文字直欄和分數一起攤開是正常的）
       out <- c(out, paste0(
         # 原文：要填進新直欄的值  |  是文字直欄。這裡通常選分數這類數字；本來就要攤開文字的話，可以不理。

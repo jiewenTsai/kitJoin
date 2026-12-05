@@ -55,12 +55,7 @@ mod_missing_ui <- function(id) {
     shiny::radioButtons(
       # 原文：怎麼判斷遺漏值？
       ns("na_mode"), "\u600e\u9ebc\u5224\u65b7\u907a\u6f0f\u503c\uff1f",
-      choices = c(
-        # 原文：依代碼清單：同一組代碼套用到所有直欄（例如 9999）
-        "\u4f9d\u4ee3\u78bc\u6e05\u55ae\uff1a\u540c\u4e00\u7d44\u4ee3\u78bc\u5957\u7528\u5230\u6240\u6709\u76f4\u6b04\uff08\u4f8b\u5982 9999\uff09" = "codes",
-        # 原文：依 SPSS 數值標籤：每一個直欄只轉換標籤寫著「遺漏、跳答、不適用…」的值
-        "\u4f9d SPSS \u6578\u503c\u6a19\u7c64\uff1a\u6bcf\u4e00\u500b\u76f4\u6b04\u53ea\u8f49\u63db\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u3001\u8df3\u7b54\u3001\u4e0d\u9069\u7528\u2026\u300d\u7684\u503c" = "labels"
-      ),
+      choices = na_mode_choices(),
       selected = "codes", width = "100%"
     ),
     shiny::uiOutput(ns("mode_note")),
@@ -217,16 +212,31 @@ mod_missing_server <- function(id, files, goto = NULL) {
 
     # 新的一批檔案：SPSS 數值標籤標的遺漏值遠多於 KIT 代碼時，改用「依數值標籤」（na_mode_suggestion()）
     auto_note <- shiny::reactiveVal(NULL)
+    # 「依代碼清單」選項裡的例子：資料裡真的有的代碼（TDCYP 是 97、98，不是 9999）
+    example_codes <- shiny::reactive({
+      dfs <- files$data()
+      if (length(dfs) == 0) "9999" else kit_example_missing_codes(dfs)
+    })
+    shown_example <- "9999"
     shiny::observeEvent(files$keys(), {
       dfs <- files$data()
       auto_note(NULL)
-      if (length(dfs) == 0 || mode() != "codes") return()
-      s <- na_mode_suggestion(
-        count_code_cells(dfs, hits = upload_code_hits(files)),
-        count_code_cells(dfs, codes = numeric(0), keywords = keywords())
-      )
-      if (isTRUE(s$switch)) shiny::updateRadioButtons(session, "na_mode", selected = "labels")
-      auto_note(s$note)
+      selected <- NULL
+      if (length(dfs) > 0 && mode() == "codes") {
+        s <- na_mode_suggestion(
+          count_code_cells(dfs, hits = upload_code_hits(files)),
+          count_code_cells(dfs, codes = numeric(0), keywords = keywords())
+        )
+        if (isTRUE(s$switch)) selected <- "labels"
+        auto_note(s$note)
+      }
+      ex <- example_codes()
+      if (!identical(ex, shown_example)) {
+        shown_example <<- ex
+        shiny::updateRadioButtons(session, "na_mode", choices = na_mode_choices(ex), selected = selected %||% mode())
+      } else if (!is.null(selected)) {
+        shiny::updateRadioButtons(session, "na_mode", selected = selected)
+      }
     })
     output$mode_note <- shiny::renderUI({
       note <- auto_note()
@@ -389,8 +399,10 @@ mod_missing_server <- function(id, files, goto = NULL) {
               "\u3002\u6bcf\u884c\u8981\u5beb\u300c\u76f4\u6b04: \u4ee3\u78bc\u300d\uff0c\u4e2d\u9593\u8981\u6709\u5192\u865f\uff0c\u4f8b\u5982 emo1: 9999\u3002"
             )
           }
-          # 原文：請至少輸入一個遺漏值代碼，例如 9999。
-          if (length(codes()$codes) == 0 && length(by_col()$map) == 0 && !user_na_on()) kit_abort("\u8acb\u81f3\u5c11\u8f38\u5165\u4e00\u500b\u907a\u6f0f\u503c\u4ee3\u78bc\uff0c\u4f8b\u5982 9999\u3002")
+          if (length(codes()$codes) == 0 && length(by_col()$map) == 0 && !user_na_on()) {
+            # 原文：請至少輸入一個遺漏值代碼，例如  | 、 | 。
+            kit_abort("\u8acb\u81f3\u5c11\u8f38\u5165\u4e00\u500b\u907a\u6f0f\u503c\u4ee3\u78bc\uff0c\u4f8b\u5982 ", paste(example_codes(), collapse = "\u3001"), "\u3002")
+          }
           purrr::map(
             dfs, replace_na_codes,
             codes = codes()$codes,
@@ -406,7 +418,12 @@ mod_missing_server <- function(id, files, goto = NULL) {
           names = files$names(),
           shown = shown,
           data = out_data,
-          left = na_left_over(out_data, exclude, by_col()$map, keywords()),
+          # 依數值標籤：沒有數值標籤的值（金額題的 9999）不算「看起來是遺漏值代碼」
+          left = na_left_over(out_data, exclude, by_col()$map, keywords(), labelled_only = mode() == "labels"),
+          # 依數值標籤：換掉的代碼在 1–9 的直欄（可能是一般選項）
+          small = if (mode() == "labels") na_small_codes(dfs, converted, keywords()),
+          # 讀進來時 SPSS 自訂遺漏值已變成空白的直欄數（各檔）
+          zapped = if (is.function(files$user_na_cols)) stats::setNames(files$user_na_cols(), shown),
           detail = purrr::map(converted, "detail"),
           summary = na_summary_table(shown, dfs, converted),
           user_na = if (!is.null(user)) purrr::map(user, "detail"),
@@ -472,11 +489,13 @@ mod_missing_server <- function(id, files, goto = NULL) {
           )
         }
         kit_done_status(
-          warnings = c(none, left_msg) %||% character(0),
+          # 1–9 的代碼被換掉的直欄放第一行（「7 沒有上網過_跳答」可能是一般選項）
+          warnings = c(na_small_codes_text(res$small), none, left_msg) %||% character(0),
           # 原文：轉換完成： |  個檔案共替換  |  格為 NA。
           paste0("\u8f49\u63db\u5b8c\u6210\uff1a", kit_num(length(res$data)), " \u500b\u6a94\u6848\u5171\u66ff\u63db ", kit_num(n_cells), " \u683c\u70ba NA\u3002"),
           # 原文：另外，SPSS／Stata 使用者自訂遺漏值轉了  |  格（不在上面的格數裡）。
           notes = c(if (n_user > 0) paste0("\u53e6\u5916\uff0cSPSS\uff0fStata \u4f7f\u7528\u8005\u81ea\u8a02\u907a\u6f0f\u503c\u8f49\u4e86 ", kit_num(n_user), " \u683c\uff08\u4e0d\u5728\u4e0a\u9762\u7684\u683c\u6578\u88e1\uff09\u3002"),
+                    na_zapped_text(res$zapped),
                     downstream_note())
         )
       },
@@ -694,7 +713,12 @@ mod_missing_server <- function(id, files, goto = NULL) {
         data = res$data[idx],
         detail = res$detail[idx],
         summary = na_reorder_summary(res$summary, idx, if (!is.null(res$shown)) na_file_shown(files)),
-        settings = res$settings
+        settings = res$settings,
+        mode = res$mode,
+        small = res$small,
+        zapped = if (length(res$zapped) == length(res$keys)) {
+          stats::setNames(unname(res$zapped[idx]), if (!is.null(res$shown)) na_file_shown(files) else res$names[idx])
+        }
       ))
       status(kit_done_status(if (only_order) {
         # 原文：檔案的順序改了，轉換結果不變，不用重新執行。
@@ -846,6 +870,73 @@ mod_missing_server <- function(id, files, goto = NULL) {
   })
 }
 
+# 「怎麼判斷遺漏值？」的兩個選項；example 是資料裡真的有的代碼（kit_example_missing_codes()），
+# 沒有檔案時是 9999
+na_mode_choices <- function(example = "9999") {
+  # 原文：、
+  ex <- paste(example, collapse = "\u3001")
+  stats::setNames(
+    c("codes", "labels"),
+    c(
+      # 原文：依代碼清單：同一組代碼套用到所有直欄（例如  | ）
+      paste0("\u4f9d\u4ee3\u78bc\u6e05\u55ae\uff1a\u540c\u4e00\u7d44\u4ee3\u78bc\u5957\u7528\u5230\u6240\u6709\u76f4\u6b04\uff08\u4f8b\u5982 ", ex, "\uff09"),
+      # 原文：依 SPSS 數值標籤：每一個直欄只轉換標籤寫著「遺漏、跳答、不適用…」的值
+      "\u4f9d SPSS \u6578\u503c\u6a19\u7c64\uff1a\u6bcf\u4e00\u500b\u76f4\u6b04\u53ea\u8f49\u63db\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u3001\u8df3\u7b54\u3001\u4e0d\u9069\u7528\u2026\u300d\u7684\u503c"
+    )
+  )
+}
+
+# 依數值標籤換掉的代碼落在 1–9 的直欄（「7 沒有上網過_跳答」這種可能是一般選項的代碼）
+# dfs：轉換前的資料；converted：replace_na_by_labels() 的結果
+# 回傳具名文字向量：名稱是直欄，值是代碼（「7」「3、6」）；沒有時 character(0)
+na_small_codes <- function(dfs, converted, keywords) {
+  out <- list()
+  for (i in seq_along(dfs)) {
+    detail <- converted[[i]]$detail
+    if (is.null(detail)) next
+    # 原文：直欄
+    for (col in detail[["\u76f4\u6b04"]]) {
+      x <- dfs[[i]][[col]]
+      codes <- unname(label_na_codes_of(x, keywords))
+      if (!is.numeric(codes)) next
+      codes <- codes[codes >= 1 & codes <= 9]
+      codes <- codes[vapply(codes, function(v) any(na_code_hits(x, v)), logical(1))]
+      if (length(codes) > 0) out[[col]] <- sort(union(out[[col]], codes))
+    }
+  }
+  # 原文：、
+  vapply(out, function(v) paste(num_to_text(v), collapse = "\u3001"), character(1))
+}
+
+# 狀態框第一行：1–9 的代碼被換成空白的直欄，列前 5 個；沒有時 NULL
+na_small_codes_text <- function(small) {
+  if (length(small) == 0) return(NULL)
+  shown <- utils::head(small, 5)
+  paste0(
+    # 原文：這些直欄有 1–9 之間的代碼被換成空白，可能是一般選項，請在下面「各直欄替換格數」確認：
+    "\u9019\u4e9b\u76f4\u6b04\u6709 1\u20139 \u4e4b\u9593\u7684\u4ee3\u78bc\u88ab\u63db\u6210\u7a7a\u767d\uff0c\u53ef\u80fd\u662f\u4e00\u822c\u9078\u9805\uff0c\u8acb\u5728\u4e0b\u9762\u300c\u5404\u76f4\u6b04\u66ff\u63db\u683c\u6578\u300d\u78ba\u8a8d\uff1a",
+    # 原文：（ | ） | 、
+    paste0(names(shown), "\uff08", shown, "\uff09", collapse = "\u3001"),
+    # 原文：等  |  個直欄
+    if (length(small) > length(shown)) paste0("\u7b49 ", kit_num(length(small)), " \u500b\u76f4\u6b04"),
+    # 原文：。要留著的話，把直欄加到「不要處理的直欄」（這一欄的遺漏值代碼也會留著），再按一次「執行轉換」。
+    "\u3002\u8981\u7559\u8457\u7684\u8a71\uff0c\u628a\u76f4\u6b04\u52a0\u5230\u300c\u4e0d\u8981\u8655\u7406\u7684\u76f4\u6b04\u300d\uff08\u9019\u4e00\u6b04\u7684\u907a\u6f0f\u503c\u4ee3\u78bc\u4e5f\u6703\u7559\u8457\uff09\uff0c\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
+  )
+}
+
+# 讀進來時 SPSS 自訂遺漏值已變成空白的檔案（read_data_file() 的 user_na_cols）：狀態框說一句，
+# t5 換的格數少才不會被看成沒處理。zapped：具名整數（名稱是檔案稱呼）；沒有時 NULL
+na_zapped_text <- function(zapped) {
+  zapped <- zapped[!is.na(zapped) & zapped > 0]
+  if (length(zapped) == 0) return(NULL)
+  paste0(
+    # 原文： 有  |  個直欄 | 、
+    paste0(names(zapped), " \u6709 ", kit_num(zapped), " \u500b\u76f4\u6b04", collapse = "\u3001"),
+    # 原文：的 SPSS 自訂遺漏值，讀進來時已變成空白，不在上面的格數裡。
+    "\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\uff0c\u8b80\u9032\u4f86\u6642\u5df2\u8b8a\u6210\u7a7a\u767d\uff0c\u4e0d\u5728\u4e0a\u9762\u7684\u683c\u6578\u88e1\u3002"
+  )
+}
+
 # 結果表裡的檔案稱呼：和「篩選與摘要」一樣是「t1（emo_w1.sav）」（沒有波次名稱時只有檔名）
 na_file_shown <- function(files) {
   nm <- files$names()
@@ -896,9 +987,27 @@ missing_diagram <- function() {
 }
 
 # 轉換後還像遺漏值代碼的格數與代碼（不算不要處理的直欄、個別設定代碼的直欄）
-na_left_over <- function(dfs, exclude = character(0), by_col = list(), keywords = NULL) {
+# labelled_only：「依數值標籤」時只算有數值標籤的值（沒有標籤的 9999 可能是真的金額，也沒有標籤字可加）
+na_left_over <- function(dfs, exclude = character(0), by_col = list(), keywords = NULL, labelled_only = FALSE) {
   skip <- union(exclude, names(by_col))
-  dfs <- purrr::map(dfs, function(df) df[setdiff(names(df), skip)])
+  dfs <- purrr::map(dfs, function(df) {
+    df <- df[setdiff(names(df), skip)]
+    if (!isTRUE(labelled_only)) return(df)
+    has_labels <- vapply(df, function(x) length(attr(x, "labels", exact = TRUE)) > 0, logical(1))
+    df <- df[has_labels]
+    for (col in names(df)) {
+      x <- df[[col]]
+      lab <- attr(x, "labels", exact = TRUE)
+      if (!is.numeric(x) || !is.numeric(lab)) next
+      v <- as.numeric(unclass(x))
+      off <- !is.na(v) & !(v %in% as.numeric(unclass(lab)))
+      if (any(off)) {
+        x[off] <- NA
+        df[[col]] <- x
+      }
+    }
+    df
+  })
   n <- count_code_cells(dfs, keywords = keywords)
   list(n = n, codes = if (n > 0) na_codes_found_text(dfs, keywords = keywords) else "")
 }

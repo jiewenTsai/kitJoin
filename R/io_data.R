@@ -13,7 +13,7 @@
 #' @param user_na SAV／DTA 的使用者自訂遺漏值（例如 99 = 拒答）：FALSE（預設）讀進來就是空白（NA）；
 #'   TRUE 保留原來的值與遺漏值設定（haven 的 labelled_spss），到「遺漏值處理」再決定要不要轉成空白，
 #'   匯出 SAV 時也會留著
-#' @return list(data, encoding, n_problems)；encoding 為 "UTF-8"、"BIG5"、
+#' @return list(data, encoding, n_problems)（SAV 另有 user_na_cols：自訂遺漏值讀進來時已變成空白的直欄數）；encoding 為 "UTF-8"、"BIG5"、
 #'   "Latin1"（可能是亂碼）或 NA（SAV、Excel、Stata 依檔案標示讀取）
 #' @noRd
 read_data_file <- function(path, name, sav_encoding = "auto", user_na = FALSE) {
@@ -36,9 +36,24 @@ read_data_file <- function(path, name, sav_encoding = "auto", user_na = FALSE) {
     return(list(data = kit_fix_utf8_df(data), encoding = NA_character_, n_problems = 0L))
   }
   if (ext %in% c("sav", "zsav")) {
+    # 不保留自訂遺漏值時，先用 user_na = TRUE 讀，數一數有幾個直欄的自訂遺漏值落在資料裡
+    # （convert_user_na_cols()），畫面上才說得出「讀進來時已變成空白」；有自訂遺漏值設定時
+    # 再用 user_na = FALSE 讀一次（zap_missing() 留下的欄 class 和直接讀的不一樣）
+    read_sav_raw <- function(encoding) {
+      if (isTRUE(user_na)) return(haven::read_sav(path, encoding = encoding, user_na = TRUE))
+      d <- haven::read_sav(path, encoding = encoding, user_na = TRUE)
+      if (!any(vapply(d, inherits, logical(1), what = "haven_labelled_spss"))) {
+        attr(d, "kit_user_na_cols") <- 0L
+        return(d)
+      }
+      n <- convert_user_na_cols(d)
+      d <- haven::read_sav(path, encoding = encoding, user_na = FALSE)
+      attr(d, "kit_user_na_cols") <- as.integer(n)
+      d
+    }
     read_sav_as <- function(encoding) {
       tryCatch(
-        haven::read_sav(path, encoding = encoding, user_na = isTRUE(user_na)),
+        read_sav_raw(encoding),
         error = function(e) {
           kit_abort(
             # 原文：無法讀取  | ：檔案可能已損壞，或不是 SPSS 檔。
@@ -57,19 +72,22 @@ read_data_file <- function(path, name, sav_encoding = "auto", user_na = FALSE) {
       data <- read_sav_as(NULL)
       if (!identical(sav_encoding, "file") &&
             looks_like_big5_mojibake(sav_text_sample(data))) {
-        alt <- tryCatch(haven::read_sav(path, encoding = "CP950", user_na = isTRUE(user_na)),
-                        error = function(e) NULL)
+        alt <- tryCatch(read_sav_raw("CP950"), error = function(e) NULL)
         if (!is.null(alt) && looks_like_chinese(sav_text_sample(alt))) {
           data <- alt
           encoding <- "BIG5"
         }
       }
     }
+    user_na_cols <- as.integer(attr(data, "kit_user_na_cols") %||% 0L)
+    attr(data, "kit_user_na_cols") <- NULL
     return(list(
       # haven 不讀測量水準（名義、次序、尺度）：自己從表頭讀，掛在每一欄（R/sav_measure.R）
       data = sav_attach_measures(kit_fix_utf8_df(data), path),
       encoding = encoding,
-      n_problems = 0L
+      n_problems = 0L,
+      # 自訂遺漏值落在資料裡、讀進來時已變成空白的直欄數（保留自訂遺漏值時 0）
+      user_na_cols = user_na_cols
     ))
   }
   kit_abort(

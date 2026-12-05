@@ -616,10 +616,10 @@ filter_files <- function(dfs, specs, shown) {
                          excluded_na = 0L, cols_in = ncol(df), cols_out = ncol(df))
   })
   num <- function(name) purrr::map_int(counts, function(x) as.integer(x[[name]]))
-  # 條件用到日期欄（等於、不等於）：沒有橫列時說日期的格式，不說數字
+  # 條件用到日期欄（等於、不等於、包含文字）：沒有橫列時說日期的格式，不說數字
   date_cond <- purrr::map2_lgl(dfs, specs, function(df, spec) {
     any(purrr::map_lgl(spec$conds %||% list(), function(cd) {
-      isTRUE(cd$op %in% c("in", "not_in")) && isTRUE(cd$col %in% names(df)) && inherits(df[[cd$col]], "Date")
+      isTRUE(cd$op %in% c("in", "not_in", "contains")) && isTRUE(cd$col %in% names(df)) && inherits(df[[cd$col]], "Date")
     }))
   })
   report <- tibble::tibble(

@@ -26,7 +26,8 @@ KITS_COHORT_HELP <- "\u4e16\u4ee3\uff1a\u540c\u4e00\u6279\u51fa\u751f\u3001\u4e0
 #' 第 1 步每一格的預設值：猜得到的欄名，或檔名裡的世代、時間點
 #'
 #' 世代：檔名裡的 M03、B85，或檔案裡的世代欄（cohort）；時間點：wave_m 欄、數字的波次欄
-#' （wave、time）、檔名裡的第二個 M12 或 W2、T3，或「檔案上傳」頁是數字的波次名稱。
+#' （wave、time）、檔名裡的第二個 M12 或 W2、T3，或「檔案上傳」頁是數字的波次名稱；
+#' 都沒有時用 wave_number_from_name()（檔名裡的 pre、post、follow 等）。
 #' 只有一個檔案、又猜不到世代與時間點時（單一世代、單一波次的研究），世代填 S1、時間點填 0
 #' （只用來組列次編號），attr(, "single") 是 TRUE。
 #' @return 具名 list：欄 → 每個檔案一個值（猜不到是 ""）
@@ -77,6 +78,13 @@ kits_step1_guess <- function(dfs, file_names = NULL, wave_labels = NULL) {
       name <- sub(coh_re, "", file_names[i], perl = TRUE)
       tok <- regmatches(name, gregexpr("(?<![A-Za-z0-9])[MWTmwt][0-9]{1,3}(?![0-9])", name, perl = TRUE))[[1]]
       if (length(tok) > 0) out$wave_m[i] <- kits_id_text(as.numeric(substring(utils::tail(tok, 1), 2)))
+    }
+    # 還猜不到時，用「檔案上傳」頁認波次的同一套規則（emo_pre、emo_post、emo_follow → 1、2、3）；
+    # 只在兩個以上的檔案時用，單一檔案仍照「單一世代、單一波次」處理
+    left <- !nzchar(out$wave_m)
+    if (n >= 2 && any(left)) {
+      nums <- wave_number_from_name(file_names[left])
+      out$wave_m[left] <- ifelse(is.na(nums), "", as.character(nums))
     }
   }
   # 單一世代、單一波次：世代與時間點只用來組列次編號，先填好
@@ -834,7 +842,9 @@ kits_merge_groups <- function(settings, groups, stems, name) {
     # 原文：這幾組的題數不一樣（ |  題 | 、
     kit_abort(paste0("\u9019\u5e7e\u7d44\u7684\u984c\u6578\u4e0d\u4e00\u6a23\uff08", paste0(g$stem, " ", g$n, " \u984c", collapse = "\u3001"),
                      # 原文：），不能一題對一題合成。
-                     "\uff09\uff0c\u4e0d\u80fd\u4e00\u984c\u5c0d\u4e00\u984c\u5408\u6210\u3002"))
+                     "\uff09\uff0c\u4e0d\u80fd\u4e00\u984c\u5c0d\u4e00\u984c\u5408\u6210\u3002",
+                     # 原文：要逐題對應：到第 3 步按「下載題目表（CSV）」，在 item_id_out 逐題填題號（各波的同一題填同一個題號），再回第 2 步的「有題目表就上傳」上傳。
+                     "\u8981\u9010\u984c\u5c0d\u61c9\uff1a\u5230\u7b2c 3 \u6b65\u6309\u300c\u4e0b\u8f09\u984c\u76ee\u8868\uff08CSV\uff09\u300d\uff0c\u5728 item_id_out \u9010\u984c\u586b\u984c\u865f\uff08\u5404\u6ce2\u7684\u540c\u4e00\u984c\u586b\u540c\u4e00\u500b\u984c\u865f\uff09\uff0c\u518d\u56de\u7b2c 2 \u6b65\u7684\u300c\u6709\u984c\u76ee\u8868\u5c31\u4e0a\u50b3\u300d\u4e0a\u50b3\u3002"))
   }
   if (is.null(settings[["item_id_out"]])) settings$item_id_out <- NA_character_
   for (cols in g$cols) {

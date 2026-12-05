@@ -1,5 +1,5 @@
 # 大學生對抗測試第九輪（B）：檔名看不出波次又倒著上傳時流失頁不再停下來、流失執行前的 ID 檢查
-# 只說前期重複、各後期 ID 欄名不同時說要分開執行、串接與疊加的 ID 照最先出現的寫法
+# 只說前期重複、各後期 ID 欄名不同時（第十輪起改成各選各的）、串接與疊加的 ID 照最先出現的寫法
 
 r9b_up_df <- function(paths, names = basename(paths)) {
   data.frame(name = names, size = file.size(paths), type = "", datapath = paths,
@@ -112,33 +112,27 @@ test_that("2 流失執行前的 ID 檢查：後期重複只說不影響結果，
   expect_match(j, "有檔案的 ID 重複")
 })
 
-test_that("3 好幾個後期、ID 欄名各不同：執行前說出各後期的 ID 直欄，要分開執行（第二次會取代第一次）", {
+test_that("3 好幾個後期、ID 欄名各不同：每個後期各選自己的 ID 直欄，一次執行（第十輪起不用分開執行）", {
   dfs <- list(
     tibble::tibble(ID = 1:10, q1 = 1:10),
     tibble::tibble(id = 1:8, q1 = 1:8),
     tibble::tibble(編號 = 1:6, q1 = 1:6)
   )
-  hint <- attrition_follow_id_hint(dfs[2:3], c("t2（w2.sav）", "t3（w3.sav）"))
-  expect_match(hint, "t2（w2.sav）：id；t3（w3.sav）：編號", fixed = TRUE)
-  expect_match(hint, "分開執行")
-  expect_match(hint, "取代第一次")
-  # 選了的直欄有後期沒有：說出是哪個後期
-  expect_match(attrition_follow_id_hint(dfs[2:3], c("t2", "t3"), "id"), "後期 t3 沒有 id 直欄")
-  # 各後期同名：沒有提醒
-  expect_null(attrition_follow_id_hint(list(dfs[[2]], dfs[[2]]), c("t2", "t3")))
-  expect_null(attrition_follow_id_hint(dfs[2], "t2"))
-
   shiny::testServer(mod_attrition_server, args = r9b_args(dfs), {
     session$setInputs(baseline = "f1", followup = c("f2", "f3"), id_per_file = TRUE, id_vars = "ID")
+    expect_match(output$follow_ids$html, "t3（w3.sav）的 ID 直欄", fixed = TRUE)
+    session$setInputs(follow_id_f2 = "id", follow_id_f3 = "編號")
     html <- output$id_check$html
-    expect_match(html, "分開執行")
-    expect_match(html, "t3（w3.sav）：編號", fixed = TRUE)
+    expect_no_match(html, "分開執行")
+    expect_match(html, "編號")
+    session$setInputs(run = 1)
+    expect_match(output$status$html, "attrition_t2：留存 8 人、流失 2 人；attrition_t3：留存 6 人、流失 4 人")
   })
   err <- tryCatch(build_attrition_waves(dfs[[1]], dfs[2:3], "ID", follow_id_vars = "id",
                                         follow_shown = c("t2", "t3")),
                   error = function(e) conditionMessage(e))
   expect_match(err, "後期 t3 沒有 id 直欄")
-  expect_match(err, "取代第一次")
+  expect_no_match(err, "取代第一次")
 })
 
 test_that("4 串接、疊加的 ID 標準化：結果照最先出現的寫法（001 還是 001），程式碼也一樣", {

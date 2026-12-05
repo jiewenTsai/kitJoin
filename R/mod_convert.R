@@ -249,8 +249,13 @@ mod_convert_server <- function(id) {
           warnings = c(
             res$warnings,
             if (isTRUE(res$code_cells > 0)) {
-              # 原文：有  |  格像遺漏值代碼（例如 9999），這一頁不會改它們；要改成遺漏值，請用「遺漏值處理」。
-              paste0("\u6709 ", kit_num(res$code_cells), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff09\uff0c\u9019\u4e00\u9801\u4e0d\u6703\u6539\u5b83\u5011\uff1b\u8981\u6539\u6210\u907a\u6f0f\u503c\uff0c\u8acb\u7528\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u3002")
+              # 例子用這個檔案裡真的有的代碼（convert_df() 的 code_examples），沒有時 9999
+              ex <- res$code_examples %||% character(0)
+              if (length(ex) == 0) ex <- "9999"
+              # 原文：有  |  格像遺漏值代碼（例如  | 、
+              paste0("\u6709 ", kit_num(res$code_cells), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 ", paste(ex, collapse = "\u3001"),
+                     # 原文：），這一頁不會改它們；要改成遺漏值，請用「遺漏值處理」。
+                     "\uff09\uff0c\u9019\u4e00\u9801\u4e0d\u6703\u6539\u5b83\u5011\uff1b\u8981\u6539\u6210\u907a\u6f0f\u503c\uff0c\u8acb\u7528\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u3002")
             }
           ),
           notes = res$notes

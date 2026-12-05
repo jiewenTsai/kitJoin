@@ -139,11 +139,12 @@ test_that("4. 下載區：SAV、DTA 的改名不一樣時各說一句", {
   dta <- dta_renamed_cols(c("id", "my.var_t1", "...4"))
   expect_equal(unname(dta), c("my_var_t1", "___4"))
   note <- kit_export_rename_note(sav, dta)
-  expect_length(note, 2)
-  expect_match(note[1], "匯出 SAV 時", fixed = TRUE)
-  expect_match(note[2], "匯出 DTA 時", fixed = TRUE)
-  expect_match(note[2], "my.var_t1 → my_var_t1", fixed = TRUE)
-  expect_match(note[2], "...4 → ___4", fixed = TRUE)
+  # 第十輪：兩句接成一個字串（長度 2 會讓 renderUI 出錯）
+  expect_length(note, 1)
+  expect_match(note, "匯出 SAV 時", fixed = TRUE)
+  expect_match(note, "匯出 DTA 時", fixed = TRUE)
+  expect_match(note, "my.var_t1 → my_var_t1", fixed = TRUE)
+  expect_match(note, "...4 → ___4", fixed = TRUE)
   # 一樣時說一句；都不用改時沒有
   same <- c("a b" = "a_b")
   expect_match(kit_export_rename_note(same, same), "匯出 SAV、DTA 時", fixed = TRUE)

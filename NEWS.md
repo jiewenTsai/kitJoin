@@ -187,6 +187,28 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Tenth round: real panel data (TDCYP)
+
+* Downloads: when SAV and DTA renames differ, the note is one sentence again (round 9 broke the
+  download area on every page for Google-form column names).
+* Wave names: pre/post/follow names no longer use a trailing number, so followup_1 and followup_2
+  both read as the third wave and keep their upload order.
+* Attrition: each follow-up can use its own ID column (w1_id → w2id, w3_id) in one run; the R code
+  follows. The "nobody lost" stop names both files.
+* Stack: when the waves share almost no columns (w1a2 vs w2a2), the first warning says the result
+  is not a long file and points to kits or renaming. IDs stored as text but all numeric get a plain
+  note instead of "check the non-numeric values".
+* Join: when column names differ by wave, a note explains the wave suffix (w1a2_t1).
+* Missing values: by-label mode lists columns where a converted code lies in 1-9 (often a real
+  answer with a skip note) and says how to keep them; it no longer counts unlabelled values as
+  left-over codes; examples use the data's own codes (e.g. 98, 99). SPSS user-missing values that
+  became blank at reading are named on the upload and missing pages.
+* kits: unequal item counts point to item_id_out in the item table; time points are guessed from
+  pre/post/follow names.
+* Reshape: long-to-wide on very wide files is fast (55 s → 3.6 s, 216 s → 4.3 s on 2,000+ columns):
+  tables show the first 30 columns and the code box wraps long column lists by name.
+* Filter: a date "contains" filter with no rows gives the date-format hint.
+
 ## Ninth round: last mediums and lows
 
 * Wave names: file names with pre/post/follow(-up) or 前測/後測/追蹤 give t1/t2/t3, so an

@@ -59,8 +59,9 @@ mod_attrition_ui <- function(id) {
     shiny::uiOutput(ns("order_check")),
     shiny::checkboxInput(
       ns("id_per_file"),
-      # 原文：前期與後期的 ID 直欄名稱不同（例如 w1_id、w4id），分別指定
-      "\u524d\u671f\u8207\u5f8c\u671f\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u540c\uff08\u4f8b\u5982 w1_id\u3001w4id\uff09\uff0c\u5206\u5225\u6307\u5b9a",
+      # 和串接頁同一句
+      # 原文：各檔的 ID 直欄名稱不同（例如 w1_id、w2_id、w3id），分別指定每個檔案的 ID 直欄
+      "\u5404\u6a94\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u540c\uff08\u4f8b\u5982 w1_id\u3001w2_id\u3001w3id\uff09\uff0c\u5206\u5225\u6307\u5b9a\u6bcf\u500b\u6a94\u6848\u7684 ID \u76f4\u6b04",
       value = FALSE, width = "100%"
     ),
     shiny::fluidRow(
@@ -77,17 +78,10 @@ mod_attrition_ui <- function(id) {
       ),
       shiny::column(
         5,
+        # 每個後期各選自己的 ID 直欄（follow_id_<檔案 key>；和串接頁的 per_file_ids 一樣）
         shiny::conditionalPanel(
           "input.id_per_file", ns = ns,
-          shiny::selectizeInput(
-            # 選了好幾個後期時，只列出它們都有的直欄
-            # 原文：後期樣本的 ID 直欄（好幾個後期時用同一個）
-            ns("follow_id_vars"), "\u5f8c\u671f\u6a23\u672c\u7684 ID \u76f4\u6b04\uff08\u597d\u5e7e\u500b\u5f8c\u671f\u6642\u7528\u540c\u4e00\u500b\uff09",
-            choices = NULL, multiple = TRUE,
-            # 原文：請選擇後期的 ID 直欄
-            options = list(create = FALSE, placeholder = "\u8acb\u9078\u64c7\u5f8c\u671f\u7684 ID \u76f4\u6b04"),
-            width = "100%"
-          )
+          shiny::uiOutput(ns("follow_ids"))
         )
       )
     ),
@@ -190,13 +184,13 @@ mod_attrition_server <- function(id, files, working, goto) {
         p <- picked()
         has_both <- !is.null(p$baseline) && !is.null(p$followup)
         per_file <- isTRUE(input$id_per_file)
-        # 好幾個後期：只列出每個後期都有的直欄
+        # 沒有分別指定時：只列出前期和每個後期都有的直欄
         follow_cols <- if (has_both) Reduce(intersect, purrr::map(p$followups, names)) else character(0)
-        update_ids <- function(input_id, df, cols) {
+        update_ids <- function(input_id, df, cols, label = NULL) {
           choices <- if (length(cols) > 0) id_choices(list(df), cols) else character(0)
           selected <- intersect(input[[input_id]] %||% character(0), cols)
           if (length(selected) == 0) selected <- default_id_choice(choices)
-          shiny::updateSelectizeInput(session, input_id, choices = choices, selected = selected)
+          shiny::updateSelectizeInput(session, input_id, label = label, choices = choices, selected = selected)
         }
         base_cols <- if (!has_both) {
           character(0)
@@ -205,16 +199,55 @@ mod_attrition_server <- function(id, files, working, goto) {
         } else {
           intersect(names(p$baseline), follow_cols)
         }
-        update_ids("id_vars", p$baseline, base_cols)
-        if (per_file) {
-          update_ids("follow_id_vars", p$followup, follow_cols)
+        # 分別指定時，前期的選單和後期的一樣寫「t1（w1.sav）的 ID 直欄」
+        label <- if (per_file && !anyNA(p$pos[1])) {
+          # 原文：的 ID 直欄
+          paste0(file_display_name(files$labels(), files$names())[p$pos[1]], "\u7684 ID \u76f4\u6b04")
+        } else {
+          # 原文：用哪個直欄辨識同一個人？（ID，可多選）
+          "\u7528\u54ea\u500b\u76f4\u6b04\u8fa8\u8b58\u540c\u4e00\u500b\u4eba\uff1f\uff08ID\uff0c\u53ef\u591a\u9078\uff09"
         }
+        update_ids("id_vars", p$baseline, base_cols, label)
       }
     )
 
-    # 後期用的 ID 欄：沒有分別指定時和前期相同
+    # 每個後期各自的 ID 下拉選單（follow_id_<檔案 key>）：和串接頁的 per_file_ids 同樣寫法
+    # 要算每一欄的不重複比例：勾了「分別指定」、而且切到這一頁才算
+    attrition_visible <- kit_tab_visible(session, "attrition")
+    output$follow_ids <- shiny::renderUI({
+      if (!isTRUE(input$id_per_file) || !isTRUE(attrition_visible())) return(NULL)
+      p <- picked()
+      if (is.null(p$baseline) || length(p$followups) == 0) return(NULL)
+      keys <- files$keys()[p$pos[-1]]
+      shown <- file_display_name(files$labels(), files$names())[p$pos[-1]]
+      shiny::tags$div(
+        class = "kit-per-file-ids",
+        purrr::map(seq_along(keys), function(i) {
+          id <- paste0("follow_id_", keys[i])
+          cols <- names(p$followups[[i]])
+          choices <- id_choices(p$followups[i], cols)
+          prev <- intersect(shiny::isolate(input[[id]]) %||% character(0), cols)
+          shiny::selectizeInput(
+            # 原文：的 ID 直欄
+            ns(id), paste0(shown[i], "\u7684 ID \u76f4\u6b04"),
+            choices = choices,
+            selected = if (length(prev) > 0) prev else default_id_choice(choices),
+            multiple = TRUE, width = "100%",
+            # 原文：請選擇這個檔案的 ID 直欄
+            options = list(create = FALSE, placeholder = "\u8acb\u9078\u64c7\u9019\u500b\u6a94\u6848\u7684 ID \u76f4\u6b04")
+          )
+        })
+      )
+    })
+
+    # 各後期用的 ID 欄（list，每個後期一組，順序同 picked()$followups）：沒有分別指定時和前期相同
     follow_ids <- shiny::reactive({
-      if (isTRUE(input$id_per_file)) input$follow_id_vars %||% character(0) else input$id_vars
+      p <- picked()
+      keys <- files$keys()[p$pos[-1]]
+      if (!isTRUE(input$id_per_file)) {
+        return(rep(list(input$id_vars %||% character(0)), length(keys)))
+      }
+      lapply(keys, function(key) input[[paste0("follow_id_", key)]] %||% character(0))
     })
 
     # 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，不然看上傳順序
@@ -244,24 +277,21 @@ mod_attrition_server <- function(id, files, working, goto) {
     })
 
     # 選好 ID 後，先看前期、後期的 ID（和串接同一張表）
-    # 好幾個後期、各後期的 ID 直欄名稱不一樣（id、編號）時，先說要分開執行
     output$id_check <- shiny::renderUI({
       p <- picked()
       ids <- input$id_vars %||% character(0)
-      follow <- follow_ids() %||% character(0)
+      follow <- follow_ids()
       if (is.null(p$baseline) || is.null(p$followup) || same_file(p$pos)) return(NULL)
       shown <- file_display_name(files$labels(), files$names())[p$pos]
-      hint <- attrition_follow_id_hint(p$followups, shown[-1], follow)
-      hint_ui <- if (!is.null(hint)) kit_callout(warn = TRUE, hint)
-      if (length(ids) == 0 || length(follow) != length(ids)) return(hint_ui)
-      if (!all(ids %in% names(p$baseline))) return(hint_ui)
-      if (!all(purrr::map_lgl(p$followups, function(df) all(follow %in% names(df))))) return(hint_ui)
       k <- length(p$followups)
+      if (length(ids) == 0 || length(follow) != k || any(lengths(follow) != length(ids))) return(NULL)
+      if (!all(ids %in% names(p$baseline))) return(NULL)
+      if (!all(purrr::map2_lgl(p$followups, follow, function(df, cols) all(cols %in% names(df))))) return(NULL)
       id_check_ui(c(list(p$baseline), p$followups),
                   # 原文：前期  | 後期 
                   paste0(c("\u524d\u671f ", rep("\u5f8c\u671f ", k)), shown), ids,
                   # 原文：前期
-                  c(list(ids), rep(list(follow), k)), base_name = "\u524d\u671f",
+                  c(list(ids), follow), base_name = "\u524d\u671f",
                   # 和執行時一樣：前期和每個後期兩兩比
                   id_normalize = input$id_normalize %||% character(0), pairwise = TRUE)
     })
@@ -281,7 +311,7 @@ mod_attrition_server <- function(id, files, working, goto) {
         ids <- input$id_vars %||% character(0)
         # 原文：選 ID 直欄
         if (length(ids) == 0) return("\u9078 ID \u76f4\u6b04")
-        if (length(follow_ids() %||% character(0)) != length(ids)) {
+        if (any(lengths(follow_ids()) != length(ids))) {
           # 原文：後期要選一樣多個 ID 直欄
           return("\u5f8c\u671f\u8981\u9078\u4e00\u6a23\u591a\u500b ID \u76f4\u6b04")
         }
@@ -298,13 +328,15 @@ mod_attrition_server <- function(id, files, working, goto) {
         pos <- picked()$pos
         if (anyNA(pos)) return(NULL)
         ids <- input$id_vars %||% character(0)
-        follow <- follow_ids() %||% character(0)
+        follow <- follow_ids()
         id_text <- if (length(ids) == 0) {
           # 原文：ID：還沒選
           "ID\uff1a\u9084\u6c92\u9078"
-        } else if (isTRUE(input$id_per_file) && !identical(ids, follow)) {
-          # 原文：ID： | ＋ |  →  | ＋
-          paste0("ID\uff1a", paste(ids, collapse = "\uff0b"), " \u2192 ", paste(follow, collapse = "\uff0b"))
+        } else if (isTRUE(input$id_per_file) && !all(vapply(follow, identical, logical(1), ids))) {
+          # 各後期的 ID：「ID：w1_id → w2id、w3_id」
+          # 原文：ID： | ＋ |  →  | ＋ | 、
+          paste0("ID\uff1a", paste(ids, collapse = "\uff0b"), " \u2192 ",
+                 paste(vapply(follow, paste, character(1), collapse = "\uff0b"), collapse = "\u3001"))
         } else {
           # 原文：ID： | ＋
           paste0("ID\uff1a", paste(ids, collapse = "\uff0b"))
@@ -334,7 +366,7 @@ mod_attrition_server <- function(id, files, working, goto) {
         follow_pos <- p$pos[-1]
         out <- build_attrition_waves(
           p$baseline, p$followups, input$id_vars,
-          follow_id_vars = follow_ids() %||% character(0),
+          follow_id_vars = follow_ids(),
           flag_names = attrition_flag_names(files$labels()[follow_pos], follow_pos),
           wave_labels = files$labels()[p$pos],
           follow_shown = file_display_name(files$labels(), files$names())[follow_pos],
@@ -430,7 +462,7 @@ mod_attrition_server <- function(id, files, working, goto) {
           if (uploaded) pos[1] else 1L,
           follow_pos,
           input$id_vars,
-          follow_ids() %||% input$id_vars,
+          follow_ids(),
           flag_name = if (uploaded) {
             attrition_flag_names(files$labels()[follow_pos], follow_pos)
           } else {

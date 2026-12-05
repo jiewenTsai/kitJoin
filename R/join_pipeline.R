@@ -72,6 +72,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   if (isTRUE(extra$stop)) kit_abort(extra_key_stop_text(extra))
   check_join_size(dfs, by_vars, method, names_shown, confirm_large)
 
+  # 各檔的直欄名稱大多不同（w1a2、w2a2）時，說明後綴照樣加（w1a2_t1，波次看起來記了兩次）
+  suffix_note <- join_suffix_note(dfs, by_vars, wave_labels)
   suffixed <- purrr::map2(dfs, wave_labels, function(df, w) {
     apply_suffix(df, join_suffix(w), by_vars)
   })
@@ -138,8 +140,26 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     ),
     warnings = c(order_warning, if (id_mismatch) extra_key_warning_text(extra), split_warning,
                  dup_key_warnings(stats, names_shown), warnings),
-    notes = notes,
+    notes = c(notes, suffix_note),
     order_warning = order_warning
+  )
+}
+
+#' 各檔的直欄名稱大多不同時（wave_named_cols()），說明每個直欄都加上波次名稱（w1a2_t1）
+#' @return 一句話；不是這樣、或第 1 個檔案的波次名稱是空白時 NULL
+#' @noRd
+join_suffix_note <- function(dfs, by_vars, wave_labels) {
+  suffix <- join_suffix(wave_labels[1] %||% "")
+  if (length(suffix) != 1 || is.na(suffix) || !nzchar(suffix)) return(NULL)
+  info <- wave_named_cols(dfs, by_vars)
+  if (is.null(info)) return(NULL)
+  example <- if (!is.null(info$pair)) info$pair[1] else info$only_first[1]
+  if (length(example) == 0 || is.na(example)) return(NULL)
+  paste0(
+    # 原文：每個直欄都加上波次名稱（例如 
+    "\u6bcf\u500b\u76f4\u6b04\u90fd\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff08\u4f8b\u5982 ", example, suffix,
+    # 原文：），各檔的直欄名稱不同時也一樣，方便看出每個直欄來自哪一波。
+    "\uff09\uff0c\u5404\u6a94\u7684\u76f4\u6b04\u540d\u7a31\u4e0d\u540c\u6642\u4e5f\u4e00\u6a23\uff0c\u65b9\u4fbf\u770b\u51fa\u6bcf\u500b\u76f4\u6b04\u4f86\u81ea\u54ea\u4e00\u6ce2\u3002"
   )
 }
 

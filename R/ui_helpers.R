@@ -426,9 +426,9 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
 
 #' 下載區的提醒：匯出 SAV、DTA 時哪些直欄會改名
 #'
-#' 兩種改法一樣時說一句（「匯出 SAV、DTA 時……」），不一樣時各說一句，各列前 5 個。
+#' 兩種改法一樣時說一句（「匯出 SAV、DTA 時……」），不一樣時各說一句（接成一個字串），各列前 5 個。
 #' @param sav,dta sav_renamed_cols()、dta_renamed_cols() 的結果
-#' @return 文字向量；都不用改名時 character(0)
+#' @return 一個字串；都不用改名時 character(0)
 #' @noRd
 kit_export_rename_note <- function(sav, dta) {
   one <- function(what, rules, renamed) {
@@ -445,10 +445,12 @@ kit_export_rename_note <- function(sav, dta) {
     # 原文：SAV、DTA | SPSS、Stata
     return(one("SAV\u3001DTA", "SPSS\u3001Stata", sav))
   }
-  c(
+  # 一定是一個字串（放進 tags$small；長度 2 的文字向量會讓 renderUI 出錯）
+  out <- c(
     if (length(sav) > 0) one("SAV", "SPSS", sav),
     if (length(dta) > 0) one("DTA", "Stata", dta)
   )
+  if (length(out) == 0) character(0) else paste(out, collapse = " ")
 }
 
 #' kit_download_server(code_cells =)：working 沒經過「遺漏值處理」時，原始資料裡像遺漏值代碼的格數

@@ -821,21 +821,28 @@ code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = charact
 #'
 #' @param follow_i 後期是第幾個檔案；可以好幾個（三波時 t2、t3），每個後期加一個流失直欄
 #' @param flag_name 各後期的流失直欄名稱（和 follow_i 一樣長；只給一個時共用）
+#' @param follow_id_vars 後期的 ID 直欄：各後期同名時給一個字串向量；各後期的名稱不同
+#'   （w2id、w3_id）時給 list，每個後期一組（依序對應 follow_i）
 #' @noRd
 code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_vars,
                            flag_name = "attrition", id_normalize = character(0)) {
   id_normalize <- intersect(id_normalize, c("zeros", "case"))
   norm_fn <- code_norm_id_fn(id_normalize)
   if (length(id_vars) == 0) id_vars <- "id"
-  if (length(follow_id_vars) != length(id_vars)) follow_id_vars <- id_vars
   if (length(base_i) == 0 || is.na(base_i)) base_i <- 1L
   follow_i <- follow_i[!is.na(follow_i)]
   if (length(follow_i) == 0) {
     follow_i <- min(2L, length(f$obj))
   }
+  # 每個後期一組 ID 直欄；個數和前期不一樣（還沒選）時用前期的
+  follow_list <- if (is.list(follow_id_vars)) follow_id_vars else list(follow_id_vars)
+  if (length(follow_list) == 0) follow_list <- list(id_vars)
+  follow_list <- lapply(rep_len(follow_list, length(follow_i)), function(v) {
+    if (length(v) != length(id_vars)) id_vars else v
+  })
   flag_name <- rep_len(flag_name %||% "attrition", length(follow_i))
   if (length(follow_i) == 1) {
-    one <- code_attrition_one(f, base_i, follow_i, id_vars, follow_id_vars, flag_name, used = character(0),
+    one <- code_attrition_one(f, base_i, follow_i, id_vars, follow_list[[1]], flag_name, used = character(0),
                               norm = length(id_normalize) > 0)
     return(list(
       tidy = code_lines(
@@ -853,7 +860,7 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
   used <- character(0)
   parts <- vector("list", length(follow_i))
   for (j in seq_along(follow_i)) {
-    parts[[j]] <- code_attrition_one(f, base_i, follow_i[j], id_vars, follow_id_vars, flag_name[j],
+    parts[[j]] <- code_attrition_one(f, base_i, follow_i[j], id_vars, follow_list[[j]], flag_name[j],
                                      used = used, first = j == 1, norm = length(id_normalize) > 0)
     used <- c(used, parts[[j]]$flag)
   }
