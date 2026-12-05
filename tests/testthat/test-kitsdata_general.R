@@ -559,7 +559,7 @@ test_that("C4：wave_m 不寫死「施測月齡」；單位可以選，預設是
   shiny::testServer(kit_server, {
     expect_null(output[["kitsdata-wave_unit_note"]])
     session$setInputs(`kitsdata-wave_unit` = "year")
-    expect_match(output[["kitsdata-wave_unit_note"]]$html, "kitsUI 目前把 wave_m 當成月")
+    expect_match(output[["kitsdata-wave_unit_note"]]$html, "kitsUI 把 wave_m 當成月齡")
   })
 })
 

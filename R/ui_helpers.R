@@ -209,6 +209,61 @@ kit_source_note_missing <- function(source, code_cells, ns, processed = FALSE) {
   shiny::tags$p(class = "kit-source-note", "\u76ee\u524d\u4f7f\u7528\uff1a\u539f\u59cb\u8cc7\u6599\u3002")
 }
 
+#' 2 個以上的檔案：「並排」與「疊起來」兩條路一樣重要，各一行說什麼時候選（下一步的文字用）
+#'
+#' 連結的 id 是 goto_join、goto_stack（模組要自己接 observeEvent）；
+#' 最後一行說合成一個檔以後，SAV 和 codebook 在那一頁下載。
+#' @noRd
+kit_combine_choices <- function(ns) {
+  shiny::tagList(
+    shiny::tags$ul(
+      class = "kit-combine-choices",
+      shiny::tags$li(
+        # 原文：並排（每人一橫列，各波變項並排，例如 score_t1、score_t2）→ 用
+        "\u4e26\u6392\uff08\u6bcf\u4eba\u4e00\u6a6b\u5217\uff0c\u5404\u6ce2\u8b8a\u9805\u4e26\u6392\uff0c\u4f8b\u5982 score_t1\u3001score_t2\uff09\u2192 \u7528 ",
+        # 原文：橫向資料串接
+        shiny::actionLink(ns("goto_join"), "\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5"),
+        # 原文：。要算前後差異、跨波相關時選這個。
+        "\u3002\u8981\u7b97\u524d\u5f8c\u5dee\u7570\u3001\u8de8\u6ce2\u76f8\u95dc\u6642\u9078\u9019\u500b\u3002"
+      ),
+      shiny::tags$li(
+        # 原文：疊起來（每人每波一橫列，多一個 wave 直欄記波次）→ 用
+        "\u758a\u8d77\u4f86\uff08\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u6a6b\u5217\uff0c\u591a\u4e00\u500b wave \u76f4\u6b04\u8a18\u6ce2\u6b21\uff09\u2192 \u7528 ",
+        # 原文：直向波次疊加
+        shiny::actionLink(ns("goto_stack"), "\u76f4\u5411\u6ce2\u6b21\u758a\u52a0"),
+        # 原文：。要做重複量數、多層次或成長模型時選這個。
+        "\u3002\u8981\u505a\u91cd\u8907\u91cf\u6578\u3001\u591a\u5c64\u6b21\u6216\u6210\u9577\u6a21\u578b\u6642\u9078\u9019\u500b\u3002"
+      )
+    ),
+    shiny::tags$p(
+      class = "kit-hint kit-codebook-hint",
+      # 原文：合成一個檔以後，在那一頁下面下載 SAV 和 codebook（資料字典）。
+      "\u5408\u6210\u4e00\u500b\u6a94\u4ee5\u5f8c\uff0c\u5728\u90a3\u4e00\u9801\u4e0b\u9762\u4e0b\u8f09 SAV \u548c codebook\uff08\u8cc7\u6599\u5b57\u5178\uff09\u3002"
+    )
+  )
+}
+
+#' 「並排」「疊起來」兩個一樣大的按鈕（id：go_join、go_stack），放在 kit_next_step(button =)
+#' @noRd
+kit_combine_buttons <- function(ns) {
+  shiny::tagList(
+    # 原文：並排：橫向資料串接
+    kit_button(ns("go_join"), "\u4e26\u6392\uff1a\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5 \u2192", "primary"),
+    # 原文：疊起來：直向波次疊加
+    kit_button(ns("go_stack"), "\u758a\u8d77\u4f86\uff1a\u76f4\u5411\u6ce2\u6b21\u758a\u52a0 \u2192", "primary")
+  )
+}
+
+#' 接上 kit_combine_choices() 與 kit_combine_buttons() 的連結和按鈕
+#' @noRd
+watch_combine_links <- function(input, goto) {
+  if (is.null(goto)) return(invisible())
+  shiny::observeEvent(input$go_join, goto("join"))
+  shiny::observeEvent(input$go_stack, goto("stack"))
+  shiny::observeEvent(input$goto_join, goto("join"))
+  shiny::observeEvent(input$goto_stack, goto("stack"))
+}
+
 
 # ── 下載 ─────────────────────────────────────────────────────────────────────
 

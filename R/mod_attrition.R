@@ -44,6 +44,8 @@ mod_attrition_ui <- function(id) {
         shiny::selectInput(ns("followup"), "\u5f8c\u671f\u6a23\u672c\uff08\u6bd4\u5c0d\uff09", choices = NULL)
       )
     ),
+    # 前期、後期可能選反了：選的時候就提醒（不用等按執行）
+    shiny::uiOutput(ns("order_check")),
     shiny::checkboxInput(
       ns("id_per_file"),
       # 原文：前期與後期的 ID 直欄名稱不同（例如 w1_id、w4id），分別指定
@@ -84,6 +86,7 @@ mod_attrition_ui <- function(id) {
       # 原文：括號裡是「不重複的比例」，ID 應該接近 100%。
       "\u62ec\u865f\u88e1\u662f\u300c\u4e0d\u91cd\u8907\u7684\u6bd4\u4f8b\u300d\uff0cID \u61c9\u8a72\u63a5\u8fd1 100%\u3002"
     ),
+    shiny::uiOutput(ns("id_check")),
     result = TRUE
   )
 }
@@ -188,6 +191,30 @@ mod_attrition_server <- function(id, files, working, goto) {
       if (isTRUE(input$id_per_file)) input$follow_id_vars %||% character(0) else input$id_vars
     })
 
+    # 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，不然看上傳順序
+    reversed_reason <- shiny::reactive({
+      attrition_reversed_reason(files$labels(), picked()$pos)
+    })
+    output$order_check <- shiny::renderUI({
+      reason <- reversed_reason()
+      if (is.null(reason)) return(NULL)
+      kit_callout(warn = TRUE, attrition_reversed_text(reason))
+    })
+
+    # 選好 ID 後，先看前期、後期的 ID（和串接同一張表）
+    output$id_check <- shiny::renderUI({
+      p <- picked()
+      ids <- input$id_vars %||% character(0)
+      follow <- follow_ids() %||% character(0)
+      if (is.null(p$baseline) || is.null(p$followup) || p$pos[1] == p$pos[2]) return(NULL)
+      if (length(ids) == 0 || length(follow) != length(ids)) return(NULL)
+      if (!all(ids %in% names(p$baseline)) || !all(follow %in% names(p$followup))) return(NULL)
+      shown <- file_display_name(files$labels(), files$names())[p$pos]
+      # 原文：前期  | 後期  | 前期
+      id_check_ui(list(p$baseline, p$followup), paste0(c("\u524d\u671f ", "\u5f8c\u671f "), shown), ids,
+                  list(ids, follow), base_name = "\u524d\u671f")
+    })
+
     tab <- kit_run_tab_server(
       # 原文：標記流失（加一個流失直欄）
       input, output, session, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff09",
@@ -255,8 +282,8 @@ mod_attrition_server <- function(id, files, working, goto) {
           follow_id_vars = follow_ids() %||% character(0),
           flag_name = attrition_flag_name(files$labels()[p$pos[2]]),
           wave_labels = files$labels()[p$pos],
-          # 後期的檔案排在前期前面（例如前期選 t3、後期選 t1）：提醒可能選反了
-          order_reversed = p$pos[2] < p$pos[1]
+          # 後期的波次排在前期前面（例如前期選 t3、後期選 t1）：提醒可能選反了
+          order_reversed = reversed_reason()
         )
         out$id_vars <- input$id_vars
         out

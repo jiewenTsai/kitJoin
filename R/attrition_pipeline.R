@@ -16,7 +16,8 @@ KIT_ID_MIN_UNIQUE <- 0.5
 #'   三波跑兩次時才分得出是哪一波）；原檔已有同名欄時前面加 kit_
 #' @param wave_labels 前期、後期的波次名稱（例如 c("t1", "t2")），用在流失欄的變項標籤
 #'   「t1 到 t2 是否流失」；沒有時用「前期到後期是否流失」
-#' @param order_reversed 後期的檔案在上傳順序裡排在前期前面時為 TRUE（提醒可能選反了）
+#' @param order_reversed 前期、後期可能選反了：TRUE（後期的檔案在上傳順序裡排在前面），
+#'   或 attrition_reversed_reason() 的一句理由；FALSE / NULL 表示順序沒問題
 #' @return list(result, flag_col, summary, warnings, notes)。流失欄是 haven 的 labelled
 #'   數字（0、1）：有變項標籤，數值標籤 0 = 留存、1 = 流失（匯出 SAV 與 codebook 都看得到）
 #' @noRd
@@ -84,15 +85,12 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   base_ok <- base_keys[!is.na(base_keys)]
   n_base_unique <- length(unique(base_ok))
   if (length(base_ok) > 0 && n_base_unique / length(base_ok) < KIT_ID_MIN_UNIQUE) {
-    kit_abort(
-      # 原文：前期的  |  有  |  橫列，卻只有 
-      "\u524d\u671f\u7684 ", id_text, " \u6709 ", kit_num(length(base_ok)), " \u6a6b\u5217\uff0c\u537b\u53ea\u6709 ", kit_num(n_base_unique),
-      # 原文： 種值，看起來不是用來辨識每個人的 ID（例如出生年、權數）。
-      " \u7a2e\u503c\uff0c\u770b\u8d77\u4f86\u4e0d\u662f\u7528\u4f86\u8fa8\u8b58\u6bcf\u500b\u4eba\u7684 ID\uff08\u4f8b\u5982\u51fa\u751f\u5e74\u3001\u6b0a\u6578\uff09\u3002",
-      # 原文：請改選每個人都不同的編號直欄。
-      "\u8acb\u6539\u9078\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u76f4\u6b04\u3002"
-    )
+    # 原文：前期
+    kit_abort(not_id_message("\u524d\u671f", id_vars, length(base_ok), n_base_unique))
   }
+  # ID 多選了直欄（例如 id＋sex）、配得起來的人少了一半以上：停下來，請只選第一欄
+  extra <- extra_key_info(list(baseline_df, followup_df), id_vars)
+  if (isTRUE(extra$stop)) kit_abort(extra_key_stop_text(extra))
   n_base_dup <- sum(table(base_ok) > 1)
 
   flag_col <- unused_name(flag_name, names(baseline_df))
@@ -109,6 +107,8 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     labels = stats::setNames(c(0, 1), c("\u7559\u5b58", "\u6d41\u5931")),
     label = attrition_var_label(wave_labels)
   )
+  # SPSS 的測量水準：0 留存、1 流失是類別
+  attr(result[[flag_col]], "measure") <- "nominal"
   n_lost <- sum(flag == 1L, na.rm = TRUE)
   n_follow_unique <- length(unique(follow_keys))
   # 後期比前期多出不少人、卻沒有人流失：多半是前期、後期選反了
@@ -149,7 +149,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     flag_col = flag_col,
     summary = summary_tbl,
     warnings = c(
-      extra_key_warning(list(baseline_df, followup_df), id_vars),
+      if (!is.null(extra)) extra_key_warning_text(extra),
       if (n_base_dup > 0) {
         paste0(
           # 原文：前期有  |  個 ID 出現不只一次（例：
@@ -181,13 +181,12 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
         # 原文：前期有  |  橫列的 ID 是空白，無法判斷是否流失， |  直欄留空。
         paste0("\u524d\u671f\u6709 ", kit_num(n_na), " \u6a6b\u5217\u7684 ID \u662f\u7a7a\u767d\uff0c\u7121\u6cd5\u5224\u65b7\u662f\u5426\u6d41\u5931\uff0c", flag_col, " \u76f4\u6b04\u7559\u7a7a\u3002")
       },
-      if (isTRUE(order_reversed) || more_later) {
-        paste0(
-          # 原文：前期和後期是不是選反了？
-          "\u524d\u671f\u548c\u5f8c\u671f\u662f\u4e0d\u662f\u9078\u53cd\u4e86\uff1f",
-          if (isTRUE(order_reversed)) {
-            # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
-            "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002"
+      if (is.character(order_reversed) || isTRUE(order_reversed) || more_later) {
+        attrition_reversed_text(
+          if (is.character(order_reversed)) {
+            order_reversed
+          } else if (isTRUE(order_reversed)) {
+            attrition_reversed_reason(c("", ""), c(2L, 1L))
           },
           if (more_later) {
             paste0(
@@ -196,9 +195,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
               # 原文： 個多，卻沒有人流失。
               kit_num(n_base_unique), " \u500b\u591a\uff0c\u537b\u6c92\u6709\u4eba\u6d41\u5931\u3002"
             )
-          },
-          # 原文：流失是看前期的人在後期還在不在：前期請選較早的那一波（例如 t1），後期選較晚的那一波（例如 t2）。
-          "\u6d41\u5931\u662f\u770b\u524d\u671f\u7684\u4eba\u5728\u5f8c\u671f\u9084\u5728\u4e0d\u5728\uff1a\u524d\u671f\u8acb\u9078\u8f03\u65e9\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t1\uff09\uff0c\u5f8c\u671f\u9078\u8f03\u665a\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t2\uff09\u3002"
+          }
         )
       },
       if (flag_col != flag_name) {
@@ -236,4 +233,54 @@ attrition_flag_name <- function(follow_label) {
   label <- gsub("[^A-Za-z0-9_]", "", follow_label %||% "")
   if (length(label) != 1 || is.na(label) || !nzchar(label)) return("attrition")
   paste0("attrition_", label)
+}
+
+#' 「前期和後期是不是選反了？」整句：理由（attrition_reversed_reason()）、人數的線索，再說怎麼選
+#' @noRd
+attrition_reversed_text <- function(reason = NULL, evidence = NULL) {
+  paste0(
+    # 原文：前期和後期是不是選反了？
+    "\u524d\u671f\u548c\u5f8c\u671f\u662f\u4e0d\u662f\u9078\u53cd\u4e86\uff1f",
+    reason, evidence,
+    # 原文：流失是看前期的人在後期還在不在：前期請選較早的那一波（例如 t1），後期選較晚的那一波（例如 t2）。
+    "\u6d41\u5931\u662f\u770b\u524d\u671f\u7684\u4eba\u5728\u5f8c\u671f\u9084\u5728\u4e0d\u5728\uff1a\u524d\u671f\u8acb\u9078\u8f03\u65e9\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t1\uff09\uff0c\u5f8c\u671f\u9078\u8f03\u665a\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t2\uff09\u3002"
+  )
+}
+
+#' 波次名稱看得出先後時的編號：t1、t2、t3 → 1、2、3；w1、w2；2019、2020
+#'
+#' 每個名稱都要是「同樣的前後文字 + 一個數字」，而且數字不重複；看不出先後時 NULL。
+#' @noRd
+wave_label_numbers <- function(labels) {
+  labels <- trimws(as.character(labels %||% character(0)))
+  if (length(labels) < 2 || anyNA(labels)) return(NULL)
+  pattern <- "^([^0-9]*?)([0-9]+(?:\\.[0-9]+)?)([^0-9]*)$"
+  if (!all(grepl(pattern, labels, perl = TRUE))) return(NULL)
+  prefix <- tolower(sub(pattern, "\\1", labels, perl = TRUE))
+  suffix <- tolower(sub(pattern, "\\3", labels, perl = TRUE))
+  nums <- as.numeric(sub(pattern, "\\2", labels, perl = TRUE))
+  if (length(unique(prefix)) != 1 || length(unique(suffix)) != 1 || anyDuplicated(nums)) return(NULL)
+  nums
+}
+
+#' 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，不然看上傳順序
+#'
+#' @param labels 全部檔案的波次名稱（上傳順序）
+#' @param pos 前期、後期在上傳順序裡是第幾個
+#' @return 一句理由；順序沒問題（或選到同一個檔）時 NULL
+#' @noRd
+attrition_reversed_reason <- function(labels, pos) {
+  if (length(pos) != 2 || anyNA(pos) || pos[1] == pos[2]) return(NULL)
+  nums <- wave_label_numbers(labels)
+  if (!is.null(nums)) {
+    if (nums[pos[2]] > nums[pos[1]]) return(NULL)
+    lab <- trimws(labels[pos])
+    return(paste0(
+      # 原文：後期樣本（ | ）的波次排在前期樣本（ | ）前面。
+      "\u5f8c\u671f\u6a23\u672c\uff08", lab[2], "\uff09\u7684\u6ce2\u6b21\u6392\u5728\u524d\u671f\u6a23\u672c\uff08", lab[1], "\uff09\u524d\u9762\u3002"
+    ))
+  }
+  if (pos[2] > pos[1]) return(NULL)
+  # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
+  "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002"
 }

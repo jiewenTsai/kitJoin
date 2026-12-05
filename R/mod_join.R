@@ -72,7 +72,9 @@ mod_join_ui <- function(id) {
     shiny::radioButtons(
       # 原文：要保留哪些人？
       ns("method"), "\u8981\u4fdd\u7559\u54ea\u4e9b\u4eba\uff1f",
-      choices = KIT_JOIN_METHODS, selected = "left_join", width = "100%"
+      # 選項只寫白話；left join 這類名稱寫在「用 R 怎麼做」的程式碼註解
+      choiceNames = kit_join_method_plain(), choiceValues = unname(KIT_JOIN_METHODS),
+      selected = "left_join", width = "100%"
     ),
     join_method_example(),
     kit_advanced(
@@ -217,45 +219,7 @@ mod_join_server <- function(id, files, working, goto) {
       })
       if (!all(ok)) return(NULL)
       names_shown <- file_display_name(files$labels(), files$names())
-      tbl <- id_check_table(dfs, names_shown, by_vars, id_cols)
-      # 原文：重複的ID數
-      has_dup <- any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)
-      # ID 選了好幾欄（例如 id＋sex），但多加的欄在各波不一樣：執行前就提醒（和完成後的提醒同一句）
-      extra <- if (length(by_vars) >= 2) {
-        id_only <- purrr::map(seq_along(dfs), function(i) {
-          d <- dfs[[i]][id_cols[[i]]]
-          names(d) <- by_vars
-          d
-        })
-        tryCatch(extra_key_warning(clean_keys(id_only, by_vars), by_vars), error = function(e) NULL)
-      }
-      shiny::tags$details(
-        class = "kit-example",
-        open = if (has_dup || length(extra) > 0) NA,
-        shiny::tags$summary(
-          if (has_dup) {
-            # 原文：⚠ ID 檢查：有檔案的 ID 重複
-            "\u26a0 ID \u6aa2\u67e5\uff1a\u6709\u6a94\u6848\u7684 ID \u91cd\u8907"
-          } else if (length(extra) > 0) {
-            # 原文：⚠ ID 檢查：ID 多選了直欄，有人會配不起來
-            "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u6709\u4eba\u6703\u914d\u4e0d\u8d77\u4f86"
-          } else {
-            # 原文：ID 檢查：各檔的 ID 都不重複
-            "ID \u6aa2\u67e5\uff1a\u5404\u6a94\u7684 ID \u90fd\u4e0d\u91cd\u8907"
-          }
-        ),
-        if (length(extra) > 0) shiny::tags$p(class = "kit-hint", extra),
-        shiny::tags$div(class = "kit-table-scroll", kit_static_table(tbl)),
-        if (has_dup) {
-          shiny::tags$small(
-            class = "kit-hint",
-            # 原文：ID 重複時，同一個人在結果中會佔多橫列；重複很多時結果會暴增。
-            "ID \u91cd\u8907\u6642\uff0c\u540c\u4e00\u500b\u4eba\u5728\u7d50\u679c\u4e2d\u6703\u4f54\u591a\u6a6b\u5217\uff1b\u91cd\u8907\u5f88\u591a\u6642\u7d50\u679c\u6703\u66b4\u589e\u3002",
-            # 原文：請確認選的是每個人都不同的編號。
-            "\u8acb\u78ba\u8a8d\u9078\u7684\u662f\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u3002"
-          )
-        }
-      )
+      id_check_ui(dfs, names_shown, by_vars, id_cols)
     })
 
     tab <- kit_run_tab_server(
@@ -434,10 +398,77 @@ mod_join_server <- function(id, files, working, goto) {
   })
 }
 
+# 執行前的 ID 檢查（串接、流失樣本共用）：各檔 ID 的橫列數、不重複數、重複、空白，
+# 加上和執行時同一句的提醒：不像 ID（第 1 個檔案不重複的比例太低）、ID 多選了直欄、ID 重複
+# dfs：各檔原本的資料；id_cols：各檔自己的 ID 直欄（依序對應 by_vars）；
+# base_name：不像 ID 時怎麼稱呼第 1 個檔案（流失樣本用「前期」）
+id_check_ui <- function(dfs, names_shown, by_vars,
+                        id_cols = rep(list(by_vars), length(dfs)), base_name = names_shown[1]) {
+  tbl <- id_check_table(dfs, names_shown, by_vars, id_cols)
+  # 原文：重複的ID數
+  has_dup <- any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)
+  # 第 1 個檔案的 ID 不重複的比例太低（例如選到月齡）：執行時會停下來，這裡先說同一句
+  not_id <- tryCatch(not_id_check(dfs[[1]], id_cols[[1]], base_name), error = function(e) NULL)
+  # ID 選了好幾欄（例如 id＋sex），但多加的欄在各波不一樣：執行前就提醒（和完成後、停下來的同一句）
+  extra <- NULL
+  if (length(by_vars) >= 2) {
+    id_only <- purrr::map(seq_along(dfs), function(i) {
+      d <- dfs[[i]][id_cols[[i]]]
+      names(d) <- by_vars
+      d
+    })
+    extra <- tryCatch(extra_key_info(clean_keys(id_only, by_vars), by_vars), error = function(e) NULL)
+  }
+  extra_stop <- isTRUE(extra$stop)
+  extra_text <- if (!is.null(extra)) {
+    if (extra_stop) extra_key_stop_text(extra) else extra_key_warning_text(extra)
+  }
+  shiny::tags$details(
+    class = "kit-example",
+    open = if (has_dup || length(extra_text) > 0 || length(not_id) > 0) NA,
+    shiny::tags$summary(
+      if (length(not_id) > 0) {
+        # 原文：⚠ ID 檢查： | ＋ |  看起來不像 ID，執行時會停下來
+        paste0("\u26a0 ID \u6aa2\u67e5\uff1a", paste(id_cols[[1]], collapse = "\uff0b"), " \u770b\u8d77\u4f86\u4e0d\u50cf ID\uff0c\u57f7\u884c\u6642\u6703\u505c\u4e0b\u4f86")
+      } else if (extra_stop) {
+        # 原文：⚠ ID 檢查：ID 多選了直欄，一半以上的人配不起來，執行時會停下來
+        "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u4e00\u534a\u4ee5\u4e0a\u7684\u4eba\u914d\u4e0d\u8d77\u4f86\uff0c\u57f7\u884c\u6642\u6703\u505c\u4e0b\u4f86"
+      } else if (has_dup) {
+        # 原文：⚠ ID 檢查：有檔案的 ID 重複
+        "\u26a0 ID \u6aa2\u67e5\uff1a\u6709\u6a94\u6848\u7684 ID \u91cd\u8907"
+      } else if (length(extra_text) > 0) {
+        # 原文：⚠ ID 檢查：ID 多選了直欄，有人會配不起來
+        "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u6709\u4eba\u6703\u914d\u4e0d\u8d77\u4f86"
+      } else {
+        # 原文：ID 檢查：各檔的 ID 都不重複
+        "ID \u6aa2\u67e5\uff1a\u5404\u6a94\u7684 ID \u90fd\u4e0d\u91cd\u8907"
+      }
+    ),
+    if (length(not_id) > 0) shiny::tags$p(class = "kit-hint", not_id),
+    if (length(extra_text) > 0) shiny::tags$p(class = "kit-hint", extra_text),
+    shiny::tags$div(class = "kit-table-scroll", kit_static_table(tbl)),
+    if (has_dup && length(not_id) == 0) {
+      shiny::tags$small(
+        class = "kit-hint",
+        # 原文：ID 重複時，同一個人在結果中會佔多橫列；重複很多時結果會暴增。
+        "ID \u91cd\u8907\u6642\uff0c\u540c\u4e00\u500b\u4eba\u5728\u7d50\u679c\u4e2d\u6703\u4f54\u591a\u6a6b\u5217\uff1b\u91cd\u8907\u5f88\u591a\u6642\u7d50\u679c\u6703\u66b4\u589e\u3002",
+        # 原文：請確認選的是每個人都不同的編號。
+        "\u8acb\u78ba\u8a8d\u9078\u7684\u662f\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u3002"
+      )
+    }
+  )
+}
+
 # 「詳細核對」：結果下面那一排細節的一個（預設收起）
 kit_audit_detail <- function(...) {
   # 原文：詳細核對（進階）
   kit_detail("\u8a73\u7d30\u6838\u5c0d\uff08\u9032\u968e\uff09", ...)
+}
+
+# 串接方法給使用者看的說明，去掉括號裡的技術名稱：「全勤樣本：只保留每個波次都有出席的人」
+kit_join_method_plain <- function() {
+  # 原文：\\s*（[a-z]+ join）$
+  sub("\\s*\uff08[a-z]+ join\uff09$", "", names(KIT_JOIN_METHODS))
 }
 
 # 設定摘要用的串接方法簡稱：「全勤樣本」

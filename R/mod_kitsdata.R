@@ -51,8 +51,8 @@ mod_kitsdata_ui <- function(id) {
         "\u518d\u7528 tidyr::pivot_longer() \u628a\u984c\u76ee\u76f4\u6b04\u8f49\u6210 item_id\u3001item_score\uff0c\u6700\u5f8c\u63a5\u4e0a\u9818\u57df\u4e26\u5408\u4f75\u3002",
         # 原文：檢查都在寬資料上做；長格式在下載時每 5,000 橫列的寬資料轉一段、寫進 .csv.gz，不會整張放進記憶體。
         "\u6aa2\u67e5\u90fd\u5728\u5bec\u8cc7\u6599\u4e0a\u505a\uff1b\u9577\u683c\u5f0f\u5728\u4e0b\u8f09\u6642\u6bcf 5,000 \u6a6b\u5217\u7684\u5bec\u8cc7\u6599\u8f49\u4e00\u6bb5\u3001\u5beb\u9032 .csv.gz\uff0c\u4e0d\u6703\u6574\u5f35\u653e\u9032\u8a18\u61b6\u9ad4\u3002",
-        # 原文：visit_id 由 {cohort}_{subj_id}_{波次標籤} 組成；沒有波次標籤直欄時改用 wave_m。
-        "visit_id \u7531 {cohort}_{subj_id}_{\u6ce2\u6b21\u6a19\u7c64} \u7d44\u6210\uff1b\u6c92\u6709\u6ce2\u6b21\u6a19\u7c64\u76f4\u6b04\u6642\u6539\u7528 wave_m\u3002",
+        # 原文：visit_id 由 {cohort}_{subj_id}_{波次標籤} 組成（例如 S1_K001_1：世代 S1、孩子 K001、第 1 波）；沒有波次標籤直欄時改用 wave_m。
+        "visit_id \u7531 {cohort}_{subj_id}_{\u6ce2\u6b21\u6a19\u7c64} \u7d44\u6210\uff08\u4f8b\u5982 S1_K001_1\uff1a\u4e16\u4ee3 S1\u3001\u5b69\u5b50 K001\u3001\u7b2c 1 \u6ce2\uff09\uff1b\u6c92\u6709\u6ce2\u6b21\u6a19\u7c64\u76f4\u6b04\u6642\u6539\u7528 wave_m\u3002",
         # 原文：這一頁不把任何值改成 NA：疑似遺漏值代碼（值標籤是「遺漏值」「跳答」這類、
         "\u9019\u4e00\u9801\u4e0d\u628a\u4efb\u4f55\u503c\u6539\u6210 NA\uff1a\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u503c\u6a19\u7c64\u662f\u300c\u907a\u6f0f\u503c\u300d\u300c\u8df3\u7b54\u300d\u9019\u985e\u3001",
         # 原文：「遺漏值處理」的代碼、7777 以上、和分數明顯分開的值）要在第 3 步決定：
@@ -317,7 +317,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     # names、labels、dfs，以及 tf（每個檔案的整理，給「用 R 怎麼做」）
     stack_res <- shiny::reactive(if (is.null(stack)) NULL else stack$result())
     use_stack <- shiny::reactive(identical(input$source, "stack") && !is.null(stack_res()))
-    skip <- shiny::reactiveVal(character(0))   # 沒有勾的上傳檔案
+    skip <- shiny::reactiveVal(character(0))   # \u6c92\u6709\u52fe\u7684\u4e0a\u50b3\u6a94\u6848
     shiny::observeEvent(input$use_files, {
       skip(setdiff(files$keys(), input$use_files %||% character(0)))
     }, ignoreNULL = FALSE, ignoreInit = TRUE)
@@ -332,7 +332,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       list(keys = keys[on], names = files$names()[on], labels = files$labels()[on],
            dfs = working$data()[on], idx = which(on))
     })
-    tf_on <- shiny::reactiveVal(list())   # key → "pivot" 或 "wave_num"
+    tf_on <- shiny::reactiveVal(list())   # key \u2192 "pivot" \u6216 "wave_num"
     shiny::observeEvent(input$tf, {
       t <- input$tf
       on <- tf_on()
@@ -641,14 +641,25 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     wave_unit <- shiny::reactive(input$wave_unit %||% unit_default())
     output$wave_unit_note <- shiny::renderUI({
       if (identical(wave_unit(), "month")) return(NULL)
-      shiny::tags$small(
-        class = "kit-hint",
-        # 原文：作答檔的 wave_m 只放數字，單位不會寫進去。kitsUI 目前把 wave_m 當成月：
-        "\u4f5c\u7b54\u6a94\u7684 wave_m \u53ea\u653e\u6578\u5b57\uff0c\u55ae\u4f4d\u4e0d\u6703\u5beb\u9032\u53bb\u3002kitsUI \u76ee\u524d\u628a wave_m \u7576\u6210\u6708\uff1a",
-        # 原文：圖的時間軸、依 wave_m 借題庫參數的規則、age50 這類以月計算的結果，
-        "\u5716\u7684\u6642\u9593\u8ef8\u3001\u4f9d wave_m \u501f\u984c\u5eab\u53c3\u6578\u7684\u898f\u5247\u3001age50 \u9019\u985e\u4ee5\u6708\u8a08\u7b97\u7684\u7d50\u679c\uff0c",
-        # 原文：用年或波次序號時要自己換算或解讀。
-        "\u7528\u5e74\u6216\u6ce2\u6b21\u5e8f\u865f\u6642\u8981\u81ea\u5df1\u63db\u7b97\u6216\u89e3\u8b80\u3002"
+      shiny::tagList(
+        shiny::tags$small(
+          class = "kit-hint",
+          # 原文：作答檔的 wave_m 只放數字（例如 1、2、3），不記單位；選哪個單位，作答檔都一樣。
+          "\u4f5c\u7b54\u6a94\u7684 wave_m \u53ea\u653e\u6578\u5b57\uff08\u4f8b\u5982 1\u30012\u30013\uff09\uff0c\u4e0d\u8a18\u55ae\u4f4d\uff1b\u9078\u54ea\u500b\u55ae\u4f4d\uff0c\u4f5c\u7b54\u6a94\u90fd\u4e00\u6a23\u3002",
+          # 原文：時間點只是第幾波時選「波次序號」；時間點用年記（例如 2009、2011）時選「年」。
+          "\u6642\u9593\u9ede\u53ea\u662f\u7b2c\u5e7e\u6ce2\u6642\u9078\u300c\u6ce2\u6b21\u5e8f\u865f\u300d\uff1b\u6642\u9593\u9ede\u7528\u5e74\u8a18\uff08\u4f8b\u5982 2009\u30012011\uff09\u6642\u9078\u300c\u5e74\u300d\u3002"
+        ),
+        kit_detail(
+          # 原文：kitsUI 怎麼看 wave_m？
+          "kitsUI \u600e\u9ebc\u770b wave_m\uff1f",
+          shiny::tags$p(
+            class = "kit-hint",
+            # 原文：kitsUI 把 wave_m 當成月齡：圖的時間軸、用 wave_m 挑題目參數、以月計算的結果（例如幾個月大有一半孩子通過）
+            "kitsUI \u628a wave_m \u7576\u6210\u6708\u9f61\uff1a\u5716\u7684\u6642\u9593\u8ef8\u3001\u7528 wave_m \u6311\u984c\u76ee\u53c3\u6578\u3001\u4ee5\u6708\u8a08\u7b97\u7684\u7d50\u679c\uff08\u4f8b\u5982\u5e7e\u500b\u6708\u5927\u6709\u4e00\u534a\u5b69\u5b50\u901a\u904e\uff09",
+            # 原文：都照月來算。用年或波次序號時，看這些結果要自己換算。
+            "\u90fd\u7167\u6708\u4f86\u7b97\u3002\u7528\u5e74\u6216\u6ce2\u6b21\u5e8f\u865f\u6642\uff0c\u770b\u9019\u4e9b\u7d50\u679c\u8981\u81ea\u5df1\u63db\u7b97\u3002"
+          )
+        )
       )
     })
     output$visit_note <- shiny::renderUI({
@@ -679,9 +690,13 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     step1_msg <- shiny::reactiveVal(NULL)
     output$step1_problems <- shiny::renderUI({
       msg <- step1_msg()
-      if (length(msg) == 0) return(NULL)
-      # 原文：還差：
-      kit_problems(msg, head = "\u9084\u5dee\uff1a")
+      # 同一個孩子在不同檔案的世代不一樣：一直提醒（不擋「對，下一步」）
+      notes <- if (has_files()) step1()$notes
+      shiny::tagList(
+        # 原文：還差：
+        if (length(msg) > 0) kit_problems(msg, head = "\u9084\u5dee\uff1a"),
+        if (length(notes) > 0) kit_callout(warn = TRUE, notes)
+      )
     })
     shiny::observeEvent(cells(), step1_msg(NULL), ignoreInit = TRUE)
     shiny::observeEvent(input$ok1, {
@@ -1045,6 +1060,12 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       ))
     })
     shiny::observeEvent(input$ok2, {
+      if (!ok$s1) {
+        # 原文：先完成第 1 步：按第 1 步的「對，下一步」。
+        shiny::showNotification("\u5148\u5b8c\u6210\u7b2c 1 \u6b65\uff1a\u6309\u7b2c 1 \u6b65\u7684\u300c\u5c0d\uff0c\u4e0b\u4e00\u6b65\u300d\u3002", type = "warning")
+        open(1L)
+        return()
+      }
       if (counts()$n_cols == 0) {
         # 原文：還沒有挑題目：請上傳題目表，或用直欄名稱挑。
         shiny::showNotification("\u9084\u6c92\u6709\u6311\u984c\u76ee\uff1a\u8acb\u4e0a\u50b3\u984c\u76ee\u8868\uff0c\u6216\u7528\u76f4\u6b04\u540d\u7a31\u6311\u3002", type = "warning")
@@ -1285,9 +1306,22 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       state <- if (open() == k) "current" else if (k == 1 && ok$s1 || k == 2 && ok$s2 ||
                                                   k == 3 && open() == 0L) "done" else "locked"
       can_edit <- state == "done" && (k == 1 || ok$s1 && (k == 2 || ok$s2))
-      kit_step_head(k, title, state, summary = summary,
-                    edit_id = if (can_edit) ns(paste0("edit", k)),
-                    title_id = ns(paste0("steptitle", k)))
+      head <- kit_step_head(k, title, state, summary = summary,
+                            edit_id = if (can_edit) ns(paste0("edit", k)),
+                            title_id = ns(paste0("steptitle", k)))
+      if (state != "locked") return(head)
+      # kit_step_head() 鎖住時寫「先完成第 k-1 步」：第 1 步不能寫「第 0 步」，
+      # 第 3 步在第 1 步還沒確認時要寫第 1 步
+      need <- c(if (!ok$s1) 1L, if (!ok$s2) 2L)
+      need <- need[need < k]
+      q <- htmltools::tagQuery(head)$find(".kit-stepsum")
+      if (length(need) == 0) {
+        q$remove()
+      } else {
+        # 原文：先完成第  |  步
+        q$empty()$append(paste0("\u5148\u5b8c\u6210\u7b2c ", need[1], " \u6b65"))
+      }
+      q$allTags()
     }
     output$head1 <- shiny::renderUI(head_ui(
       # 原文：每個檔案是哪個世代、哪個波次

@@ -240,10 +240,8 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
       haven::zap_labels(data)
     }
     notes <- c(notes, paste0(
-      # 原文：CSV 本身不存標籤：變項標籤、數值標籤與自訂遺漏值寫在變項檔 
-      "CSV \u672c\u8eab\u4e0d\u5b58\u6a19\u7c64\uff1a\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\u5beb\u5728\u8b8a\u9805\u6a94 ", basename(dict_out),
-      # 原文：（labelled::generate_dictionary() 的格式），轉回 SAV 時一起上傳就能貼回去；資料檔裡自訂遺漏值已變成空白。
-      "\uff08labelled::generate_dictionary() \u7684\u683c\u5f0f\uff09\uff0c\u8f49\u56de SAV \u6642\u4e00\u8d77\u4e0a\u50b3\u5c31\u80fd\u8cbc\u56de\u53bb\uff1b\u8cc7\u6599\u6a94\u88e1\u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\u3002"
+      # 原文：標籤存在變項檔  | ，轉回 SAV 時和資料檔一起上傳就能貼回去。
+      "\u6a19\u7c64\u5b58\u5728\u8b8a\u9805\u6a94 ", basename(dict_out), "\uff0c\u8f49\u56de SAV \u6642\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u5c31\u80fd\u8cbc\u56de\u53bb\u3002"
     ))
   }
   if (target == "sav") {
@@ -281,7 +279,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
 #' @param labels_as_text SAV 轉 CSV 時，數值標籤是否轉成文字（haven::as_factor()）；
 #'   預設保留代碼
 #' @param dict CSV 轉 SAV 時的變項檔：list(path, name)；NULL 表示不貼標籤
-#' @return list(name, out_name, out_path, nrow, ncol, size_before, size_after, notes,
+#' @return list(name, out_name, warnings, out_path, nrow, ncol, size_before, size_after, notes,
 #'   code_cells, dict_name, dict_path)；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
 #' @noRd
 convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, dict = NULL) {
@@ -310,6 +308,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
   list(
     name = name,
     out_name = out_name,
+    warnings = convert_shape_warnings(info$nrow, info$ncol),
     out_path = out,
     nrow = info$nrow,
     ncol = info$ncol,
@@ -319,6 +318,27 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
     code_cells = info$code_cells %||% 0L,
     dict_name = if (!is.null(info$dict_path)) basename(info$dict_path),
     dict_path = info$dict_path
+  )
+}
+
+#' 檔案看起來不像資料檔：沒有資料橫列，或只有 1 個直欄（例如只寫了一行字的 CSV）
+#' @return 一句提醒（沒有問題時 character(0)）
+#' @noRd
+convert_shape_warnings <- function(nrow, ncol) {
+  no_rows <- isTRUE(nrow == 0)
+  one_col <- isTRUE(ncol <= 1)
+  if (!no_rows && !one_col) return(character(0))
+  paste0(
+    # 原文：這個檔案
+    "\u9019\u500b\u6a94\u6848",
+    # 原文：只有  |  個直欄
+    if (one_col) paste0("\u53ea\u6709 ", kit_num(ncol), " \u500b\u76f4\u6b04"),
+    # 原文：、
+    if (one_col && no_rows) "\u3001",
+    # 原文：沒有資料橫列（只有直欄名稱那一列）
+    if (no_rows) "\u6c92\u6709\u8cc7\u6599\u6a6b\u5217\uff08\u53ea\u6709\u76f4\u6b04\u540d\u7a31\u90a3\u4e00\u5217\uff09",
+    # 原文：，看起來不像資料檔。請確認選對了檔案；CSV 的第一個橫列要是直欄名稱，直欄之間用逗號分開。
+    "\uff0c\u770b\u8d77\u4f86\u4e0d\u50cf\u8cc7\u6599\u6a94\u3002\u8acb\u78ba\u8a8d\u9078\u5c0d\u4e86\u6a94\u6848\uff1bCSV \u7684\u7b2c\u4e00\u500b\u6a6b\u5217\u8981\u662f\u76f4\u6b04\u540d\u7a31\uff0c\u76f4\u6b04\u4e4b\u9593\u7528\u9017\u865f\u5206\u958b\u3002"
   )
 }
 

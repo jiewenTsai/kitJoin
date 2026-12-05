@@ -181,7 +181,45 @@ kits_step1_spec <- function(dfs, file_names, cells) {
     }
   }
   problems <- c(problems, kits_typed_problems(file_names, typed))
-  list(cohort = cohort, map = map, per_file = per_file, typed = typed, problems = unique(problems))
+  notes <- if (length(problems) == 0) kits_cohort_split_note(dfs, file_names, cohort, map, per_file)
+  list(cohort = cohort, map = map, per_file = per_file, typed = typed, problems = unique(problems),
+       notes = notes)
+}
+
+#' 同一個孩子在不同檔案的世代不一樣（例如三波各填 S1、S2、S1）：提醒，不擋
+#'
+#' 同一批追蹤的孩子，世代通常每個檔案都一樣；不一樣時作答檔裡同一個孩子會分成兩個世代。
+#' 世代是檔案裡的直欄時用那一欄的值；孩子編號要每個檔案都對應到直欄才檢查。
+#' @return 一句提醒（沒有問題時是 character(0)）
+#' @noRd
+kits_cohort_split_note <- function(dfs, file_names, cohort, map, per_file) {
+  pairs <- purrr::pmap(list(dfs, cohort, seq_along(dfs)), function(df, coh, i) {
+    id_col <- kits_file_map(map, per_file, i)$subj_id %||% ""
+    if (!nzchar(id_col) || !id_col %in% names(df)) return(NULL)
+    coh_val <- if (identical(coh$type, "column")) kits_id_text(df[[coh$value]]) else rep(coh$value, nrow(df))
+    data.frame(id = kits_id_text(df[[id_col]]), cohort = as.character(coh_val), file = i,
+               stringsAsFactors = FALSE)
+  })
+  if (any(vapply(pairs, is.null, logical(1)))) return(character(0))
+  all <- do.call(rbind, pairs)
+  all <- all[!is.na(all$id) & nzchar(all$id) & !is.na(all$cohort), , drop = FALSE]
+  if (nrow(all) == 0) return(character(0))
+  pair <- all[!duplicated(all[c("id", "cohort")]), , drop = FALSE]
+  split_ids <- unique(pair$id[duplicated(pair$id)])
+  if (length(split_ids) == 0) return(character(0))
+  first <- pair[pair$id == split_ids[1], , drop = FALSE]
+  # 原文：在  |  是 
+  where <- paste0("\u5728 ", file_names[first$file], " \u662f ", first$cohort)
+  paste0(
+    # 原文：同一個孩子在不同檔案的世代不一樣：
+    "\u540c\u4e00\u500b\u5b69\u5b50\u5728\u4e0d\u540c\u6a94\u6848\u7684\u4e16\u4ee3\u4e0d\u4e00\u6a23\uff1a", split_ids[1], " ",
+    # 原文：、
+    paste(utils::head(where, 3), collapse = "\u3001"),
+    # 原文：（共  |  個孩子）。
+    "\uff08\u5171 ", length(split_ids), " \u500b\u5b69\u5b50\uff09\u3002",
+    # 原文：同一批一起追蹤的孩子，每個檔案的世代要填一樣的（例如都填 S1）；不一樣的話，作答檔裡同一個孩子會分成兩個世代。
+    "\u540c\u4e00\u6279\u4e00\u8d77\u8ffd\u8e64\u7684\u5b69\u5b50\uff0c\u6bcf\u500b\u6a94\u6848\u7684\u4e16\u4ee3\u8981\u586b\u4e00\u6a23\u7684\uff08\u4f8b\u5982\u90fd\u586b S1\uff09\uff1b\u4e0d\u4e00\u6a23\u7684\u8a71\uff0c\u4f5c\u7b54\u6a94\u88e1\u540c\u4e00\u500b\u5b69\u5b50\u6703\u5206\u6210\u5169\u500b\u4e16\u4ee3\u3002"
+  )
 }
 
 # 單位的短名稱（摘要用）
@@ -653,7 +691,7 @@ kits_col_stems <- function(cols) {
     for (b in unique(base)) {
       i <- which(base == b)
       padded <- length(i) > 1 && length(unique(nchar(num[i]))) == 1 && any(startsWith(num[i], "0"))
-      plain <- length(i) > 1 && !grepl("[0-9]", b)   # q1、q2、item10（開頭沒有數字）
+      plain <- length(i) > 1 && !grepl("[0-9]", b)   # q1\u3001q2\u3001item10\uff08\u958b\u982d\u6c92\u6709\u6578\u5b57\uff09
       if ((padded || plain) && nzchar(b)) stem[rest[i]] <- b
     }
   }

@@ -143,7 +143,7 @@ codebook_table <- function(df) {
       "\u578b\u5225" = type,
       # SPSS 的測量水準（讀 SAV 時記下的；其他檔案是空白）
       # 原文：測量水準
-      "\u6e2c\u91cf\u6c34\u6e96" = if (is.na(col_measure(x))) "" else SAV_MEASURE_ZH[[col_measure(x)]],
+      "\u6e2c\u91cf\u6c34\u6e96" = if (is.na(col_measure_out(x))) "" else SAV_MEASURE_ZH[[col_measure_out(x)]],
       # 原文：數值標籤
       "\u6578\u503c\u6a19\u7c64" = if (length(labels) > 0) {
         # 原文：；
@@ -305,9 +305,9 @@ write_kit_sav <- function(df, file) {
   original <- names(df)
   names(df) <- kit_sav_safe_names(names(df))
   # 測量水準：haven 寫完後再寫回去（讀進來時掛在欄上的 attr "measure"）
-  measures <- purrr::map_chr(df, col_measure)
-  # 文字欄在 SPSS 不能是尺度（例如疊加時數字和文字混在一起、統一成文字的欄）
-  measures[purrr::map_lgl(df, is.character) & measures %in% "scale"] <- "nominal"
+  # 文字欄在 SPSS 不能是尺度（例如疊加時數字和文字混在一起、統一成文字的欄）；
+  # 有數值標籤的二分代碼（1 男 2 女）寫成名義（col_measure_out()）
+  measures <- purrr::map_chr(df, col_measure_out)
   haven::write_sav(df, file)
   if (sav_readable(file)) {
     sav_write_measures(file, measures)

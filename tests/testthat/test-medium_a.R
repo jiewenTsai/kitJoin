@@ -29,7 +29,7 @@ test_that("1. 篩選與摘要有下一步：到橫向資料串接，沒篩選時
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = ma_up_df(paths))
     html <- output[["filter-next_step"]]$html
-    expect_match(html, "下一步：橫向資料串接")
+    expect_match(html, "並排：橫向資料串接")
     expect_match(html, "選用")
   })
   expect_match(as.character(mod_filter_ui("f")), "f-next_step")
@@ -45,16 +45,16 @@ test_that("2. 上傳頁：遺漏值處理做完就不再建議先去；只列兩
     expect_match(html, "下一步：遺漏值處理")
     expect_match(html, "<details")
     expect_match(html, "其他用途")
-    # 收起來之前只有兩項
+    # 收起來之前只有三項：遺漏值處理，加上並排、疊起來兩條路（第三輪）
     shown <- sub("<details.*", "", html)
-    expect_equal(lengths(regmatches(shown, gregexpr("<li>", shown))), 2L)
+    expect_equal(lengths(regmatches(shown, gregexpr("<li>", shown))), 3L)
     session$setInputs(`missing-na_mode` = "labels", `missing-keywords` = kit_na_label_keywords_default(),
                       `missing-use_downstream` = TRUE)
     session$setInputs(`missing-run` = 1)
     html <- output[["upload-next_step"]]$html
     expect_no_match(html, "建議先到")
     expect_match(html, "處理好")
-    expect_match(html, "下一步：橫向資料串接")
+    expect_match(html, "並排：橫向資料串接")
   })
 })
 

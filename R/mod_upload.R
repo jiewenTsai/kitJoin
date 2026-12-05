@@ -339,8 +339,8 @@ mod_upload_server <- function(id, goto) {
     })
     output$status <- shiny::renderUI(kit_status_ui(status()))
 
-    # 最下面的「下一步」：資料裡有遺漏值代碼、還沒處理時建議先到 ②；2 個以上的檔案時到 ③。
-    # 只列最可能用到的兩項，其他的收在「其他用途」裡
+    # 最下面的「下一步」：資料裡有遺漏值代碼、還沒處理時建議先到 ②；2 個以上的檔案時
+    # 「並排」（橫向資料串接）和「疊起來」（直向波次疊加）一樣列出來。其他的收在「其他用途」裡
     has_codes <- shiny::reactive({
       count_code_cells(
         purrr::map(records(), "data"),
@@ -353,10 +353,16 @@ mod_upload_server <- function(id, goto) {
       src <- session$userData$kit_missing_source
       is.function(src) && identical(src(), "na")
     })
-    need_missing <- shiny::reactive(has_codes() && !missing_done())
+    # ② 已處理、但沒有勾選「後面的分頁使用處理後的資料」：不要再說「建議先到」，說沒有勾選
+    missing_unticked <- shiny::reactive({
+      p <- session$userData$kit_missing_processed
+      !missing_done() && is.function(p) && isTRUE(p())
+    })
+    need_missing <- shiny::reactive(has_codes() && !missing_done() && !missing_unticked())
+    # 主要按鈕：要先處理遺漏值時到 ②；2 個以上的檔案時是「並排」「疊起來」兩個按鈕
     next_target <- shiny::reactive({
       n <- length(records())
-      if (n == 0) NULL else if (need_missing()) "missing" else if (n >= 2) "join"
+      if (n == 0) NULL else if (need_missing()) "missing" else if (n >= 2) "combine"
     })
     output$next_step <- shiny::renderUI({
       n <- length(records())
@@ -373,14 +379,16 @@ mod_upload_server <- function(id, goto) {
           # 原文：遺漏值代碼已在  | 遺漏值處理 |  處理好，後面的分頁會用處理後的資料
           "\u907a\u6f0f\u503c\u4ee3\u78bc\u5df2\u5728 ", link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), " \u8655\u7406\u597d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u6703\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599"
         ),
+        missing_unticked = shiny::tags$li(
+          # 原文：「遺漏值處理」已處理，但沒有勾選「後面的分頁使用處理後的資料」，後面的分頁還是用原始資料 → 
+          "\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u9084\u662f\u7528\u539f\u59cb\u8cc7\u6599 \u2192 ",
+          # 原文：回「遺漏值處理」勾選 | （不用重新執行）
+          link("goto_missing", "\u56de\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u52fe\u9078"), "\uff08\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff09"
+        ),
         missing_one = shiny::tags$li(
           # 原文：只改遺漏值代碼 → 到  | 遺漏值處理 | ，處理後直接下載
           "\u53ea\u6539\u907a\u6f0f\u503c\u4ee3\u78bc \u2192 \u5230 ", link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), "\uff0c\u8655\u7406\u5f8c\u76f4\u63a5\u4e0b\u8f09"
         ),
-        # 原文：要「每人一個橫列、各波變項並排」→ 到  | 橫向資料串接
-        join = shiny::tags$li("\u8981\u300c\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\u3001\u5404\u6ce2\u8b8a\u9805\u4e26\u6392\u300d\u2192 \u5230 ", link("goto_join", "\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5")),
-        # 原文：要「每人每波一個橫列」→ 到  | 直向波次疊加
-        stack = shiny::tags$li("\u8981\u300c\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\u300d\u2192 \u5230 ", link("goto_stack", "\u76f4\u5411\u6ce2\u6b21\u758a\u52a0")),
         # 原文：只要部分橫列或直欄、看各組平均數 → 到  | 篩選與摘要
         filter = shiny::tags$li("\u53ea\u8981\u90e8\u5206\u6a6b\u5217\u6216\u76f4\u6b04\u3001\u770b\u5404\u7d44\u5e73\u5747\u6578 \u2192 \u5230 ", link("goto_filter", "\u7be9\u9078\u8207\u6458\u8981")),
         # 原文：要標記誰在後期沒有繼續參加 → 到  | 流失樣本
@@ -390,22 +398,29 @@ mod_upload_server <- function(id, goto) {
         # 原文：要長轉寬或寬轉長 → 到  | 長/寬格式轉換
         reshape = shiny::tags$li("\u8981\u9577\u8f49\u5bec\u6216\u5bec\u8f49\u9577 \u2192 \u5230 ", link("goto_reshape", "\u9577/\u5bec\u683c\u5f0f\u8f49\u63db"))
       )
+      missing_item <- if (need_missing()) {
+        "missing"
+      } else if (missing_unticked()) {
+        "missing_unticked"
+      } else if (missing_done()) {
+        "missing_done"
+      }
       main <- if (n == 1) {
-        c(if (need_missing()) "missing" else if (missing_done()) "missing_done" else "missing_one",
-          "kitsdata")
+        c(missing_item %||% "missing_one", "kitsdata")
       } else {
-        c(if (need_missing()) "missing" else if (missing_done()) "missing_done", "join",
-          if (!need_missing() && !missing_done()) "stack")
+        missing_item
       }
       others <- if (n == 1) {
         c("reshape", "filter")
       } else {
-        setdiff(c("stack", "filter", "attrition", "kitsdata", "reshape"), main)
+        c("filter", "attrition", "kitsdata", "reshape")
       }
       uses <- shiny::tagList(
         # 原文：已加入 1 個檔案。可以用： | 接下來可以：
         shiny::tags$strong(if (n == 1) "\u5df2\u52a0\u5165 1 \u500b\u6a94\u6848\u3002\u53ef\u4ee5\u7528\uff1a" else "\u63a5\u4e0b\u4f86\u53ef\u4ee5\uff1a"),
-        shiny::tags$ul(unname(item[main])),
+        if (length(main) > 0) shiny::tags$ul(unname(item[main])),
+        # 2 個以上的檔案：並排、疊起來兩條路一樣列出來（ui_helpers.R）
+        if (n >= 2) kit_combine_choices(ns),
         shiny::tags$details(
           class = "kit-example",
           # 原文：其他用途
@@ -418,11 +433,10 @@ mod_upload_server <- function(id, goto) {
       target <- next_target()
       kit_next_step(
         text = uses,
-        button_id = if (!is.null(target)) ns("go_next"),
+        button_id = if (identical(target, "missing")) ns("go_next"),
         # 原文：下一步：遺漏值處理
-        label = switch(target %||% "", missing = "\u4e0b\u4e00\u6b65\uff1a\u907a\u6f0f\u503c\u8655\u7406",
-                       # 原文：下一步：橫向資料串接
-                       join = "\u4e0b\u4e00\u6b65\uff1a\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5", NULL)
+        label = "\u4e0b\u4e00\u6b65\uff1a\u907a\u6f0f\u503c\u8655\u7406",
+        button = if (identical(target, "combine")) kit_combine_buttons(ns)
       )
     })
     # 資料裡找到的遺漏值代碼（「8888 不適用、9999 未填答」）；找不到時用 9999 當例子
@@ -435,9 +449,10 @@ mod_upload_server <- function(id, goto) {
       if (nzchar(found)) paste0("\u4f8b\u5982 ", found) else "\u4f8b\u5982 9999\uff0c\u6216\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u7684\u503c"
     }
     shiny::observeEvent(input$go_next, {
-      target <- next_target()
-      if (!is.null(target)) goto(target)
+      if (identical(next_target(), "missing")) goto("missing")
     })
+    shiny::observeEvent(input$go_join, goto("join"))
+    shiny::observeEvent(input$go_stack, goto("stack"))
     for (tab in c("missing", "filter", "join", "stack", "attrition", "kitsdata", "reshape")) {
       local({
         target <- tab

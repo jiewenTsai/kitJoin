@@ -16,21 +16,21 @@ KITS_COLUMNS <- tibble::tribble(
   "visit_id", "c", TRUE, "map", "\u5217\u6b21\u7de8\u865f\uff1a\u4e00\u500b\u5b69\u5b50\u7684\u4e00\u500b\u6ce2\u6b21\u4e00\u500b\u7de8\u865f\u3002\u5169\u500b\u4e16\u4ee3\u4e0d\u80fd\u91cd\u8907\u3002",
   # 原文：孩子編號：同一個孩子的各波次相同。
   "subj_id", "c", FALSE, "map", "\u5b69\u5b50\u7de8\u865f\uff1a\u540c\u4e00\u500b\u5b69\u5b50\u7684\u5404\u6ce2\u6b21\u76f8\u540c\u3002",
-  # 原文：世代，例如 M03、M36（第 1 步）。
-  "cohort", "c", TRUE, "cohort", "\u4e16\u4ee3\uff0c\u4f8b\u5982 M03\u3001M36\uff08\u7b2c 1 \u6b65\uff09\u3002",
-  # 原文：性別，例如 boy、girl。
-  "sex", "c", FALSE, "map", "\u6027\u5225\uff0c\u4f8b\u5982 boy\u3001girl\u3002",
+  # 原文：世代，例如 S1（第 1 步）。
+  "cohort", "c", TRUE, "cohort", "\u4e16\u4ee3\uff0c\u4f8b\u5982 S1\uff08\u7b2c 1 \u6b65\uff09\u3002",
+  # 原文：性別，照檔案裡的值寫，例如 1、2（SPSS 的代碼）或 男、女（第 1 步的「還有…」）。
+  "sex", "c", FALSE, "map", "\u6027\u5225\uff0c\u7167\u6a94\u6848\u88e1\u7684\u503c\u5beb\uff0c\u4f8b\u5982 1\u30012\uff08SPSS \u7684\u4ee3\u78bc\uff09\u6216 \u7537\u3001\u5973\uff08\u7b2c 1 \u6b65\u7684\u300c\u9084\u6709\u2026\u300d\uff09\u3002",
   "wave_m", "d", TRUE, "map",
-  # 原文：時間點（波次）的數字，例如 3、6、12；單位在第 1 步選（KIT 是施測月齡）。
-  "\u6642\u9593\u9ede\uff08\u6ce2\u6b21\uff09\u7684\u6578\u5b57\uff0c\u4f8b\u5982 3\u30016\u300112\uff1b\u55ae\u4f4d\u5728\u7b2c 1 \u6b65\u9078\uff08KIT \u662f\u65bd\u6e2c\u6708\u9f61\uff09\u3002",
+  # 原文：時間點（波次）的數字，例如 1、2、3（波次序號）或 3、6、12（月齡）；單位在第 1 步選。
+  "\u6642\u9593\u9ede\uff08\u6ce2\u6b21\uff09\u7684\u6578\u5b57\uff0c\u4f8b\u5982 1\u30012\u30013\uff08\u6ce2\u6b21\u5e8f\u865f\uff09\u6216 3\u30016\u300112\uff08\u6708\u9f61\uff09\uff1b\u55ae\u4f4d\u5728\u7b2c 1 \u6b65\u9078\u3002",
   # 原文：實際月齡。題目表的通過年齡要用它。
   "age_m", "d", FALSE, "map", "\u5be6\u969b\u6708\u9f61\u3002\u984c\u76ee\u8868\u7684\u901a\u904e\u5e74\u9f61\u8981\u7528\u5b83\u3002",
   # 原文：題號，例如 lana01（題目直欄的直欄名稱）。
   "item_id", "c", TRUE, "items", "\u984c\u865f\uff0c\u4f8b\u5982 lana01\uff08\u984c\u76ee\u76f4\u6b04\u7684\u76f4\u6b04\u540d\u7a31\uff09\u3002",
   # 原文：得分：0、1、2…（題目直欄的值；沒有作答的題不放）。
   "item_score", "i", TRUE, "items", "\u5f97\u5206\uff1a0\u30011\u30012\u2026\uff08\u984c\u76ee\u76f4\u6b04\u7684\u503c\uff1b\u6c92\u6709\u4f5c\u7b54\u7684\u984c\u4e0d\u653e\uff09\u3002",
-  # 原文：領域，例如 lan、motor、cog（第 2 步）。
-  "domain", "c", TRUE, "items", "\u9818\u57df\uff0c\u4f8b\u5982 lan\u3001motor\u3001cog\uff08\u7b2c 2 \u6b65\uff09\u3002"
+  # 原文：領域，例如 distress（第 3 步的題目表）。
+  "domain", "c", TRUE, "items", "\u9818\u57df\uff0c\u4f8b\u5982 distress\uff08\u7b2c 3 \u6b65\u7684\u984c\u76ee\u8868\uff09\u3002"
 )
 
 # 「2. 對應欄位」的列：kits 的欄（from = map）加上波次標籤（wave，不會輸出，只用來組 visit_id）
@@ -59,10 +59,10 @@ KITS_MAP_ROWS <- dplyr::bind_rows(
 
 KITS_MAP_FIELDS <- stats::setNames(KITS_MAP_ROWS$meaning, KITS_MAP_ROWS$field)
 
-# wave_m 的單位（只影響畫面上的說明；作答檔只有數字）。KIT 是施測月齡
+# wave_m 的單位（只影響畫面上的說明；作答檔只有數字）。月 = 施測月齡
 KITS_WAVE_UNITS <- c(
-  # 原文：月（KIT：施測月齡） | 年 | 波次序號（1、2、3…）
-  "\u6708\uff08KIT\uff1a\u65bd\u6e2c\u6708\u9f61\uff09" = "month", "\u5e74" = "year", "\u6ce2\u6b21\u5e8f\u865f\uff081\u30012\u30013\u2026\uff09" = "index",
+  # 原文：月（施測月齡） | 年 | 波次序號（1、2、3…）
+  "\u6708\uff08\u65bd\u6e2c\u6708\u9f61\uff09" = "month", "\u5e74" = "year", "\u6ce2\u6b21\u5e8f\u865f\uff081\u30012\u30013\u2026\uff09" = "index",
   # 原文：其他
   "\u5176\u4ed6" = "other"
 )

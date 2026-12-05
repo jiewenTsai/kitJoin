@@ -70,6 +70,9 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   }
 
   check_join_id_unique(dfs[[1]], by_vars, names_shown[1])
+  # ID 多選了直欄（例如 id＋sex）、配得起來的人少了一半以上：停下來，請只選第一欄
+  extra <- extra_key_info(dfs, by_vars)
+  if (isTRUE(extra$stop)) kit_abort(extra_key_stop_text(extra))
   check_join_size(dfs, by_vars, method, names_shown, confirm_large)
 
   suffixed <- purrr::map2(dfs, wave_labels, function(df, w) {
@@ -98,7 +101,9 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   }
 
   stats <- join_stats(dfs, by_vars, method, result)
-  summary <- join_plain_summary(stats, names_shown, method, result)
+  # ID 組合對不上（id 相同、sex 不同）：「沒有納入」的人其實在第一個檔案，只是 ID 組合不一樣
+  id_mismatch <- !is.null(extra)
+  summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch)
   # 核對（逐步合併的欄數）照加後綴的結果算；不分波次的欄位最後才合成一欄
   if (length(constant_cols) > 0) {
     merged <- merge_constant_cols(result, constant_cols, join_suffix(wave_labels), by_vars)
@@ -111,8 +116,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     result = result,
     audit = join_audit_tables(stats, steps, names_shown, method),
     summary = summary,
-    people = join_people_table(stats, names_shown, method),
-    warnings = c(extra_key_warning(dfs, by_vars), dup_key_warnings(stats, names_shown), warnings),
+    people = join_people_table(stats, names_shown, method, id_mismatch),
+    warnings = c(if (id_mismatch) extra_key_warning_text(extra), dup_key_warnings(stats, names_shown), warnings),
     notes = notes
   )
 }
@@ -126,14 +131,34 @@ check_join_id_unique <- function(df, by_vars, name_shown) {
   ok <- keys[!is.na(keys)]
   n_unique <- length(unique(ok))
   if (length(ok) == 0 || n_unique / length(ok) >= KIT_ID_MIN_UNIQUE) return(invisible(TRUE))
-  kit_abort(
+  kit_abort(not_id_message(name_shown, by_vars, length(ok), n_unique))
+}
+
+#' ID 不重複的比例太低（例如選到出生月齡）時的說明；執行前的 ID 檢查和執行時用同一句
+#'
+#' @param name_shown 檔案的稱呼（「t1（w1.sav）」或「前期」）
+#' @return 一句話
+#' @noRd
+not_id_message <- function(name_shown, by_vars, n_rows, n_unique) {
+  paste0(
     # 原文：的  | ＋ |  有  |  橫列，卻只有 
-    name_shown, "\u7684 ", paste(by_vars, collapse = "\uff0b"), " \u6709 ", kit_num(length(ok)), " \u6a6b\u5217\uff0c\u537b\u53ea\u6709 ", kit_num(n_unique),
+    name_shown, "\u7684 ", paste(by_vars, collapse = "\uff0b"), " \u6709 ", kit_num(n_rows), " \u6a6b\u5217\uff0c\u537b\u53ea\u6709 ", kit_num(n_unique),
     # 原文： 種值，看起來不是用來辨識每個人的 ID（例如出生年、權數）。
     " \u7a2e\u503c\uff0c\u770b\u8d77\u4f86\u4e0d\u662f\u7528\u4f86\u8fa8\u8b58\u6bcf\u500b\u4eba\u7684 ID\uff08\u4f8b\u5982\u51fa\u751f\u5e74\u3001\u6b0a\u6578\uff09\u3002",
     # 原文：請改選每個人都不同的編號直欄。
     "\u8acb\u6539\u9078\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u76f4\u6b04\u3002"
   )
+}
+
+#' 執行前的檢查：基準檔（串接的第 1 個檔案、流失的前期）的 ID 像不像 ID
+#' @return 和執行時停下來同一句話；沒問題時 NULL
+#' @noRd
+not_id_check <- function(df, by_vars, name_shown) {
+  keys <- key_strings(df, by_vars)
+  ok <- keys[!is.na(keys)]
+  n_unique <- length(unique(ok))
+  if (length(ok) == 0 || n_unique / length(ok) >= KIT_ID_MIN_UNIQUE) return(NULL)
+  not_id_message(name_shown, by_vars, length(ok), n_unique)
 }
 
 #' 加了波次後綴的直欄，變項標籤也加上波次：「情緒題1」→「情緒題1（t2）」
@@ -292,7 +317,12 @@ merge_constant_cols <- function(df, cols, suffixes, by_vars) {
           paste0("\uff08\u4f8b\u5982 ", paste(ids, collapse = "\u3001"), if (sum(differ) > length(ids)) "\u2026", "\uff09")
         },
         # 原文：，結果取最早有值的那一波。
-        "\uff0c\u7d50\u679c\u53d6\u6700\u65e9\u6709\u503c\u7684\u90a3\u4e00\u6ce2\u3002"
+        "\uff0c\u7d50\u679c\u53d6\u6700\u65e9\u6709\u503c\u7684\u90a3\u4e00\u6ce2\u3002",
+        # 後面幾波的值不會出現在結果裡：列出直欄名稱，請使用者確認
+        # 原文：、 |  和最早那一波不一樣的值沒有留在結果裡。
+        paste(wide[-1], collapse = "\u3001"), " \u548c\u6700\u65e9\u90a3\u4e00\u6ce2\u4e0d\u4e00\u6a23\u7684\u503c\u6c92\u6709\u7559\u5728\u7d50\u679c\u88e1\u3002",
+        # 原文：如果  |  每一波本來就會變（例如量表題），請在「不分波次的直欄」取消勾選它，每一波各留一個直欄。
+        "\u5982\u679c ", col, " \u6bcf\u4e00\u6ce2\u672c\u4f86\u5c31\u6703\u8b8a\uff08\u4f8b\u5982\u91cf\u8868\u984c\uff09\uff0c\u8acb\u5728\u300c\u4e0d\u5206\u6ce2\u6b21\u7684\u76f4\u6b04\u300d\u53d6\u6d88\u52fe\u9078\u5b83\uff0c\u6bcf\u4e00\u6ce2\u5404\u7559\u4e00\u500b\u76f4\u6b04\u3002"
       ))
     }
     first <- vals[[1]]
@@ -751,8 +781,10 @@ join_stats <- function(dfs, by_vars, method, result) {
 
 #' 狀態框裡的重點：誰被留下（整體一兩句；各檔案的人數在 join_people_table()）
 #' @return 字元向量，每個元素一句
+#' @param id_mismatch ID 多選了直欄、有人 ID 組合對不上（extra_key_info()）：
+#'   沒有納入的人不一定不在第一個檔案，改說「ID 組合對不上」
 #' @noRd
-join_plain_summary <- function(stats, names_shown, method, result) {
+join_plain_summary <- function(stats, names_shown, method, result, id_mismatch = FALSE) {
   sets <- stats$key_sets
   first <- names_shown[1]
   n <- kit_num
@@ -769,18 +801,36 @@ join_plain_summary <- function(stats, names_shown, method, result) {
         # 原文： 人每個檔案都有資料；在某一波沒有資料的人，那一波的直欄是空白
         " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff1b\u5728\u67d0\u4e00\u6ce2\u6c92\u6709\u8cc7\u6599\u7684\u4eba\uff0c\u90a3\u4e00\u6ce2\u7684\u76f4\u6b04\u662f\u7a7a\u767d",
         # 原文：。另有  |  人不在  | ，依「向後追蹤樣本」沒有納入
-        if (extra > 0) paste0("\u3002\u53e6\u6709 ", n(extra), " \u4eba\u4e0d\u5728 ", first, "\uff0c\u4f9d\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u6c92\u6709\u7d0d\u5165"),
+        if (extra > 0 && !id_mismatch) paste0("\u3002\u53e6\u6709 ", n(extra), " \u4eba\u4e0d\u5728 ", first, "\uff0c\u4f9d\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u6c92\u6709\u7d0d\u5165"),
+        # 原文：。另有  |  個 ID 組合和  |  對不上（見上方 ID 的提醒），沒有納入
+        if (extra > 0 && id_mismatch) paste0("\u3002\u53e6\u6709 ", n(extra), " \u500b ID \u7d44\u5408\u548c ", first, " \u5c0d\u4e0d\u4e0a\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\uff0c\u6c92\u6709\u7d0d\u5165"),
         # 原文：。
         "\u3002"
       )
     },
-    inner_join = paste0(
+    inner_join = if (id_mismatch) {
+      paste0(
+        # 原文：共有  |  人在每個檔案都有資料，結果只保留這些人；
+        "\u5171\u6709 ", n(stats$n_in_all), " \u4eba\u5728\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u7d50\u679c\u53ea\u4fdd\u7559\u9019\u4e9b\u4eba\uff1b",
+        # 原文：其他  |  個 ID 組合不是每個檔案都有，沒有納入；
+        "\u5176\u4ed6 ", n(stats$n_in_any - stats$n_in_all), " \u500b ID \u7d44\u5408\u4e0d\u662f\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u6c92\u6709\u7d0d\u5165\uff1b",
+        # 原文：其中有些人其實每個檔案都有，只是 ID 組合對不上（見上方 ID 的提醒）。
+        "\u5176\u4e2d\u6709\u4e9b\u4eba\u5176\u5be6\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u53ea\u662f ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\u3002"
+      )
+    } else paste0(
       # 原文：共有  |  人在每個檔案都有資料，結果只保留這些人；
       "\u5171\u6709 ", n(stats$n_in_all), " \u4eba\u5728\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff0c\u7d50\u679c\u53ea\u4fdd\u7559\u9019\u4e9b\u4eba\uff1b",
       # 原文：其他  |  人因為不是每個檔案都有而沒有納入。
       "\u5176\u4ed6 ", n(stats$n_in_any - stats$n_in_all), " \u4eba\u56e0\u70ba\u4e0d\u662f\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u800c\u6c92\u6709\u7d0d\u5165\u3002"
     ),
-    full_join = paste0(
+    full_join = if (id_mismatch) {
+      paste0(
+        # 原文：所有檔案合計出現過  |  個 ID 組合，全部保留；其中 
+        "\u6240\u6709\u6a94\u6848\u5408\u8a08\u51fa\u73fe\u904e ", n(stats$n_in_any), " \u500b ID \u7d44\u5408\uff0c\u5168\u90e8\u4fdd\u7559\uff1b\u5176\u4e2d ", n(stats$n_in_all),
+        # 原文： 個每個檔案都有。ID 組合對不上的同一個人會分成好幾個橫列（見上方 ID 的提醒）。
+        " \u500b\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u3002ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\u7684\u540c\u4e00\u500b\u4eba\u6703\u5206\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff08\u898b\u4e0a\u65b9 ID \u7684\u63d0\u9192\uff09\u3002"
+      )
+    } else paste0(
       # 原文：所有檔案合計出現過  |  人，全部保留；其中 
       "\u6240\u6709\u6a94\u6848\u5408\u8a08\u51fa\u73fe\u904e ", n(stats$n_in_any), " \u4eba\uff0c\u5168\u90e8\u4fdd\u7559\uff1b\u5176\u4e2d ", n(stats$n_in_all),
       # 原文： 人每個檔案都有資料，其他人在缺席波次的直欄會是空白。
@@ -801,15 +851,16 @@ join_plain_summary <- function(stats, names_shown, method, result) {
 #'
 #' 「結果中這一波空白」= 結果裡有這個人、但這個檔案沒有他（那一波的欄位是空白）。
 #' 「沒有納入」= 這個檔案有他、但結果沒有（向後追蹤樣本：不在第一個檔案；全勤樣本：不是每個檔案都有）。
+#' @param id_mismatch ID 組合對不上（extra_key_info()）時，「沒有納入」改叫「沒有納入（ID 組合對不上）」
 #' @noRd
-join_people_table <- function(stats, names_shown, method) {
+join_people_table <- function(stats, names_shown, method, id_mismatch = FALSE) {
   sets <- stats$key_sets
   kept <- switch(method,
     left_join = sets[[1]],
     inner_join = Reduce(intersect, sets),
     full_join = Reduce(union, sets)
   )
-  tibble::tibble(
+  tbl <- tibble::tibble(
     # 原文：檔案
     "\u6a94\u6848" = names_shown,
     # 原文：人數
@@ -821,6 +872,9 @@ join_people_table <- function(stats, names_shown, method) {
     # 原文：沒有納入
     "\u6c92\u6709\u7d0d\u5165" = purrr::map_int(sets, function(s) sum(!s %in% kept))
   )
+  # 原文：沒有納入（ID 組合對不上）
+  if (id_mismatch) names(tbl)[5] <- "\u6c92\u6709\u7d0d\u5165\uff08ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\uff09"
+  tbl
 }
 
 #' ID 重複時的提醒（每個有重複的檔案一句）
@@ -909,14 +963,16 @@ join_audit_tables <- function(stats, steps, names_shown, method) {
   list(files = files, steps = step_tbl, checks = checks, rule = rule)
 }
 
-#' ID 選了好幾欄、但其中一欄自己就能分辨每個人，而多加的欄讓配得起來的人變少時的提醒
+#' ID 選了好幾欄、但其中一欄自己就能分辨每個人，而多加的欄讓配得起來的人變少時的數字
 #'
-#' 例如 ID 選 id＋sex，sex 在某一波登錄錯了：那個人在各檔案的「ID」就不一樣，配不起來，
-#' 結果仍會「完成」。串接（join_waves()）與流失樣本（attrition_flag()）都用。
+#' 例如 ID 選 id＋sex，sex 在某一波登錄錯了：那個人在各檔案的「ID」就不一樣，配不起來。
+#' 串接（join_waves()）與流失樣本（build_attrition()）都用。
 #' @param dfs 各檔案（ID 直欄已改成 by_vars 的名稱）
-#' @return 一句提醒，或 NULL
+#' @return NULL（沒有這個問題），或 list(first, by_vars, n_one, n_all, stop)：
+#'   n_one 是只用 first 時每個檔案都有的人數，n_all 是用全部 ID 直欄時的人數；
+#'   stop = n_all 不到 n_one 的一半（KIT_EXTRA_KEY_STOP）時為 TRUE，要停下來
 #' @noRd
-extra_key_warning <- function(dfs, by_vars) {
+extra_key_info <- function(dfs, by_vars) {
   if (length(by_vars) < 2 || length(dfs) < 2) return(NULL)
   # 哪一欄自己就能分辨每個人（各檔都沒有空白、沒有重複）：不管使用者先點哪一欄
   alone <- vapply(by_vars, function(v) {
@@ -935,16 +991,54 @@ extra_key_warning <- function(dfs, by_vars) {
   })
   n_all <- length(Reduce(intersect, full))
   if (n_all >= n_one) return(NULL)
+  list(first = first, by_vars = by_vars, n_one = n_one, n_all = n_all,
+       stop = n_one >= KIT_EXTRA_KEY_STOP_MIN && n_all < KIT_EXTRA_KEY_STOP * n_one)
+}
+
+# 用全部 ID 直欄配得起來的人，不到只用第一欄時的這個比例就停下來
+KIT_EXTRA_KEY_STOP <- 0.5
+# 只用第一欄時每個檔案都有的人少於這個數（很小的檔）只提醒、不停下來
+KIT_EXTRA_KEY_STOP_MIN <- 10L
+
+#' ID 多選了直欄的提醒（黃色）；配得起來的人少於一半時是停下來的說明
+#' @return 一句話，或 NULL
+#' @noRd
+extra_key_warning <- function(dfs, by_vars) {
+  info <- extra_key_info(dfs, by_vars)
+  if (is.null(info)) return(NULL)
+  if (isTRUE(info$stop)) extra_key_stop_text(info) else extra_key_warning_text(info)
+}
+
+extra_key_warning_text <- function(info) {
   # 原文：＋
-  all_text <- paste(by_vars, collapse = "\uff0b")
+  all_text <- paste(info$by_vars, collapse = "\uff0b")
   # 原文：、
-  rest_text <- paste(setdiff(by_vars, first), collapse = "\u3001")
+  rest_text <- paste(setdiff(info$by_vars, info$first), collapse = "\u3001")
+  first <- info$first
   paste0(
     # 原文：ID 選了  | 。只用  |  就能分辨每個人，但其他幾欄在各檔案的值不完全一樣：只用 
     "ID \u9078\u4e86 ", all_text, "\u3002\u53ea\u7528 ", first, " \u5c31\u80fd\u5206\u8fa8\u6bcf\u500b\u4eba\uff0c\u4f46\u5176\u4ed6\u5e7e\u6b04\u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u5b8c\u5168\u4e00\u6a23\uff1a\u53ea\u7528 ", first,
     # 原文： 時有  |  人每個檔案都有，加上其他欄後只剩 
-    " \u6642\u6709 ", kit_num(n_one), " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a\u5176\u4ed6\u6b04\u5f8c\u53ea\u5269 ", kit_num(n_all),
+    " \u6642\u6709 ", kit_num(info$n_one), " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a\u5176\u4ed6\u6b04\u5f8c\u53ea\u5269 ", kit_num(info$n_all),
     # 原文： 人，其他人會被當成不同的人。如果  |  不是 ID 的一部分，請只選  | ，把它們留在資料裡。
     " \u4eba\uff0c\u5176\u4ed6\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c ", rest_text, " \u4e0d\u662f ID \u7684\u4e00\u90e8\u5206\uff0c\u8acb\u53ea\u9078 ", first, "\uff0c\u628a\u5b83\u5011\u7559\u5728\u8cc7\u6599\u88e1\u3002"
+  )
+}
+
+extra_key_stop_text <- function(info) {
+  # 原文：＋
+  all_text <- paste(info$by_vars, collapse = "\uff0b")
+  # 原文：、
+  rest_text <- paste(setdiff(info$by_vars, info$first), collapse = "\u3001")
+  first <- info$first
+  paste0(
+    # 原文：ID 選了  | ：只用  |  時有 
+    "ID \u9078\u4e86 ", all_text, "\uff1a\u53ea\u7528 ", first, " \u6642\u6709 ", kit_num(info$n_one),
+    # 原文： 人每個檔案都有，加上  |  後只剩 
+    " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a ", rest_text, " \u5f8c\u53ea\u5269 ", kit_num(info$n_all),
+    # 原文： 人，不到一半。 |  在各檔案的值不一樣，同一個人會被當成不同的人，結果不能用。
+    " \u4eba\uff0c\u4e0d\u5230\u4e00\u534a\u3002", rest_text, " \u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u4e00\u6a23\uff0c\u540c\u4e00\u500b\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\uff0c\u7d50\u679c\u4e0d\u80fd\u7528\u3002",
+    # 原文：請只選  |  當 ID， |  會照樣留在資料裡。
+    "\u8acb\u53ea\u9078 ", first, " \u7576 ID\uff0c", rest_text, " \u6703\u7167\u6a23\u7559\u5728\u8cc7\u6599\u88e1\u3002"
   )
 }

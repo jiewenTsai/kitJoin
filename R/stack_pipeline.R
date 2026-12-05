@@ -45,6 +45,8 @@ stack_waves <- function(dfs, file_names, wave_labels) {
   # 測量水準（SPSS 的名義、次序、尺度）：bind_rows 會丟掉，依欄名補回；各波不同時用第一個檔案的
   measures <- restore_measures(result, dfs, setdiff(names(result), wave_col))
   result <- measures$df
+  # 波次直欄（t1、t2、t3）有先後：SPSS 的測量水準設成次序
+  attr(result[[wave_col]], "measure") <- "ordinal"
 
   names_shown <- file_display_name(wave_labels, file_names)
   stats <- stack_stats(dfs, wave_labels, result, wave_col)

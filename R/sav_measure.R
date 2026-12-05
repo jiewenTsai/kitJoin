@@ -168,6 +168,33 @@ col_measure <- function(x) {
   if (is.character(m) && length(m) == 1 && m %in% names(SAV_MEASURES)) m else NA_character_
 }
 
+# 有數值標籤的整數代碼，出現的值都有標籤、最多這麼多種時當成名義（例如 1 男 2 女）。
+# 只放 2：三種以上的代碼也可能是李克特量表（1 從不…5 總是），分不出來就照原本的設定
+KIT_NOMINAL_MAX_LEVELS <- 2L
+
+#' 有數值標籤的整數代碼、種類很少（例如 1 男 2 女）嗎
+#' @noRd
+is_label_code <- function(x, max_levels = KIT_NOMINAL_MAX_LEVELS) {
+  labels <- attr(x, "labels", exact = TRUE)
+  if (!is.numeric(x) || length(labels) == 0 || !is.numeric(labels)) return(FALSE)
+  v <- as.vector(unclass(x))
+  v <- unique(v[!is.na(v)])
+  length(v) >= 1 && length(v) <= max_levels && all(v == round(v)) && all(v %in% labels)
+}
+
+#' 寫 SAV 與 codebook 用的測量水準：讀進來的設定，再補上 kitJoin 自己看得出來的
+#'
+#' - 有數值標籤的整數代碼、只有一兩種值（例如 1 男 2 女）：名義（讀進來是尺度或沒有設定時）
+#' - 文字欄：沒有設定或設成尺度時是名義（SPSS 的文字欄不能是尺度）
+#' @return "nominal"/"ordinal"/"scale" 或 NA
+#' @noRd
+col_measure_out <- function(x) {
+  m <- col_measure(x)
+  if ((is.na(m) || m == "scale") && is_label_code(x)) return("nominal")
+  if (is.character(x) && identical(m, "scale")) return("nominal")
+  m
+}
+
 #' 合併好幾個資料的欄（疊加、寬轉長）之後，把測量水準掛回去
 #'
 #' 同名的欄各檔的測量水準一樣時照用；不一樣時用第一個有設定的檔，並回傳這些欄

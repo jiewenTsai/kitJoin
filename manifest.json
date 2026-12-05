@@ -1995,7 +1995,7 @@
       "checksum": "12210821c1ef62c9965932db4c65c5da"
     },
     "NEWS.md": {
-      "checksum": "bcfa7b0e213ad2c740f90442dada352b"
+      "checksum": "d5e2f37f9febebf0e4d7a11e7fe18192"
     },
     "R/_disable_autoload.R": {
       "checksum": "9dad897ff481b6a729440efca3d65e6e"
@@ -2004,7 +2004,7 @@
       "checksum": "08b0de2f172b4dd34ec791dd90dc37b6"
     },
     "R/attrition_pipeline.R": {
-      "checksum": "7e8470696150c62b21a14fcf493292ad"
+      "checksum": "f11a798f7f5103f768c7ba7d9ffb1f2f"
     },
     "R/cloud.R": {
       "checksum": "b99f2771a1d71848bde2f98fdc3af8a4"
@@ -2016,7 +2016,7 @@
       "checksum": "9dbfd46b6ef769af3339787aa1ec2c0d"
     },
     "R/code_snippets.R": {
-      "checksum": "b18c7c7cb744d590f6a0edeca21c7a77"
+      "checksum": "847abcd0f0784fdb2e1407bdd35a004a"
     },
     "R/constants.R": {
       "checksum": "45f23151a2f8bd3a4aca017522e23e3c"
@@ -2025,49 +2025,49 @@
       "checksum": "bf547de0a620ece2001109039ca4ea98"
     },
     "R/convert_pipeline.R": {
-      "checksum": "7d84af7375b931ac81f349f6141ebda6"
+      "checksum": "c65ac56482aa666343bcd4e0aa329c19"
     },
     "R/filter_pipeline.R": {
       "checksum": "5de75fe994744b3604e47a228f1d2c03"
     },
     "R/io_data.R": {
-      "checksum": "e644e8058b1db8470a8ca1a9d176c04c"
+      "checksum": "71bf777f54917d28d0f5aeef1ee57bb2"
     },
     "R/join_pipeline.R": {
-      "checksum": "de4de568e503d5af174a490c7d3209ab"
+      "checksum": "2d2ba624e6aeadbf5a3f5576bba29d7e"
     },
     "R/kit_dims.R": {
       "checksum": "809617b2a1488d6804c536c9bc50945a"
     },
     "R/kitsdata_pipeline.R": {
-      "checksum": "851bb3202b66a7d6c9c0c47033f52068"
+      "checksum": "f4d6ed0e3cb676cf548821d2aad46251"
     },
     "R/kitsdata_source.R": {
       "checksum": "f82897cdc963ed113f371207320975d4"
     },
     "R/kitsdata_steps.R": {
-      "checksum": "a6dd1821f0cc4102eae37327355752c2"
+      "checksum": "569bca1085443bd23c6aa63c756b2c06"
     },
     "R/missing_pipeline.R": {
       "checksum": "bbc50dc059489df456d5a27ceb7a9c84"
     },
     "R/mod_attrition.R": {
-      "checksum": "02628b6340f570fb71d83d98f2fb7650"
+      "checksum": "36526518872ac74f93d99a9ddcddac34"
     },
     "R/mod_convert.R": {
-      "checksum": "73019d08f1c06b5f48395ae4da420f23"
+      "checksum": "6523d302f6480508fdfdffcbed45ea7e"
     },
     "R/mod_filter.R": {
-      "checksum": "f1c7f41666f8c9bcac0bf235936e4c68"
+      "checksum": "8c8d4cd8cd3558d99342b77bde3143a3"
     },
     "R/mod_join.R": {
-      "checksum": "a258dfb2b79c7dd04758d7bf8bc4ef54"
+      "checksum": "c5cca7f0815fdc05210443af260758e5"
     },
     "R/mod_kitsdata.R": {
-      "checksum": "aef9b41a812cbcfc3d654cbf089fe849"
+      "checksum": "ac498140748dedc4b4e543a065ffc4cf"
     },
     "R/mod_missing.R": {
-      "checksum": "902461844b6ae628de3169f6a819c1e8"
+      "checksum": "d2b8b54481b8523e0256ca4a21a4cb77"
     },
     "R/mod_pivot_longer.R": {
       "checksum": "5479b98232fe83c17b4cdb60b0573074"
@@ -2079,7 +2079,7 @@
       "checksum": "676800535ad19d9fc66f57b8a5113df2"
     },
     "R/mod_upload.R": {
-      "checksum": "00a4a053067a36cade32f0b49f2a5248"
+      "checksum": "2148505701bc00eb8e83c6e0c3f95182"
     },
     "R/pipeline_log.R": {
       "checksum": "9fd9b8bf2c80afe24ef73900f928125c"
@@ -2088,22 +2088,22 @@
       "checksum": "b4e2288a389dc4a5f2ebd26a96e7de94"
     },
     "R/reshape_pipeline.R": {
-      "checksum": "6a5cf90a997928403c6c040afb4a58bb"
+      "checksum": "ad4b168d896ecd0f6b827cb72c1282f0"
     },
     "R/run_kitjoin.R": {
       "checksum": "08ff23a60ddea6457f791c493fabfa23"
     },
     "R/sav_measure.R": {
-      "checksum": "e28b876202e7f33dfa0bbd2b195873ae"
+      "checksum": "378bbb3886ba44a3a3d46a96427fbd59"
     },
     "R/stack_pipeline.R": {
-      "checksum": "980ef60bcf727ce36e5a4eaae34f8ea6"
+      "checksum": "7c332c9a554bc1518ee5e740d882f75e"
     },
     "R/tab_states.R": {
       "checksum": "ff3d58d0ede3082192c6c47075b6c29a"
     },
     "R/ui_helpers.R": {
-      "checksum": "dab6bf1fe54e6f00c0946a5fe1b88304"
+      "checksum": "9292316b5740c43a07627b2153bffdab"
     },
     "R/utils.R": {
       "checksum": "b5e65a08ff4385641df9048dda4056fb"

@@ -62,6 +62,34 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
 * 檔案格式轉換
   * The variables file is optional and explained in a collapsible block.
 
+## Third round: medium and low issues
+
+* Upload, missing values and filter
+  * The upload page also says 「已處理，但沒有勾選」 when the missing-value result is not passed on.
+  * Next steps on upload, missing and filter show two equal choices, 並排 (join) and 疊起來 (stack),
+    and say the SAV and codebook download is on the page that combines the files.
+  * Filter: 「同一組條件套用到所有檔案」 copies one file's settings to the others; the run line lists files
+    with no filter.
+  * Summary: explains only the columns in the table; notes that a mean of a categorical labelled column
+    (such as sex) may mean little.
+* Join, stack and attrition
+  * Several ID columns: stops when fewer than half of the people matched on the first column still
+    match; the summary says 「ID 組合對不上」 instead of "not in t1".
+  * Attrition: the reversed-wave warning shows before running and uses wave labels (t1, t2…); the page
+    has the same pre-run ID check as join; a column that does not look like an ID says so before running.
+  * 「不分波次的直欄」 names the columns whose later-wave values are dropped.
+  * SAV and codebook: labelled two-value codes (sex) and the attrition flag are nominal, wave is ordinal.
+  * 「保留哪些人」 shows plain names only.
+* kits 作答檔
+  * Warns when the same child has different cohorts in different files; the format table matches the
+    page; no 「第 0 步」; the wave-unit note is plain; the technical note gives an example visit_id.
+* 長/寬格式轉換
+  * Long-to-wide warns when the values column looks like an ID or the names column looks like a person
+    attribute; wide detection calls them 分波次的直欄.
+* 檔案格式轉換
+  * Warns when a file has no data rows or one column; the done message is one line, details are
+    collapsible; says how the variables file relates to a codebook.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

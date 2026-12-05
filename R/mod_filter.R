@@ -92,6 +92,8 @@ mod_filter_ui <- function(id) {
       # 原文：3. 排序（選用）
       section("3. \u6392\u5e8f\uff08\u9078\u7528\uff09"),
       shiny::uiOutput(ns("sort_ui")),
+      # 有好幾個檔案時：同一組設定套用到其他檔案
+      shiny::uiOutput(ns("apply_all_ui")),
       shiny::checkboxInput(
         # 原文：後面的分頁使用篩選後的資料
         ns("use_downstream"), "\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599", value = TRUE, width = "100%"
@@ -150,6 +152,23 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     if (!is.null(goto)) watch_goto_links(input, goto)
     fid <- function(name, key) paste0(name, "_", key)
     cid <- function(n, name) paste0("c", n, "_", name)
+    # 「同一組條件套用到所有檔案」設好的值：別的檔案的輸入還沒畫出來（沒打開過那個檔案、條件剛加上）
+    # 時用它；那個輸入送回新的值以後（畫出來了，或使用者改了）就照輸入
+    preset <- new.env(parent = emptyenv())
+    preset_tick <- shiny::reactiveVal(0L)
+    set_preset <- function(id, value) {
+      assign(id, list(value = value, was = shiny::isolate(input[[id]])), envir = preset)
+    }
+    val <- function(id) {
+      v <- input[[id]]
+      p <- get0(id, envir = preset, inherits = FALSE)
+      if (is.null(p)) return(v)
+      if (!identical(v, p$was)) {
+        rm(list = id, envir = preset)
+        return(v)
+      }
+      p$value
+    }
 
     processed_not_used <- shiny::reactive(kit_processed_not_used(working))
     output$source_note <- shiny::renderUI({
@@ -199,7 +218,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         # 原文：先到「檔案上傳」加入檔案。
         return(shiny::tags$p(class = "kit-hint", "\u5148\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\u3002"))
       }
-      mode <- shiny::isolate(input[[fid("keep_mode", key)]]) %||% "include"
+      mode <- shiny::isolate(val(fid("keep_mode", key))) %||% "include"
       shiny::tagList(
         shiny::radioButtons(
           ns(fid("keep_mode", key)), NULL,
@@ -209,7 +228,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         ),
         shiny::selectizeInput(
           ns(fid("keep_cols", key)), FILTER_KEEP_LABEL[[mode]], choices = cur_cols(),
-          selected = shiny::isolate(input[[fid("keep_cols", key)]]),
+          selected = shiny::isolate(val(fid("keep_cols", key))),
           multiple = TRUE, width = "100%",
           # 原文：沒挑＝全部保留
           options = list(placeholder = "\u6c92\u6311\uff1d\u5168\u90e8\u4fdd\u7559", plugins = list("remove_button"))
@@ -224,7 +243,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       key <- cur()
       if (is.null(key)) return(NULL)
       shiny::tags$div(class = "small mb-3", filter_keep_count_text(
-        cur_cols(), input[[fid("keep_mode", key)]], input[[fid("keep_cols", key)]]
+        cur_cols(), val(fid("keep_mode", key)), val(fid("keep_cols", key))
       ))
     })
     # 快速選欄：全選、清除、加入一組（和寬轉長的選欄一樣）
@@ -233,7 +252,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       if (is.null(key)) return()
       id <- fid("keep_cols", key)
       sel <- pivot_quick_pick(
-        input$keep_pick, input[[id]], cur_cols(), pivot_name_groups(cur_cols())
+        input$keep_pick, val(id), cur_cols(), pivot_name_groups(cur_cols())
       )
       shiny::updateSelectizeInput(session, id, selected = sel)
     })
@@ -241,12 +260,12 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     last_mode <- new.env()
     shiny::observe({
       key <- cur()
-      mode <- if (is.null(key)) NULL else input[[fid("keep_mode", key)]]
+      mode <- if (is.null(key)) NULL else val(fid("keep_mode", key))
       shiny::isolate({
         prev <- if (is.null(key)) NULL else get0(key, envir = last_mode, inherits = FALSE)
         if (!is.null(mode) && !identical(mode, prev %||% "include")) {
           assign(key, mode, envir = last_mode)
-          now <- input[[fid("keep_cols", key)]] %||% character(0)
+          now <- val(fid("keep_cols", key)) %||% character(0)
           flip <- if (length(now) > 0) pivot_order_cols(setdiff(cur_cols(), now), cur_cols())
           shiny::updateSelectizeInput(
             session, fid("keep_cols", key), label = FILTER_KEEP_LABEL[[mode]],
@@ -277,13 +296,13 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     # 一個條件的比較方式與值（跟著欄的種類換）、拿掉按鈕
     make_cond_row <- function(n, key) {
       col_x <- function() {
-        col <- input[[cid(n, "col")]] %||% ""
+        col <- val(cid(n, "col")) %||% ""
         df <- dfs()[[key]]
         if (!nzchar(col) || is.null(df) || !col %in% names(df)) return(NULL)
         df[[col]]
       }
       op_of <- function(x, ops) {
-        op <- input[[cid(n, "op")]]
+        op <- val(cid(n, "op"))
         if (isTRUE(op %in% ops)) op else unname(ops[1])
       }
       output[[cid(n, "op_ui")]] <- shiny::renderUI({
@@ -301,8 +320,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         if (is.null(x)) return(NULL)
         op <- op_of(x, filter_ops_for(filter_col_kind(x)))
         now <- shiny::isolate(list(
-          num = input[[cid(n, "num")]], lo = input[[cid(n, "lo")]], hi = input[[cid(n, "hi")]],
-          values = input[[cid(n, "values")]], text = input[[cid(n, "text")]]
+          num = val(cid(n, "num")), lo = val(cid(n, "lo")), hi = val(cid(n, "hi")),
+          values = val(cid(n, "values")), text = val(cid(n, "text"))
         ))
         filter_value_ui(function(name) ns(cid(n, name)), op, filter_value_choices(x), now)
       })
@@ -318,9 +337,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     output$cur_file <- shiny::renderText(cur() %||% "")
     shiny::outputOptions(output, "cur_file", suspendWhenHidden = FALSE)
     made <- character(0)
-    shiny::observe({
-      key <- cur()
-      if (is.null(key) || key %in% made) return()
+    make_conds_area <- function(key) {
+      if (key %in% made) return()
       made <<- c(made, key)
       shiny::insertUI(
         paste0("#", ns("conds_area")), "beforeEnd",
@@ -329,16 +347,20 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           shiny::tags$div(id = ns(fid("conds", key)))
         )
       )
+    }
+    shiny::observe({
+      key <- cur()
+      if (!is.null(key)) make_conds_area(key)
     })
     # 一個條件的一列：欄、比較方式、值、拿掉
-    cond_row_ui <- function(n, cols) {
+    cond_row_ui <- function(n, cols, selected = "") {
       shiny::tags$div(
         id = ns(cid(n, "row")),
         class = "kit-filter-cond d-flex flex-wrap align-items-start gap-2",
         shiny::selectizeInput(
           # 原文：（選直欄）
           # 原文：（選直欄）
-          ns(cid(n, "col")), NULL, choices = c("\uff08\u9078\u76f4\u6b04\uff09" = "", cols), selected = "",
+          ns(cid(n, "col")), NULL, choices = c("\uff08\u9078\u76f4\u6b04\uff09" = "", cols), selected = selected,
           width = "14rem"
         ),
         shiny::uiOutput(ns(cid(n, "op_ui"))),
@@ -354,7 +376,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       for (key in names(ids)) {
         cols <- cols_rv()[[key]] %||% character(0)
         for (n in ids[[key]]) {
-          col <- input[[cid(n, "col")]] %||% ""
+          col <- val(cid(n, "col")) %||% ""
           shiny::updateSelectizeInput(
             # 原文：（選直欄）
             # 原文：（選直欄）
@@ -379,7 +401,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         ns(fid("combine", key)), "\u689d\u4ef6\u600e\u9ebc\u5408\u8d77\u4f86",
         # 原文：全部條件都符合（而且） | 任一條件符合（或）
         choices = c("\u5168\u90e8\u689d\u4ef6\u90fd\u7b26\u5408\uff08\u800c\u4e14\uff09" = "and", "\u4efb\u4e00\u689d\u4ef6\u7b26\u5408\uff08\u6216\uff09" = "or"),
-        selected = shiny::isolate(input[[fid("combine", key)]]) %||% "and", inline = TRUE
+        selected = shiny::isolate(val(fid("combine", key))) %||% "and", inline = TRUE
       )
     })
 
@@ -391,7 +413,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         shiny::selectizeInput(
           # 原文：依哪些直欄排序（照點選的順序；不選＝不排序）
           ns(fid("sort_cols", key)), "\u4f9d\u54ea\u4e9b\u76f4\u6b04\u6392\u5e8f\uff08\u7167\u9ede\u9078\u7684\u9806\u5e8f\uff1b\u4e0d\u9078\uff1d\u4e0d\u6392\u5e8f\uff09",
-          choices = cur_cols(), selected = shiny::isolate(input[[fid("sort_cols", key)]]),
+          choices = cur_cols(), selected = shiny::isolate(val(fid("sort_cols", key))),
           multiple = TRUE, width = "100%",
           # 原文：不排序
           options = list(placeholder = "\u4e0d\u6392\u5e8f", plugins = list("remove_button"))
@@ -401,32 +423,33 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     })
     output$sort_desc_ui <- shiny::renderUI({
       key <- cur()
-      sort_cols <- if (is.null(key)) NULL else input[[fid("sort_cols", key)]]
+      sort_cols <- if (is.null(key)) NULL else val(fid("sort_cols", key))
       if (length(sort_cols) == 0) return(NULL)
       shiny::checkboxGroupInput(
         # 原文：由大到小排的直欄（沒勾的由小到大；空白一律排最後）
         ns(fid("sort_desc", key)), "\u7531\u5927\u5230\u5c0f\u6392\u7684\u76f4\u6b04\uff08\u6c92\u52fe\u7684\u7531\u5c0f\u5230\u5927\uff1b\u7a7a\u767d\u4e00\u5f8b\u6392\u6700\u5f8c\uff09",
         choices = sort_cols,
-        selected = intersect(shiny::isolate(input[[fid("sort_desc", key)]]), sort_cols),
+        selected = intersect(shiny::isolate(val(fid("sort_desc", key))), sort_cols),
         inline = TRUE
       )
     })
 
     # ── 設定 ──────────────────────────────────────────────────────────────────
     raw_spec <- function(key) {
+      preset_tick()
       list(
-        keep_mode = input[[fid("keep_mode", key)]],
-        keep_cols = input[[fid("keep_cols", key)]],
+        keep_mode = val(fid("keep_mode", key)),
+        keep_cols = val(fid("keep_cols", key)),
         conds = purrr::map(cond_ids()[[key]] %||% integer(0), function(n) {
           list(
-            col = input[[cid(n, "col")]], op = input[[cid(n, "op")]],
-            num = input[[cid(n, "num")]], lo = input[[cid(n, "lo")]], hi = input[[cid(n, "hi")]],
-            values = input[[cid(n, "values")]], text = input[[cid(n, "text")]]
+            col = val(cid(n, "col")), op = val(cid(n, "op")),
+            num = val(cid(n, "num")), lo = val(cid(n, "lo")), hi = val(cid(n, "hi")),
+            values = val(cid(n, "values")), text = val(cid(n, "text"))
           )
         }),
-        combine = input[[fid("combine", key)]],
-        sort_cols = input[[fid("sort_cols", key)]],
-        sort_desc = input[[fid("sort_desc", key)]]
+        combine = val(fid("combine", key)),
+        sort_cols = val(fid("sort_cols", key)),
+        sort_desc = val(fid("sort_desc", key))
       )
     }
     specs_now <- shiny::reactive({
@@ -452,6 +475,89 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         # 原文：沒有設定的檔案原樣往後傳。
         "\u6c92\u6709\u8a2d\u5b9a\u7684\u6a94\u6848\u539f\u6a23\u5f80\u5f8c\u50b3\u3002"
       )
+    })
+
+    # ── 同一組條件套用到所有檔案 ──────────────────────────────────────────────
+    # 把上面選的檔案的保留直欄、條件、排序照樣設到其他檔案（取代那些檔案原來的設定）；
+    # 別的檔案沒有的直欄就跳過，下面說哪些沒套用
+    apply_msg <- shiny::reactiveVal(NULL)
+    output$apply_all_ui <- shiny::renderUI({
+      if (length(files$keys()) < 2) return(NULL)
+      msg <- apply_msg()
+      shiny::tags$div(
+        class = "mt-2 mb-2",
+        # 原文：同一組條件套用到所有檔案
+        kit_button(ns("apply_all"), "\u540c\u4e00\u7d44\u689d\u4ef6\u5957\u7528\u5230\u6240\u6709\u6a94\u6848", class = "btn-sm"),
+        shiny::tags$small(
+          class = "kit-hint d-block",
+          # 原文：把這個檔案的保留直欄、條件和排序照樣設到其他檔案；別的檔案沒有的直欄就跳過。
+          "\u628a\u9019\u500b\u6a94\u6848\u7684\u4fdd\u7559\u76f4\u6b04\u3001\u689d\u4ef6\u548c\u6392\u5e8f\u7167\u6a23\u8a2d\u5230\u5176\u4ed6\u6a94\u6848\uff1b\u5225\u7684\u6a94\u6848\u6c92\u6709\u7684\u76f4\u6b04\u5c31\u8df3\u904e\u3002"
+        ),
+        if (!is.null(msg)) {
+          if (isTRUE(msg$warn)) kit_callout(warn = TRUE, msg$text) else shiny::tags$p(class = "kit-source-note", msg$text)
+        }
+      )
+    })
+    # 換檔案、檔案變了：舊的套用訊息清掉
+    shiny::observeEvent(list(cur(), files$keys()), apply_msg(NULL), ignoreInit = TRUE)
+    shiny::observeEvent(input$apply_all, {
+      key <- cur()
+      keys <- files$keys()
+      if (is.null(key) || length(keys) < 2) return()
+      if (!isTRUE(specs_now()[[key]]$active)) {
+        # 原文：這個檔案還沒有設定，先設定再套用。
+        apply_msg(list(warn = TRUE, text = "\u9019\u500b\u6a94\u6848\u9084\u6c92\u6709\u8a2d\u5b9a\uff0c\u5148\u8a2d\u5b9a\u518d\u5957\u7528\u3002"))
+        return()
+      }
+      src <- raw_spec(key)
+      cond_cols <- purrr::map_chr(src$conds, function(cond) cond$col %||% "")
+      used <- unique(c(src$keep_cols, cond_cols, src$sort_cols))
+      used <- used[nzchar(used)]
+      some <- function(x) if (length(x) > 0) x
+      ids <- cond_ids()
+      notes <- character(0)
+      targets <- setdiff(keys, key)
+      for (k in targets) {
+        cols <- cols_rv()[[k]] %||% character(0)
+        mode <- src$keep_mode %||% "include"
+        set_preset(fid("keep_mode", k), mode)
+        # 換模式的 observer 不要把套用的直欄翻成另一半
+        assign(k, mode, envir = last_mode)
+        set_preset(fid("keep_cols", k), some(intersect(src$keep_cols, cols)))
+        sort_cols <- some(intersect(src$sort_cols, cols))
+        set_preset(fid("sort_cols", k), sort_cols)
+        set_preset(fid("sort_desc", k), some(intersect(src$sort_desc, sort_cols)))
+        set_preset(fid("combine", k), src$combine)
+        # 條件：拿掉這個檔案原來的，換成一樣的（直欄在這個檔案裡才加）
+        for (n in ids[[k]] %||% integer(0)) shiny::removeUI(paste0("#", ns(cid(n, "row"))))
+        ids[[k]] <- integer(0)
+        make_conds_area(k)
+        for (cond in src$conds) {
+          if (!isTRUE(cond$col %in% cols)) next
+          counter <<- counter + 1L
+          n <- counter
+          ids[[k]] <- c(ids[[k]], n)
+          for (nm in names(cond)) set_preset(cid(n, nm), cond[[nm]])
+          shiny::insertUI(
+            paste0("#", ns(fid("conds", k))), "beforeEnd", cond_row_ui(n, cols, selected = cond$col)
+          )
+          make_cond_row(n, k)
+        }
+        lost <- setdiff(used, cols)
+        if (length(lost) > 0) {
+          notes <- c(notes, paste0(
+            # 原文：：沒有直欄  | 、 | ，用到它們的設定沒有套用。
+            shown_of(k), "\uff1a\u6c92\u6709\u76f4\u6b04 ", paste(lost, collapse = "\u3001"), "\uff0c\u7528\u5230\u5b83\u5011\u7684\u8a2d\u5b9a\u6c92\u6709\u5957\u7528\u3002"
+          ))
+        }
+      }
+      cond_ids(ids)
+      preset_tick(preset_tick() + 1L)
+      apply_msg(list(
+        warn = length(notes) > 0,
+        # 原文：已套用到： | 、 | 。
+        text = paste0("\u5df2\u5957\u7528\u5230\uff1a", paste(shown_of(targets), collapse = "\u3001"), "\u3002", paste(notes, collapse = ""))
+      ))
     })
 
     tab <- kit_run_tab_server(
@@ -480,10 +586,13 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         s <- specs()
         on <- names(s)[purrr::map_lgl(s, "active")]
         if (length(on) == 0) return(NULL)
+        off <- setdiff(names(s), on)
         c(
           # 原文：、
           paste(shown_of(on), collapse = "\u3001"),
           if (length(on) == 1) filter_spec_short(s[[on]], length(cols_rv()[[on]])),
+          # 原文：沒有篩選、原樣往後傳： | 、
+          if (length(off) > 0) paste0("\u6c92\u6709\u7be9\u9078\u3001\u539f\u6a23\u5f80\u5f8c\u50b3\uff1a", paste(shown_of(off), collapse = "\u3001")),
           # 原文：後面的分頁用篩選後的資料 | 後面的分頁不用篩選後的資料
           if (use_downstream()) "\u5f8c\u9762\u7684\u5206\u9801\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599" else "\u5f8c\u9762\u7684\u5206\u9801\u4e0d\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599"
         )
@@ -577,7 +686,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       if (identical(status()$state, "error")) status(kit_status())
     }, ignoreInit = TRUE)
 
-    # 下一步：篩選是選用的，到橫向資料串接
+    # 下一步：篩選是選用的；2 個以上的檔案時，「並排」（橫向資料串接）和「疊起來」（直向波次疊加）一樣列出來
     output$next_step <- shiny::renderUI({
       n <- length(files$keys())
       if (n == 0) return(NULL)
@@ -604,11 +713,10 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           "\uff1b\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5\u8981 2 \u500b\u4ee5\u4e0a\u7684\u6a94\u6848\u3002"
         )))
       }
-      # 原文：下一步：橫向資料串接
-      kit_next_step(text, ns("go_next"), "\u4e0b\u4e00\u6b65\uff1a\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5")
+      kit_next_step(shiny::tagList(text, kit_combine_choices(ns)), button = kit_combine_buttons(ns))
     })
+    watch_combine_links(input, goto)
     if (!is.null(goto)) {
-      shiny::observeEvent(input$go_next, goto("join"))
       shiny::observeEvent(input$goto_kitsdata, goto("kitsdata"))
       shiny::observeEvent(input$goto_reshape, goto("reshape"))
     }
@@ -759,7 +867,17 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         tbl <- shiny::withProgress(message = "\u6b63\u5728\u8a08\u7b97\u6458\u8981\u2026", value = 0.3, {
           summary_table(src$data, groups, vars, input$sum_stats %||% character(0))
         })
-        list(table = tbl, filtered = src$filtered, skipped = attr(tbl, "skipped"))
+        # 有數值標籤的變項（例如 sex：1 男、2 女）：多半是類別，平均數不一定有意義
+        done_vars <- setdiff(vars, attr(tbl, "skipped"))
+        # 只算內容標籤（去掉 8888 不適用這類遺漏值代碼）：3 個以內才當成類別；1–5 的量表題不列
+        na_kw <- parse_na_keywords(kit_na_label_keywords_default())
+        labelled <- done_vars[purrr::map_lgl(done_vars, function(v) {
+          x <- src$data[[v]]
+          if (!haven::is.labelled(x)) return(FALSE)
+          labs <- setdiff(unname(attr(x, "labels", exact = TRUE)), label_na_codes_of(x, na_kw))
+          length(labs) <= 3
+        })]
+        list(table = tbl, filtered = src$filtered, skipped = attr(tbl, "skipped"), labelled = labelled)
       }, error = function(e) e)
       if (inherits(out, "error")) {
         sum_res(NULL)
@@ -796,12 +914,25 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
             "\u5171 ", kit_num(n), " \u6a6b\u5217\uff08\u4e00\u500b\u6a6b\u5217 = \u4e00\u7d44 \u00d7 \u4e00\u500b\u8b8a\u9805\uff09",
             # 原文：，畫面上只列出前  |  橫列
             if (n > SUMMARY_SHOW_ROWS) paste0("\uff0c\u756b\u9762\u4e0a\u53ea\u5217\u51fa\u524d ", kit_num(SUMMARY_SHOW_ROWS), " \u6a6b\u5217"),
-            # 原文：。n 是這一組的橫列數；n_valid 是有效值個數；n_missing 是遺漏數。
-            "\u3002n \u662f\u9019\u4e00\u7d44\u7684\u6a6b\u5217\u6578\uff1bn_valid \u662f\u6709\u6548\u503c\u500b\u6578\uff1bn_missing \u662f\u907a\u6f0f\u6578\u3002",
+            # 只說明表裡有的直欄
+            # 原文：。n 是這一組的橫列數
+            "\u3002n \u662f\u9019\u4e00\u7d44\u7684\u6a6b\u5217\u6578",
+            # 原文：；n_valid 是有效值個數
+            if ("n_valid" %in% names(r$table)) "\uff1bn_valid \u662f\u6709\u6548\u503c\u500b\u6578",
+            # 原文：；n_missing 是遺漏數 | 。
+            if ("n_missing" %in% names(r$table)) "\uff1bn_missing \u662f\u907a\u6f0f\u6578", "\u3002",
             # 原文：畫面上四捨五入到小數 3 位，下載的檔案是完整的數字。
             "\u756b\u9762\u4e0a\u56db\u6368\u4e94\u5165\u5230\u5c0f\u6578 3 \u4f4d\uff0c\u4e0b\u8f09\u7684\u6a94\u6848\u662f\u5b8c\u6574\u7684\u6578\u5b57\u3002"
           )
         ),
+        if (length(r$labelled) > 0 && any(c("mean", "sd") %in% names(r$table))) {
+          kit_callout(warn = TRUE, paste0(
+            # 原文：有數值標籤的直欄： | 、 | …
+            "\u6709\u6578\u503c\u6a19\u7c64\u7684\u76f4\u6b04\uff1a", paste(utils::head(r$labelled, 6), collapse = "\u3001"), if (length(r$labelled) > 6) "\u2026",
+            # 原文：。它們可能是類別（例如 1 男、2 女），平均數不一定有意義；要看各類別的人數，把它選成分組直欄。量表分數（例如 1 從不到 5 總是）算平均數沒問題。
+            "\u3002\u5b83\u5011\u53ef\u80fd\u662f\u985e\u5225\uff08\u4f8b\u5982 1 \u7537\u30012 \u5973\uff09\uff0c\u5e73\u5747\u6578\u4e0d\u4e00\u5b9a\u6709\u610f\u7fa9\uff1b\u8981\u770b\u5404\u985e\u5225\u7684\u4eba\u6578\uff0c\u628a\u5b83\u9078\u6210\u5206\u7d44\u76f4\u6b04\u3002\u91cf\u8868\u5206\u6578\uff08\u4f8b\u5982 1 \u5f9e\u4e0d\u5230 5 \u7e3d\u662f\uff09\u7b97\u5e73\u5747\u6578\u6c92\u554f\u984c\u3002"
+          ))
+        },
         if (length(r$skipped) > 0) {
           # 原文：這些直欄不是數字，沒有算： | 、 | 。
           kit_callout(warn = TRUE, paste0("\u9019\u4e9b\u76f4\u6b04\u4e0d\u662f\u6578\u5b57\uff0c\u6c92\u6709\u7b97\uff1a", paste(r$skipped, collapse = "\u3001"), "\u3002"))

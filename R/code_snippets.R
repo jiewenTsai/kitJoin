@@ -541,6 +541,9 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       )
     )
   }, character(1))
+  # 「要保留哪些人」的選項只寫白話，dplyr 的函式名稱寫在這裡
+  # 原文：#    「 | 」就是 
+  method_note <- paste0("#    \u300c", kit_join_method_short(join_method), "\u300d\u5c31\u662f ", join_method, "()")
   merge_arg <- paste0(
     switch(join_method,
       left_join = ", all.x = TRUE",
@@ -590,6 +593,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       tidy_rename, "",
       # 原文：# 2. 依序合併；na_matches = \"never\"：ID 空白的橫列不互相配對（和 app 一樣）
       "# 2. \u4f9d\u5e8f\u5408\u4f75\uff1bna_matches = \"never\"\uff1aID \u7a7a\u767d\u7684\u6a6b\u5217\u4e0d\u4e92\u76f8\u914d\u5c0d\uff08\u548c app \u4e00\u6a23\uff09",
+      method_note,
       tidy_join, "",
       constant$tidy,
       # 原文：dim(joined)   # 橫列數、直欄數

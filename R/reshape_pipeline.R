@@ -329,11 +329,75 @@ wider_summary <- function(data, result, args, new_names) {
   )
 }
 
+#' 長轉寬選的直欄看起來選錯了：值是編號或文字、新直欄名稱來自人的特徵（例如性別）
+#'
+#' 只提醒、不擋。值的直欄：欄名像 ID，或每個橫列都不一樣（像編號）；或是文字直欄。
+#' 新直欄名稱的直欄：只有 3 個以下的值、不像波次或題號，而且同一個人（ID）每一橫列都一樣。
+#' @noRd
+wider_choice_warnings <- function(data, args) {
+  # 原文：、
+  shown <- function(x) paste(utils::head(x, 3), collapse = "\u3001")
+  n <- nrow(data)
+  out <- character(0)
+  for (v in args$values_from) {
+    raw <- data[[v]]
+    x <- if (is.factor(raw)) as.character(raw) else as.vector(unclass(raw))
+    # 每個橫列都不一樣、而且是整數或文字（連續的分數也可能都不一樣，不算）
+    whole <- is.character(x) || is.numeric(x) && all(x == round(x))
+    all_diff <- n >= 10 && !anyNA(x) && whole && vctrs::vec_unique_count(x) == n
+    if (v %in% guess_id_cols(names(data)) || all_diff) {
+      out <- c(out, paste0(
+        # 原文：要填進新直欄的值選了  | ，它看起來是編號（每個橫列都不一樣）。
+        "\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u9078\u4e86 ", v, "\uff0c\u5b83\u770b\u8d77\u4f86\u662f\u7de8\u865f\uff08\u6bcf\u500b\u6a6b\u5217\u90fd\u4e0d\u4e00\u6a23\uff09\u3002",
+        # 原文：這樣新直欄裡放的是編號、不是分數，通常不是你要的。
+        "\u9019\u6a23\u65b0\u76f4\u6b04\u88e1\u653e\u7684\u662f\u7de8\u865f\u3001\u4e0d\u662f\u5206\u6578\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
+        # 原文：「要填進新直欄的值」通常選分數這類直欄； |  留在「辨認同一個橫列的直欄」。
+        "\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\u901a\u5e38\u9078\u5206\u6578\u9019\u985e\u76f4\u6b04\uff1b", v, " \u7559\u5728\u300c\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u3002"
+      ))
+    } else if (is.character(x) && all(vapply(data[args$values_from], is.character, logical(1)))) {
+      # 只在要攤開的值全部是文字時提醒（kitsUI 分數表的 scale 這種文字直欄和分數一起攤開是正常的）
+      out <- c(out, paste0(
+        # 原文：要填進新直欄的值  |  是文字直欄。這裡通常選分數這類數字；本來就要攤開文字的話，可以不理。
+        "\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c ", v, " \u662f\u6587\u5b57\u76f4\u6b04\u3002\u9019\u88e1\u901a\u5e38\u9078\u5206\u6578\u9019\u985e\u6578\u5b57\uff1b\u672c\u4f86\u5c31\u8981\u6524\u958b\u6587\u5b57\u7684\u8a71\uff0c\u53ef\u4ee5\u4e0d\u7406\u3002"
+      ))
+    }
+  }
+  nf <- args$names_from
+  lev <- unique(stats::na.omit(kits_id_text(data[[nf]])))
+  time_like <- tolower(nf) %in% RESHAPE_NAMES_FROM_HINTS ||
+    # 原文：wave|time|visit|round|occasion|item|波|次|題
+    grepl("wave|time|visit|round|occasion|item|\u6ce2|\u6b21|\u984c", nf, ignore.case = TRUE)
+  if (length(lev) >= 1 && length(lev) <= 3 && !time_like) {
+    # 人的特徵：同一個 ID 的每一橫列都一樣。ID 都只有一個橫列時（資料其實是寬的）一定「一樣」，
+    # 這時再看欄名像不像性別、組別這類特徵
+    ids <- setdiff(guess_id_cols(names(data)), nf)
+    n_id <- if (length(ids) > 0) vctrs::vec_unique_count(data[ids[1]]) else n
+    same <- length(ids) == 0 || vctrs::vec_unique_count(data[c(ids[1], nf)]) == n_id
+    # 原文：^(sex|gender|group|grp|school|class|city|area|cohort)$|性別|組別|班級|學校|縣市
+    person_name <- grepl("^(sex|gender|group|grp|school|class|city|area|cohort)$|\u6027\u5225|\u7d44\u5225|\u73ed\u7d1a|\u5b78\u6821|\u7e23\u5e02",
+                         nf, ignore.case = TRUE)
+    if (same && (n_id < n || person_name)) {
+      out <- c(out, paste0(
+        # 原文：新直欄名稱來自  | ，它只有  |  個值（ | ），
+        "\u65b0\u76f4\u6b04\u540d\u7a31\u4f86\u81ea ", nf, "\uff0c\u5b83\u53ea\u6709 ", length(lev), " \u500b\u503c\uff08", shown(lev), "\uff09\uff0c",
+        # 原文：而且同一個人每一橫列都一樣，看起來是人的特徵（例如性別），不是波次或題號。
+        "\u800c\u4e14\u540c\u4e00\u500b\u4eba\u6bcf\u4e00\u6a6b\u5217\u90fd\u4e00\u6a23\uff0c\u770b\u8d77\u4f86\u662f\u4eba\u7684\u7279\u5fb5\uff08\u4f8b\u5982\u6027\u5225\uff09\uff0c\u4e0d\u662f\u6ce2\u6b21\u6216\u984c\u865f\u3002",
+        # 原文：這樣轉出來的新直欄就叫  | ，通常不是你要的。
+        "\u9019\u6a23\u8f49\u51fa\u4f86\u7684\u65b0\u76f4\u6b04\u5c31\u53eb ", shown(lev), "\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
+        # 原文：「哪一個直欄的值變成新的直欄名稱」通常選波次（例如 wave）或題號（例如 item_id）。
+        "\u300c\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31\u300d\u901a\u5e38\u9078\u6ce2\u6b21\uff08\u4f8b\u5982 wave\uff09\u6216\u984c\u865f\uff08\u4f8b\u5982 item_id\uff09\u3002"
+      ))
+    }
+  }
+  out
+}
+
 #' 長轉寬的提醒：id 欄不一致、names_from 有空白、values_fill 沒用上、SAV 改名
 #' @noRd
 wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
   n_na_name <- sum(is.na(data[[args$names_from]]))
   c(
+    wider_choice_warnings(data, args),
     if (!id_check$ok) {
       paste0(
         # 先講白話：這個組合不像長資料，方向可能選錯了
@@ -598,8 +662,8 @@ reshape_guess_text <- function(g) {
     return(paste0(
       # 原文：目前看起來是寬格式：每個  |  一個橫列（ |  個），
       "\u76ee\u524d\u770b\u8d77\u4f86\u662f\u5bec\u683c\u5f0f\uff1a\u6bcf\u500b ", g$id_col, " \u4e00\u500b\u6a6b\u5217\uff08", big(g$n_ids), " \u500b\uff09\uff0c",
-      # 原文：有  |  組題目直欄（ | 、
-      "\u6709 ", nrow(g$groups), " \u7d44\u984c\u76ee\u76f4\u6b04\uff08", paste(shown, collapse = "\u3001"),
+      # 原文：有  |  組分波次的直欄（ | 、
+      "\u6709 ", nrow(g$groups), " \u7d44\u5206\u6ce2\u6b21\u7684\u76f4\u6b04\uff08", paste(shown, collapse = "\u3001"),
       # 原文：… | ）。通常要選「寬轉長」。
       if (nrow(g$groups) > 3) "\u2026", "\uff09\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
     ))

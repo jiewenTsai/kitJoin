@@ -35,7 +35,8 @@ test_that("1 流失：前期、後期選反（t3 → t1）時黃色提醒「是�
     session$setInputs(`attrition-run` = 1)
     html <- output[["attrition-status"]]$html
     expect_match(html, "前期和後期是不是選反了？")
-    expect_match(html, "上傳順序")
+    # 波次名稱 t1、t3 看得出先後：理由改用波次名稱（第三輪 B 的第 3 點），不再說上傳順序
+    expect_match(html, "後期樣本（t1）的波次排在前期樣本（t3）前面")
     expect_match(html, "alert-warning")
     # 順序正確（t1 → t2）時不提醒
     session$setInputs(`attrition-baseline` = "f1", `attrition-followup` = "f2")

@@ -636,10 +636,10 @@ mod_missing_server <- function(id, files, goto = NULL) {
       ignoreInit = TRUE, ignoreNULL = FALSE
     )
 
-    # 下一步：有 2 個以上的檔案時到 ③
+    # 下一步：有 2 個以上的檔案時，「並排」（橫向資料串接）和「疊起來」（直向波次疊加）一樣列出來
     output$next_step <- shiny::renderUI({
       if (is.null(result()) || length(files$keys()) < 2) return(NULL)
-      kit_next_step(
+      kit_next_step(shiny::tagList(
         if (isTRUE(input$use_downstream)) {
           # 原文：後面的分頁會用這一頁的結果；改了設定要再按一次「執行轉換」。
           "\u5f8c\u9762\u7684\u5206\u9801\u6703\u7528\u9019\u4e00\u9801\u7684\u7d50\u679c\uff1b\u6539\u4e86\u8a2d\u5b9a\u8981\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
@@ -647,11 +647,10 @@ mod_missing_server <- function(id, files, goto = NULL) {
           # 原文：已處理，但沒有勾選「後面的分頁使用處理後的資料」，後面的分頁仍用原始資料。要用處理後的資料，請勾選上面的選項（不用重新執行）。
           "\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u4ecd\u7528\u539f\u59cb\u8cc7\u6599\u3002\u8981\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\uff0c\u8acb\u52fe\u9078\u4e0a\u9762\u7684\u9078\u9805\uff08\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff09\u3002"
         },
-        # 原文：下一步：橫向資料串接
-        ns("go_next"), "\u4e0b\u4e00\u6b65\uff1a\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5"
-      )
+        kit_combine_choices(ns)
+      ), button = kit_combine_buttons(ns))
     })
-    if (!is.null(goto)) shiny::observeEvent(input$go_next, goto("join"))
+    watch_combine_links(input, goto)
 
     output$summary <- shiny::renderTable(
       result()$summary, digits = 0, format.args = list(big.mark = ",")
@@ -722,6 +721,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
     })
     # 「檔案上傳」比這一頁先建立，拿不到這一頁的回傳值：放在 session$userData（和 kit_active_tab 一樣）
     session$userData$kit_missing_source <- source_now
+    # 上傳頁也要知道「已處理，但沒有勾選」（kit_processed_not_used() 的說法）
+    session$userData$kit_missing_processed <- processed
 
     list(
       result = tab$result,
