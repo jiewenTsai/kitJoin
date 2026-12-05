@@ -115,6 +115,31 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   more_later <- length(base_ok) > 0 && n_lost == 0 &&
     n_follow_unique - n_base_unique >= max(1, 0.05 * n_base_unique)
 
+  reversed <- is.character(order_reversed) || isTRUE(order_reversed)
+  reversed_text <- if (reversed || more_later) {
+    attrition_reversed_text(
+      if (is.character(order_reversed)) {
+        order_reversed
+      } else if (isTRUE(order_reversed)) {
+        attrition_reversed_reason(c("", ""), c(2L, 1L))
+      },
+      if (more_later) {
+        paste0(
+          # 原文：後期有  |  個不重複 ID，比前期的 
+          "\u5f8c\u671f\u6709 ", kit_num(n_follow_unique), " \u500b\u4e0d\u91cd\u8907 ID\uff0c\u6bd4\u524d\u671f\u7684 ",
+          # 原文： 個多，卻沒有人流失。
+          kit_num(n_base_unique), " \u500b\u591a\uff0c\u537b\u6c92\u6709\u4eba\u6d41\u5931\u3002"
+        )
+      },
+      example = attrition_reversed_example(wave_labels)
+    )
+  }
+  # 順序看起來反了、後期比較多人、又沒有人流失：結果幾乎一定不對，停下來（不給下載）
+  if (reversed && more_later) {
+    # 原文：照這樣標記，每個人都算留存，結果不對。請把前期、後期對調再執行。
+    kit_abort(reversed_text, "\u7167\u9019\u6a23\u6a19\u8a18\uff0c\u6bcf\u500b\u4eba\u90fd\u7b97\u7559\u5b58\uff0c\u7d50\u679c\u4e0d\u5c0d\u3002\u8acb\u628a\u524d\u671f\u3001\u5f8c\u671f\u5c0d\u8abf\u518d\u57f7\u884c\u3002")
+  }
+
   # ID 多選了直欄（id＋sex）：流失的人裡，只用第一欄（id）其實配得上的人數
   n_lost_id_only <- if (!is.null(extra)) {
     lost <- !is.na(flag) & flag == 1L
@@ -195,24 +220,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
         # 原文：前期有  |  橫列的 ID 是空白，無法判斷是否流失， |  直欄留空。
         paste0("\u524d\u671f\u6709 ", kit_num(n_na), " \u6a6b\u5217\u7684 ID \u662f\u7a7a\u767d\uff0c\u7121\u6cd5\u5224\u65b7\u662f\u5426\u6d41\u5931\uff0c", flag_col, " \u76f4\u6b04\u7559\u7a7a\u3002")
       },
-      if (is.character(order_reversed) || isTRUE(order_reversed) || more_later) {
-        attrition_reversed_text(
-          if (is.character(order_reversed)) {
-            order_reversed
-          } else if (isTRUE(order_reversed)) {
-            attrition_reversed_reason(c("", ""), c(2L, 1L))
-          },
-          if (more_later) {
-            paste0(
-              # 原文：後期有  |  個不重複 ID，比前期的 
-              "\u5f8c\u671f\u6709 ", kit_num(n_follow_unique), " \u500b\u4e0d\u91cd\u8907 ID\uff0c\u6bd4\u524d\u671f\u7684 ",
-              # 原文： 個多，卻沒有人流失。
-              kit_num(n_base_unique), " \u500b\u591a\uff0c\u537b\u6c92\u6709\u4eba\u6d41\u5931\u3002"
-            )
-          },
-          example = attrition_reversed_example(wave_labels)
-        )
-      },
+      reversed_text,
       if (flag_col != flag_name) {
         # 原文：前期檔案已經有  |  直欄，為了不覆蓋原資料，結果放在新的  |  直欄。
         paste0("\u524d\u671f\u6a94\u6848\u5df2\u7d93\u6709 ", flag_name, " \u76f4\u6b04\uff0c\u70ba\u4e86\u4e0d\u8986\u84cb\u539f\u8cc7\u6599\uff0c\u7d50\u679c\u653e\u5728\u65b0\u7684 ", flag_col, " \u76f4\u6b04\u3002")

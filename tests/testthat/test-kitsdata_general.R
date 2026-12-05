@@ -360,7 +360,7 @@ test_that("C1：app 的第 1 步每個檔案一列：各檔猜自己的 ID 欄�
     kd_cells(session, "cohort", rep("B85", 3))
     kd_click(session, "ok1")
     # 檔名猜出 1、2、3，單位預設「波次序號」；改選月齡直欄（0–24）後問要不要改成月（不擋）
-    expect_match(kd_out(output, "step1_problems"), "單位要不要改成月")
+    expect_match(kd_out(output, "step1_problems"), "單位選的是「波次序號」")
     expect_equal(kd_head_state(output, 1), "done")
     expect_match(kd_out(output, "head1"), "孩子編號 w1_id 等 3 直欄")
     expect_match(kd_out(output, "visit_note"), "B85_100000_0")

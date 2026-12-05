@@ -34,6 +34,8 @@ mod_join_ui <- function(id) {
       diagram = join_diagram()
     ),
     shiny::uiOutput(ns("source_note")),
+    # 第一個檔案不是最早的一波時，執行前就提醒（黃色）
+    shiny::uiOutput(ns("order_note")),
     shiny::checkboxInput(
       ns("id_per_file"),
       # 原文：各檔的 ID 直欄名稱不同（例如 w1_id、w2_id、w3id），分別指定每個檔案的 ID 直欄
@@ -129,6 +131,28 @@ mod_join_server <- function(id, files, working, goto) {
         processed = kit_processed_not_used(working)
       )
     })
+
+    # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：執行前就提醒，附上到「檔案上傳」的連結
+    output$order_note <- shiny::renderUI({
+      text <- wave_order_text(wave_order_info(files$labels(), files$names()), input$method %||% "left_join")
+      if (is.null(text)) return(NULL)
+      kit_callout(warn = TRUE, text, " ", wave_order_link(ns, "goto_upload_order"))
+    })
+
+    # 「要保留哪些人？」的說明寫出目前排在第一個的檔案（t3：emo_w3.sav）
+    shiny::observeEvent(list(files$names(), files$labels()), {
+      nm <- files$names()
+      first <- if (length(nm) > 0) {
+        lab <- trimws(files$labels()[1] %||% "")
+        # 原文：：
+        if (!is.na(lab) && nzchar(lab)) paste0(lab, "\uff1a", nm[1]) else nm[1]
+      }
+      shiny::updateRadioButtons(
+        session, "method",
+        choiceNames = kit_join_method_plain(first), choiceValues = unname(KIT_JOIN_METHODS),
+        selected = input$method %||% "left_join"
+      )
+    }, ignoreInit = TRUE)
 
     common_cols <- shiny::reactive({
       dfs <- files$data()
@@ -285,11 +309,14 @@ mod_join_server <- function(id, files, working, goto) {
         out
       },
       done = function(out) {
-        kit_done_status(
-          # 原文：串接完成：結果共  | 。
-          paste0("\u4e32\u63a5\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002"),
-          warnings = out$warnings, notes = out$notes, points = out$summary
-        )
+        # 原文：串接完成：結果共  | 。
+        msg <- paste0("\u4e32\u63a5\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
+        if (length(out$order_warning) > 0) {
+          # 第一個檔案不是最早的一波：黃色，附上到「檔案上傳」的連結
+          return(kit_status("warning", msg, warnings = out$warnings, notes = out$notes,
+                            points = out$summary, action = wave_order_link(ns, "goto_upload_order_2")))
+        }
+        kit_done_status(msg, warnings = out$warnings, notes = out$notes, points = out$summary)
       },
       # 原文：串接
       error = function(e) kit_error_status(e, "\u4e32\u63a5", kit_upload_todo(ns, length(files$keys()), 2L)),
@@ -466,9 +493,14 @@ kit_audit_detail <- function(...) {
 }
 
 # 串接方法給使用者看的說明，去掉括號裡的技術名稱：「全勤樣本：只保留每個波次都有出席的人」
-kit_join_method_plain <- function() {
+# 向後追蹤樣本的「第一波次」其實是排在第一個的檔案：改成這樣說；first 給了（「t3：emo_w3.sav」）時寫出是哪個檔案
+kit_join_method_plain <- function(first = NULL) {
   # 原文：\\s*（[a-z]+ join）$
-  sub("\\s*\uff08[a-z]+ join\uff09$", "", names(KIT_JOIN_METHODS))
+  out <- sub("\\s*\uff08[a-z]+ join\uff09$", "", names(KIT_JOIN_METHODS))
+  # 原文：排在第一個的檔案（目前是  | ） | 排在第一個的檔案
+  which_file <- if (length(first) == 1 && !is.na(first) && nzchar(first)) paste0("\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\uff08\u76ee\u524d\u662f ", first, "\uff09") else "\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848"
+  # 原文：第一波次
+  sub("\u7b2c\u4e00\u6ce2\u6b21", which_file, out, fixed = TRUE)
 }
 
 # 設定摘要用的串接方法簡稱：「全勤樣本」
@@ -497,6 +529,15 @@ watch_goto_links <- function(input, goto) {
   # 同一頁第二個「到遺漏值處理」連結（id 不能重複）
   shiny::observeEvent(input$goto_missing_2, goto("missing"))
   shiny::observeEvent(input$goto_filter, goto("filter"))
+  # 第一個檔案不是最早的一波：執行前的提醒、完成後的狀態框各一個連結
+  shiny::observeEvent(input$goto_upload_order, goto("upload"))
+  shiny::observeEvent(input$goto_upload_order_2, goto("upload"))
+}
+
+# 第一個檔案不是最早的一波時「到檔案上傳調整順序」的連結（串接、疊加共用）
+wave_order_link <- function(ns, id) {
+  # 原文：到「檔案上傳」調整順序 →
+  shiny::actionLink(ns(id), "\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u8abf\u6574\u9806\u5e8f \u2192")
 }
 
 # 頁首的圖解：預設（向後追蹤樣本）怎麼左右接起來

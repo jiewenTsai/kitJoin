@@ -96,8 +96,8 @@ WIDER_LABELS <- c(
   names_from = "\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31",
   # 原文：要填進新直欄的值
   values_from = "\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c",
-  # 原文：辨認同一個橫列的直欄
-  id_cols = "\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04"
+  # 原文：認出同一個人的直欄
+  id_cols = "\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04"
 )
 
 # 長轉寬的控制項（參數一對一對應 tidyr::pivot_wider()；參數名在進階設定裡）
@@ -127,8 +127,8 @@ wider_controls_ui <- function(ns) {
     ),
     shiny::checkboxInput(
       ns("id_auto"),
-      # 原文：其餘的直欄都用來辨認同一個橫列（預設）
-      "\u5176\u9918\u7684\u76f4\u6b04\u90fd\u7528\u4f86\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\uff08\u9810\u8a2d\uff09",
+      # 原文：其餘的直欄都用來認出同一個人（預設）
+      "\u5176\u9918\u7684\u76f4\u6b04\u90fd\u7528\u4f86\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\uff08\u9810\u8a2d\uff09",
       value = TRUE, width = "100%"
     ),
     shiny::conditionalPanel(
@@ -404,8 +404,8 @@ mod_reshape_server <- function(id, files, working, goto) {
       shiny::tags$small(
         class = "kit-hint",
         paste0(
-          # 原文：目前用來辨認同一個橫列的直欄（ |  直欄）：
-          "\u76ee\u524d\u7528\u4f86\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\uff08", kit_num(length(ids)), " \u76f4\u6b04\uff09\uff1a",
+          # 原文：目前用來認出同一個人的直欄（ |  直欄）：
+          "\u76ee\u524d\u7528\u4f86\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\uff08", kit_num(length(ids)), " \u76f4\u6b04\uff09\uff1a",
           # 原文：、
           paste(utils::head(ids, 12), collapse = "\u3001"),
           # 原文： … | 。
@@ -533,13 +533,7 @@ mod_reshape_server <- function(id, files, working, goto) {
         out
       },
       done = function(out) {
-        kit_done_status(
-          # 原文：轉換完成：結果共  | 。
-          paste0("\u8f49\u63db\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002"),
-          # 提醒最多先列兩點（最有用的在前），其餘收進「還有 n 點」
-          warnings = utils::head(out$warnings, 2),
-          points = c(out$warnings[-(1:2)], out$summary)
-        )
+        reshape_done_status(out)
       },
       # 原文：轉換
       error = function(e) kit_error_status(e, "\u8f49\u63db", kit_upload_todo(ns, length(files$keys()))),
@@ -561,8 +555,8 @@ mod_reshape_server <- function(id, files, working, goto) {
                 class = "kit-hint",
                 # 原文：轉成寬格式後，下面兩種情況都會是空白：
                 "\u8f49\u6210\u5bec\u683c\u5f0f\u5f8c\uff0c\u4e0b\u9762\u5169\u7a2e\u60c5\u6cc1\u90fd\u6703\u662f\u7a7a\u767d\uff1a",
-                # 原文：「沒有這一個橫列」＝原檔沒有這組（辨認同一個橫列的直欄 ×  | ）的橫列；
-                "\u300c\u6c92\u6709\u9019\u4e00\u500b\u6a6b\u5217\u300d\uff1d\u539f\u6a94\u6c92\u6709\u9019\u7d44\uff08\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04 \u00d7 ", names(res$empty)[1], "\uff09\u7684\u6a6b\u5217\uff1b",
+                # 原文：「沒有這一個橫列」＝原檔沒有這組（認出同一個人的直欄 ×  | ）的橫列；
+                "\u300c\u6c92\u6709\u9019\u4e00\u500b\u6a6b\u5217\u300d\uff1d\u539f\u6a94\u6c92\u6709\u9019\u7d44\uff08\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04 \u00d7 ", names(res$empty)[1], "\uff09\u7684\u6a6b\u5217\uff1b",
                 # 原文：「有橫列但空白」＝有這一個橫列，但值本來就是空的。
                 "\u300c\u6709\u6a6b\u5217\u4f46\u7a7a\u767d\u300d\uff1d\u6709\u9019\u4e00\u500b\u6a6b\u5217\uff0c\u4f46\u503c\u672c\u4f86\u5c31\u662f\u7a7a\u7684\u3002"
               ),
@@ -666,8 +660,8 @@ reshape_longer_id_note <- function(df, args) {
   shiny::tags$small(
     class = "kit-hint",
     paste0(
-      # 原文：辨認同一個橫列的直欄是留下來的  |  直欄： | 、
-      "\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u662f\u7559\u4e0b\u4f86\u7684 ", kit_num(length(ids)), " \u76f4\u6b04\uff1a", paste(utils::head(ids, 12), collapse = "\u3001"),
+      # 原文：認出同一個人的直欄是留下來的  |  直欄： | 、
+      "\u8a8d\u51fa\u540c\u4e00\u500b\u4eba\u7684\u76f4\u6b04\u662f\u7559\u4e0b\u4f86\u7684 ", kit_num(length(ids)), " \u76f4\u6b04\uff1a", paste(utils::head(ids, 12), collapse = "\u3001"),
       # 原文： … | 。
       if (length(ids) > 12) " \u2026" else "", "\u3002",
       # 原文：轉換後，這些直欄的每一組值會有好幾個橫列（轉的每一個直欄一個）。
@@ -684,6 +678,28 @@ run_wider <- function(df, args, blocked) {
     if (!dup$ok) blocked(dup)
   }
   reshape_wider(df, args)
+}
+
+#' 轉換完成的狀態框：提醒最多先列兩點（最有用的在前），其餘收進「還有 n 點」
+#'
+#' kit_status_ui() 會把 warnings 和 points 合起來先列 3 點；有兩點提醒時，第三點會是
+#' 別的提醒或摘要。所以有兩點以上的提醒時，其餘的自己收成一個「還有 n 點」，畫面只看到兩點。
+#' @noRd
+reshape_done_status <- function(out) {
+  # 原文：轉換完成：結果共  | 。
+  msg <- paste0("\u8f49\u63db\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
+  w <- out$warnings %||% character(0)
+  rest <- c(w[-seq_len(min(2L, length(w)))], out$summary)
+  if (length(w) < 2 || length(rest) == 0) {
+    return(kit_done_status(msg, warnings = w, points = rest))
+  }
+  more <- shiny::tags$details(
+    class = "kit-status-more",
+    # 原文：還有  |  點
+    shiny::tags$summary(paste0("\u9084\u6709 ", kit_num(length(rest)), " \u9ede")),
+    shiny::tags$ul(lapply(rest, shiny::tags$li))
+  )
+  kit_done_status(msg, warnings = utils::head(w, 2), points = list(more))
 }
 
 # 一個檔案裡像遺漏值代碼的格數（預設代碼與數值標籤的關鍵字）；沒有資料時 0

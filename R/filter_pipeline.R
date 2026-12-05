@@ -117,6 +117,89 @@ filter_downstream_note <- function(on) {
   }
 }
 
+#' 篩選完成的狀態框
+#'
+#' 第一句說合計保留幾橫列（好幾個檔案時寫「N 個檔案合計」，免得被讀成人數）；
+#' 下面先列各檔的結果，再列要注意的事（kitDesign 的狀態框把 warnings 排在 points 前面，
+#' 所以有要注意的事時，各檔的結果也放進 warnings、排在前面）。
+#' @param res filter_files() 的結果加上 names、specs
+#' @param downstream 有沒有勾選「後面的分頁使用篩選後的資料」
+#' @noRd
+filter_done_status <- function(res, downstream = TRUE) {
+  n_on <- sum(res$active)
+  kept <- sum(purrr::map_int(res$counts[res$active], "rows_out"))
+  msg <- if (n_on > 1) {
+    # 原文：篩選完成： |  個檔案有設定， |  個檔案合計保留  |  橫列（每個檔案各自算，不是人數）。
+    paste0("\u7be9\u9078\u5b8c\u6210\uff1a", kit_num(n_on), " \u500b\u6a94\u6848\u6709\u8a2d\u5b9a\uff0c", kit_num(n_on),
+           " \u500b\u6a94\u6848\u5408\u8a08\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\uff08\u6bcf\u500b\u6a94\u6848\u5404\u81ea\u7b97\uff0c\u4e0d\u662f\u4eba\u6578\uff09\u3002")
+  } else {
+    # 原文：篩選完成： |  個檔案有設定，保留  |  橫列。
+    paste0("\u7be9\u9078\u5b8c\u6210\uff1a", kit_num(n_on), " \u500b\u6a94\u6848\u6709\u8a2d\u5b9a\uff0c\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\u3002")
+  }
+  warns <- c(res$warnings, filter_none_excluded_note(res))
+  notes <- filter_downstream_note(downstream)
+  if (length(warns) == 0) return(kit_done_status(msg, points = res$points, notes = notes))
+  # 狀態框直接列 3 點：各檔的結果併成一點（一個檔案一行），要注意的事才不會被收起來
+  per_file <- if (length(res$points) > 1) {
+    list(do.call(shiny::tags$span, as.list(utils::head(
+      unlist(lapply(res$points, function(p) list(p, shiny::tags$br())), recursive = FALSE), -1
+    ))))
+  } else {
+    as.list(res$points)
+  }
+  kit_status("warning", msg, warnings = c(per_file, as.list(warns)), notes = notes)
+}
+
+#' 設定摘要裡每個檔案的設定：「age_m 大於 36（三檔相同）」或「t1：age_m 大於 36；t2：保留 3／5 直欄」
+#'
+#' @param specs 有設定的檔案的設定（filter_spec_clean()；名稱是檔案代號）
+#' @param n_cols 各檔的直欄數（list，和 specs 同順序）
+#' @param shown 各檔的稱呼
+#' @param dfs 各檔資料（條件寫出數值標籤用；可以是 NULL）
+#' @return 字串（沒有設定時 character(0)）
+#' @noRd
+filter_specs_summary <- function(specs, n_cols, shown, dfs = NULL) {
+  if (length(specs) == 0) return(character(0))
+  one <- function(i) {
+    sp <- specs[[i]]
+    df <- if (length(dfs) >= i) dfs[[i]]
+    # 還沒填完的條件（設定還在改）：只寫幾個條件
+    complete <- all(vapply(sp$conds, function(cond) is.null(cond$problem) && !is.null(cond$op), logical(1)))
+    conds <- if (complete) vapply(sp$conds, function(cond) {
+      x <- if (!is.null(df) && isTRUE(cond$col %in% names(df))) df[[cond$col]]
+      filter_cond_text(cond, x)
+    }, character(1)) else character(0)
+    # 條件寫出來（最多 2 個），其他的照 filter_spec_short()
+    short <- filter_spec_short(sp, length(n_cols[[i]]))
+    if (length(conds) > 0) {
+      # 原文： 且  |  或
+      joiner <- if (identical(sp$combine, "or")) " \u6216 " else " \u4e14 "
+      text <- paste0(paste(utils::head(conds, 2), collapse = joiner),
+                     # 原文：…（共  |  個條件）
+                     if (length(conds) > 2) paste0("\u2026\uff08\u5171 ", length(conds), " \u500b\u689d\u4ef6\uff09"))
+      short <- c(text, short[-1])
+    }
+    # 原文：，
+    paste(short, collapse = "\uff0c")
+  }
+  texts <- vapply(seq_along(specs), one, character(1))
+  if (length(texts) == 1) return(texts)
+  if (length(unique(texts)) == 1) {
+    # 原文：（ | 檔相同）
+    return(paste0(texts[1], "\uff08", chinese_count(length(texts)), "\u6a94\u76f8\u540c\uff09"))
+  }
+  # 原文：： | ；
+  paste(paste0(shown, "\uff1a", texts), collapse = "\uff1b")
+}
+
+#' 2–10 寫成中文數字（「三檔相同」），其他用阿拉伯數字
+#' @noRd
+chinese_count <- function(n) {
+  # 原文：二 | 三 | 四 | 五 | 六 | 七 | 八 | 九 | 十
+  zh <- c("\u4e8c", "\u4e09", "\u56db", "\u4e94", "\u516d", "\u4e03", "\u516b", "\u4e5d", "\u5341")
+  if (n >= 2 && n <= 10) zh[n - 1] else paste0(kit_num(n), " ")
+}
+
 #' 有條件的檔案裡，有的排除了橫列、有的一列都沒排除：提醒條件是每個檔案各自檢查
 #'
 #' 例如 age_m 大於 36：t1 排除了一些人，t2、t3 全部留下，各波留下的人就對不上。

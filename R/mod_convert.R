@@ -24,8 +24,10 @@ mod_convert_ui <- function(id) {
         "\u5167\u5bb9\u76f8\u540c\u3001\u683c\u5f0f\u4e0d\u540c\u7684\u65b0\u6a94\u3002",
         # 原文：這一頁和其他分頁無關：這裡上傳的檔案不會出現在其他分頁。
         "\u9019\u4e00\u9801\u548c\u5176\u4ed6\u5206\u9801\u7121\u95dc\uff1a\u9019\u88e1\u4e0a\u50b3\u7684\u6a94\u6848\u4e0d\u6703\u51fa\u73fe\u5728\u5176\u4ed6\u5206\u9801\u3002",
-        # 原文：只換格式，不處理遺漏值。SAV 轉 CSV 時會多一個變項檔（_variables.csv），記下標籤；它是精簡的 codebook，和其他分頁下載的 codebook 一樣可以在 CSV 轉 SAV 時用來貼回標籤。要把 9999 這類代碼改成遺漏值，或下載完整的 codebook：在「檔案上傳」加入檔案，到「遺漏值處理」按「執行轉換」，再用那一頁（或「橫向資料串接」「直向波次疊加」）結果下方的下載鈕。
-        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3002SAV \u8f49 CSV \u6642\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\uff08_variables.csv\uff09\uff0c\u8a18\u4e0b\u6a19\u7c64\uff1b\u5b83\u662f\u7cbe\u7c21\u7684 codebook\uff0c\u548c\u5176\u4ed6\u5206\u9801\u4e0b\u8f09\u7684 codebook \u4e00\u6a23\u53ef\u4ee5\u5728 CSV \u8f49 SAV \u6642\u7528\u4f86\u8cbc\u56de\u6a19\u7c64\u3002\u8981\u628a 9999 \u9019\u985e\u4ee3\u78bc\u6539\u6210\u907a\u6f0f\u503c\uff0c\u6216\u4e0b\u8f09\u5b8c\u6574\u7684 codebook\uff1a\u5728\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\uff0c\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\uff0c\u518d\u7528\u90a3\u4e00\u9801\uff08\u6216\u300c\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5\u300d\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\uff09\u7d50\u679c\u4e0b\u65b9\u7684\u4e0b\u8f09\u9215\u3002"
+        # 原文：只換格式，不處理遺漏值。SAV 轉 CSV 時會多一個變項檔。
+        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3002SAV \u8f49 CSV \u6642\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\u3002", convert_dict_note(),
+        # 原文：要把 9999 這類代碼改成遺漏值：在「檔案上傳」加入檔案，到「遺漏值處理」按「執行轉換」。
+        "\u8981\u628a 9999 \u9019\u985e\u4ee3\u78bc\u6539\u6210\u907a\u6f0f\u503c\uff1a\u5728\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\uff0c\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
       ),
       technical = paste0(
         # 原文：CSV 與 CSV.GZ 互轉時逐段處理、不讀成表格，大檔也不會佔用太多記憶體；
@@ -114,10 +116,9 @@ mod_convert_server <- function(id) {
               "\u8b8a\u9805\u6a94\u662f\u4ec0\u9ebc\uff1f",
               shiny::tags$small(
                 class = "kit-hint",
-                # 原文：變項檔記下變項標籤、數值標籤與自訂遺漏值，是精簡的 codebook（格式同 labelled::generate_dictionary()）；
-                "\u8b8a\u9805\u6a94\u8a18\u4e0b\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\uff0c\u662f\u7cbe\u7c21\u7684 codebook\uff08\u683c\u5f0f\u540c labelled::generate_dictionary()\uff09\uff1b",
-                # 原文：和資料檔一起上傳轉回 SAV 時，會依直欄名稱貼回去。
-                "\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u8f49\u56de SAV \u6642\uff0c\u6703\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u53bb\u3002"
+                convert_dict_note(),
+                # 原文：變項標籤、數值標籤與自訂遺漏值都記在裡面（格式同 labelled::generate_dictionary()）。
+                "\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\u90fd\u8a18\u5728\u88e1\u9762\uff08\u683c\u5f0f\u540c labelled::generate_dictionary()\uff09\u3002"
               )
             )
           )
@@ -151,8 +152,7 @@ mod_convert_server <- function(id) {
           "\u8b8a\u9805\u6a94\u600e\u9ebc\u586b\uff1f\u6c92\u6709\u7684\u8a71\u600e\u9ebc\u8fa6\uff1f",
           shiny::tags$small(
             class = "kit-hint",
-            # 原文：SAV 轉 CSV 時輸出的 _variables.csv，或其他分頁下載的 codebook，依直欄名稱貼回標籤。
-            "SAV \u8f49 CSV \u6642\u8f38\u51fa\u7684 _variables.csv\uff0c\u6216\u5176\u4ed6\u5206\u9801\u4e0b\u8f09\u7684 codebook\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002",
+            convert_dict_note(),
             # 原文：沒有的話可以下載空白變項檔照著填：variable 已填好這個檔案的直欄名稱，
             "\u6c92\u6709\u7684\u8a71\u53ef\u4ee5\u4e0b\u8f09\u7a7a\u767d\u8b8a\u9805\u6a94\u7167\u8457\u586b\uff1avariable \u5df2\u586b\u597d\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u540d\u7a31\uff0c",
             # 原文：其他直欄不用的留空。label 填變項標籤；value_labels 填數值標籤，寫成「[1] 男; [2] 女」
@@ -177,9 +177,8 @@ mod_convert_server <- function(id) {
           )
         )
       ),
-      # 轉成 SAV 的人常常也要 codebook：這一頁不做，指去哪裡下載
-      # 原文：要 codebook？在串接、疊加或長/寬的分頁下載。
-      shiny::tags$p(class = "kit-hint", "\u8981 codebook\uff1f\u5728\u4e32\u63a5\u3001\u758a\u52a0\u6216\u9577/\u5bec\u7684\u5206\u9801\u4e0b\u8f09\u3002"))
+      # 轉成 SAV 的人常常也要 codebook：這一頁不做；和 SAV 轉 CSV 用同一句說變項檔和 codebook 的關係
+      shiny::tags$p(class = "kit-hint", convert_dict_note()))
     })
     use_dict <- function() {
       if (!to_sav() || is.null(input$dict)) return(NULL)

@@ -214,7 +214,7 @@ test_that("9 遺漏值代碼只算選的檔案；10 寬轉長時辨認同一個�
     expect_match(count, "會轉 8 直欄", fixed = TRUE)
     expect_match(count, "保留 3 直欄", fixed = TRUE)
     id_txt <- mc_text(output[["reshape-longer_id_note"]])
-    expect_match(id_txt, "辨認同一個橫列的直欄是留下來的 3 直欄：id、sex、age_m", fixed = TRUE)
+    expect_match(id_txt, "認出同一個人的直欄是留下來的 3 直欄：id、sex、age_m", fixed = TRUE)
     expect_no_match(id_txt, "emo1", fixed = TRUE)
     # 長轉寬的那一行在寬轉長時不列
     expect_null(output[["reshape-id_note"]])

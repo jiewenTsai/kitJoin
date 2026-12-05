@@ -31,7 +31,9 @@ mod_stack_ui <- function(id) {
       ),
       diagram = stack_diagram()
     ),
-    shiny::uiOutput(ns("source_note"))
+    shiny::uiOutput(ns("source_note")),
+    # 第一個檔案不是最早的一波時，執行前就提醒（黃色）
+    shiny::uiOutput(ns("order_note"))
   )
 }
 
@@ -50,6 +52,13 @@ mod_stack_server <- function(id, files, working, goto) {
         filter = kit_filter_state(working),
         processed = kit_processed_not_used(working)
       )
+    })
+
+    # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：執行前就提醒，附上到「檔案上傳」的連結
+    output$order_note <- shiny::renderUI({
+      text <- wave_order_text(wave_order_info(files$labels(), files$names()), "stack")
+      if (is.null(text)) return(NULL)
+      kit_callout(warn = TRUE, text, " ", wave_order_link(ns, "goto_upload_order"))
     })
 
     tab <- kit_run_tab_server(
@@ -79,11 +88,14 @@ mod_stack_server <- function(id, files, working, goto) {
       progress = "\u6b63\u5728\u758a\u52a0\u8cc7\u6599\u2026",
       run = function() stack_waves(working$data(), files$names(), files$labels()),
       done = function(out) {
-        kit_done_status(
-          # 原文：疊加完成：結果共  | 。
-          paste0("\u758a\u52a0\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002"),
-          warnings = out$warnings, points = out$summary
-        )
+        # 原文：疊加完成：結果共  | 。
+        msg <- paste0("\u758a\u52a0\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
+        if (length(out$order_warning) > 0) {
+          # 第一個檔案不是最早的一波：黃色，附上到「檔案上傳」的連結
+          return(kit_status("warning", msg, warnings = out$warnings, points = out$summary,
+                            action = wave_order_link(ns, "goto_upload_order_2")))
+        }
+        kit_done_status(msg, warnings = out$warnings, points = out$summary)
       },
       # 原文：疊加
       error = function(e) kit_error_status(e, "\u758a\u52a0", kit_upload_todo(ns, length(files$keys()), 2L)),

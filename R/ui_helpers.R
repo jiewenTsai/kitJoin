@@ -299,6 +299,9 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
     df <- data_fn()
     if (is.null(df)) {
       stopped <- identical(tab_state(), "error")
+      # 還沒有檔案：不說「停下來了」，說還沒有檔案（kit_server() 登記的 kit_n_files）
+      n_files_fn <- session$userData$kit_n_files
+      no_files <- is.function(n_files_fn) && identical(tryCatch(n_files_fn(), error = function(e) NULL), 0L)
       disabled <- function(label) {
         shiny::tags$button(
           type = "button",
@@ -316,7 +319,10 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         disabled("\u4e0b\u8f09 DTA\uff08Stata\uff09"), disabled("\u4e0b\u8f09 codebook"),
         shiny::tags$small(
           class = "kit-hint",
-          if (stopped) {
+          if (no_files) {
+            # 原文：還沒有檔案：先到「檔案上傳」加入檔案，再按「 | 」。
+            paste0("\u9084\u6c92\u6709\u6a94\u6848\uff1a\u5148\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\uff0c\u518d\u6309\u300c", run_label, "\u300d\u3002")
+          } else if (stopped) {
             # 原文：上次執行停下來了，照上面的說明改好後再按「 | 」。
             paste0("\u4e0a\u6b21\u57f7\u884c\u505c\u4e0b\u4f86\u4e86\uff0c\u7167\u4e0a\u9762\u7684\u8aaa\u660e\u6539\u597d\u5f8c\u518d\u6309\u300c", run_label, "\u300d\u3002")
           } else {
@@ -364,8 +370,13 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
       ),
       shiny::tags$small(
         class = "kit-hint",
-        # 原文：CSV 的遺漏值為空白儲存格，可直接用 Excel 開啟。
-        "CSV \u7684\u907a\u6f0f\u503c\u70ba\u7a7a\u767d\u5132\u5b58\u683c\uff0c\u53ef\u76f4\u63a5\u7528 Excel \u958b\u555f\u3002",
+        if (n_codes > 0) {
+          # 原文：CSV 可直接用 Excel 開啟；上面說的代碼會照原樣留在格子裡，只有本來就沒有值的格子是空白。
+          "CSV \u53ef\u76f4\u63a5\u7528 Excel \u958b\u555f\uff1b\u4e0a\u9762\u8aaa\u7684\u4ee3\u78bc\u6703\u7167\u539f\u6a23\u7559\u5728\u683c\u5b50\u88e1\uff0c\u53ea\u6709\u672c\u4f86\u5c31\u6c92\u6709\u503c\u7684\u683c\u5b50\u662f\u7a7a\u767d\u3002"
+        } else {
+          # 原文：CSV 的遺漏值為空白儲存格，可直接用 Excel 開啟。
+          "CSV \u7684\u907a\u6f0f\u503c\u70ba\u7a7a\u767d\u5132\u5b58\u683c\uff0c\u53ef\u76f4\u63a5\u7528 Excel \u958b\u555f\u3002"
+        },
         # 原文：CSV.GZ 是壓縮過的 CSV，檔案較小，可直接上傳 kitsUI；Excel 不能直接開。
         "CSV.GZ \u662f\u58d3\u7e2e\u904e\u7684 CSV\uff0c\u6a94\u6848\u8f03\u5c0f\uff0c\u53ef\u76f4\u63a5\u4e0a\u50b3 kitsUI\uff1bExcel \u4e0d\u80fd\u76f4\u63a5\u958b\u3002",
         # 原文：codebook 是資料字典：每個直欄一個橫列，有變項標籤、數值標籤、遺漏值設定與有效筆數（CSV，Excel 可以開）。

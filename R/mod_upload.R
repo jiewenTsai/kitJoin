@@ -371,7 +371,18 @@ mod_upload_server <- function(id, goto) {
       # 原文：已加入  |  個檔案，共  |  橫列。
       msg <- paste0("\u5df2\u52a0\u5165 ", length(recs), " \u500b\u6a94\u6848\uff0c\u5171 ", kit_num(n_rows), " \u6a6b\u5217\u3002")
       if (length(order_problem) > 0) {
-        return(kit_status("warning", msg, warnings = c(order_problem, warns), action = action))
+        # 趕時間的人只看第一行：先用粗體說順序或名稱可能錯了，再說加入了幾個檔案
+        head <- if (is.unsorted(stats::na.omit(wave_number_from_name(purrr::map_chr(recs, "name"))))) {
+          # 原文：順序可能錯了，請看下面再往下做。
+          "\u9806\u5e8f\u53ef\u80fd\u932f\u4e86\uff0c\u8acb\u770b\u4e0b\u9762\u518d\u5f80\u4e0b\u505a\u3002"
+        } else {
+          # 原文：波次名稱可能填錯了，請看下面再往下做。
+          "\u6ce2\u6b21\u540d\u7a31\u53ef\u80fd\u586b\u932f\u4e86\uff0c\u8acb\u770b\u4e0b\u9762\u518d\u5f80\u4e0b\u505a\u3002"
+        }
+        return(kit_status(
+          "warning", shiny::tagList(shiny::tags$strong(class = "kit-order-alert", head), " ", msg),
+          warnings = c(order_problem, warns), action = action
+        ))
       }
       kit_done_status(msg, warnings = warns)
     })
@@ -634,6 +645,24 @@ wave_number_from_name <- function(name) {
   vapply(as.character(name), one, integer(1), USE.NAMES = FALSE)
 }
 
+#' 波次名稱裡的編號：t3 → 3、第三波 → 3、第 2 波 → 2、第十二次 → 12；其他的名稱 NA
+#'
+#' 中文數字用 chinese_numerals_to_digits()（R/attrition_pipeline.R）換成阿拉伯數字。
+#' @noRd
+wave_number_from_label <- function(labels) {
+  if (length(labels) == 0) return(integer(0))
+  x <- trimws(chinese_numerals_to_digits(as.character(labels)))
+  x[is.na(x)] <- ""
+  # 原文：^第\s*([0-9]{1,2})\s*[波次期年]$
+  zh <- "^\u7b2c\\s*([0-9]{1,2})\\s*[\u6ce2\u6b21\u671f\u5e74]$"
+  out <- rep(NA_integer_, length(x))
+  t_like <- grepl("^[tT][0-9]+$", x)
+  out[t_like] <- suppressWarnings(as.integer(sub("^[tT]", "", x[t_like])))
+  zh_like <- grepl(zh, x, perl = TRUE)
+  out[zh_like] <- suppressWarnings(as.integer(sub(zh, "\\1", x[zh_like], perl = TRUE)))
+  out
+}
+
 #' 檔名的波次編號和順序、波次名稱對不上的地方
 #'
 #' 有 2 個以上的檔名有編號、但編號沒有由小到大：順序可能顛倒了。
@@ -656,8 +685,8 @@ wave_order_problems <- function(names, labels) {
     ))
   }
   labels <- labels %||% rep("", length(names))
-  lab_num <- suppressWarnings(as.integer(sub("^[tT]", "", labels)))
-  bad <- has & grepl("^[tT][0-9]+$", labels) & !is.na(lab_num) & lab_num != nums
+  lab_num <- wave_number_from_label(labels)
+  bad <- has & !is.na(lab_num) & lab_num != nums
   for (i in which(bad)) {
     out <- c(out, paste0(
       # 原文： 的波次名稱是  | ，但檔名是第  |  波。

@@ -82,6 +82,8 @@ kit_server <- function(input, output, session) {
   # 目前的分頁：還沒打開的分頁不用在上傳時就先算（kit_tab_visible()）
   session$userData$kit_active_tab <- shiny::reactive(input$tabs)
   files <- mod_upload_server("upload", goto)
+  # 已上傳幾個檔案：下載區沒有結果時，沒有檔案要說「還沒有檔案」（kit_download_server()）
+  session$userData$kit_n_files <- shiny::reactive(length(files$keys()))
   working <- mod_missing_server("missing", files, goto)
   # 篩選與摘要：介面和 working 一樣，後面的分頁拿它（勾選時是篩選後的資料）
   prepared <- mod_filter_server("filter", files, working, goto)

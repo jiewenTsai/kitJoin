@@ -120,8 +120,14 @@ write_kit_dta <- function(df, file) {
 #'
 #' 欄位、變項標籤、型別、數值標籤（「1 = 是；2 = 否」）、使用者自訂遺漏值、有效筆數、遺漏筆數、
 #' 不同的值有幾個、最小值、最大值。串接、疊加後的標籤都留著，所以可以拿來核對各波的設定。
+#' 最後一欄「疑似遺漏值代碼」：還沒做遺漏值處理時，資料裡等於預設代碼（8888、9999…）或
+#' 數值標籤標成遺漏（「9999 未填答」）的值，目前算在有效筆數、最小值、最大值裡（ID 直欄不看）。
+#' @param codes 預設的遺漏值代碼；keywords 數值標籤裡表示遺漏的字（kit_na_label_keywords_default()）
 #' @noRd
-codebook_table <- function(df) {
+codebook_table <- function(df,
+                           codes = parse_na_codes(kit_na_codes_default())$codes,
+                           keywords = parse_na_keywords(kit_na_label_keywords_default())) {
+  id_cols <- guess_id_cols(names(df))
   rows <- lapply(names(df), function(col) {
     x <- df[[col]]
     labels <- attr(x, "labels", exact = TRUE)
@@ -166,10 +172,55 @@ codebook_table <- function(df) {
       # 原文：最小值
       "\u6700\u5c0f\u503c" = if (num && any(!missing)) num_to_text(min(raw[!missing])) else "",
       # 原文：最大值
-      "\u6700\u5927\u503c" = if (num && any(!missing)) num_to_text(max(raw[!missing])) else ""
+      "\u6700\u5927\u503c" = if (num && any(!missing)) num_to_text(max(raw[!missing])) else "",
+      # 原文：疑似遺漏值代碼
+      "\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc" = if (col %in% id_cols) "" else codebook_na_like(x, raw, missing, codes, keywords)
     )
   })
   dplyr::bind_rows(rows)
+}
+
+#' Codebook 的「疑似遺漏值代碼」：還算在有效值裡、像遺漏值代碼的值和格數
+#'
+#' 數字直欄等於預設代碼的值，加上數值標籤標成遺漏的值（label_na_codes_of()）。
+#' 已經是 NA 或 SPSS 使用者自訂遺漏值的不算。
+#' @return 「8888 不適用（3 格）、9999（5 格）：目前算成有效值」；沒有時 ""
+#' @noRd
+codebook_na_like <- function(x, raw, missing, codes, keywords) {
+  by_label <- tryCatch(label_na_codes_of(x, keywords), error = function(e) NULL)
+  valid <- raw[!missing]
+  if (length(valid) == 0) return("")
+  if (is.numeric(valid)) {
+    cand <- unique(c(if (inherits(x, c("Date", "POSIXt"))) numeric(0) else codes,
+                     if (is.numeric(by_label)) by_label))
+    valid <- as.numeric(valid)
+  } else if (is.character(valid) && length(by_label) > 0 && !is.numeric(by_label)) {
+    cand <- unique(trimws(as.character(by_label)))
+    valid <- trimws(valid)
+  } else {
+    return("")
+  }
+  n <- vapply(cand, function(v) sum(valid == v, na.rm = TRUE), numeric(1))
+  cand <- cand[n > 0]
+  n <- n[n > 0]
+  if (length(cand) == 0) return("")
+  ord <- order(cand)
+  cand <- cand[ord]
+  n <- n[ord]
+  label_of <- if (length(by_label) > 0) {
+    names(by_label)[match(as.character(cand), as.character(unname(by_label)))]
+  } else {
+    rep(NA_character_, length(cand))
+  }
+  all_labels <- attr(x, "labels", exact = TRUE)
+  if (length(all_labels) > 0) {
+    other <- names(all_labels)[match(as.character(cand), as.character(unname(unclass(all_labels))))]
+    label_of <- ifelse(is.na(label_of), other, label_of)
+  }
+  value <- if (is.numeric(cand)) num_to_text(cand) else cand
+  text <- ifelse(is.na(label_of) | !nzchar(trimws(label_of %||% "")), value, paste(value, trimws(label_of)))
+  # 原文：（ |  格） | 、 | ：目前算成有效值
+  paste0(paste0(text, "\uff08", kit_num(n), " \u683c\uff09", collapse = "\u3001"), "\uff1a\u76ee\u524d\u7b97\u6210\u6709\u6548\u503c")
 }
 
 #' Stata 合法的欄名：英文字母或底線開頭，只有英數字與底線，最多 32 字元，不重複

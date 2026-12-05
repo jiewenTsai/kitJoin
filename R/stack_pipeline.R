@@ -8,7 +8,7 @@
 #' @param dfs 各波資料框
 #' @param file_names 各檔檔名
 #' @param wave_labels 各檔波次名稱（填入波次標記欄）
-#' @return list(result, wave_col, audit, summary, warnings)
+#' @return list(result, wave_col, audit, summary, order_warning, warnings)
 #' @noRd
 stack_waves <- function(dfs, file_names, wave_labels) {
   if (length(dfs) < 2) {
@@ -52,12 +52,16 @@ stack_waves <- function(dfs, file_names, wave_labels) {
   stats <- stack_stats(dfs, wave_labels, result, wave_col)
   audit_ok <- stats$nrow_out == stats$nrow_expected &&
     stats$ncol_out == stats$ncol_expected && stats$wave_ok
+  # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：橫列順序、標籤以 t3 為準
+  order_warning <- wave_order_text(wave_order_info(wave_labels, file_names), "stack")
   list(
     result = result,
     wave_col = wave_col,
     audit = stack_audit_tables(stats, names_shown),
     summary = stack_plain_summary(stats, names_shown, wave_col),
+    order_warning = order_warning,
     warnings = c(
+      order_warning,
       if (!audit_ok) {
         paste0(
           # 原文：核對結果不符（見下方「詳細核對」）：橫列數、直欄數或各波橫列數和預期不同。

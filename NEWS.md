@@ -111,6 +111,25 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   with plainer wording.
 * 檔案格式轉換: points to the codebook downloads; notes when a SAV has no labels.
 
+## Fifth round
+
+* Join and stack warn (before running and when done) when the first file is not the earliest wave,
+  with a link back to 「檔案上傳」; the 向後追蹤樣本 text names the file that comes first.
+* Codebook: a 「疑似遺漏值代碼」 column lists code-like values still counted as valid.
+* Attrition stops when base and follow-up look reversed and nobody is lost.
+* Missing values: lists the codes found in the uploaded files; reordering files no longer says files
+  were removed; results use 「t3（檔名）」 like the other pages.
+* Filter: the total says it is rows over several files, not people; per-file results come before
+  warnings; the settings line shows the conditions.
+* Upload: a Chinese wave label (第三波) that disagrees with the file name is flagged; the order
+  warning starts with a bold line.
+* Download areas: no contradiction about blank CSV cells; with no files they say so.
+* kits: a time-point column with many values in one file (actual age) is flagged; repeated waves
+  give one plain message; the stop message lists step-1 problems; keeping codes and 「分數全部減 1」
+  notes that codes shift too; the same-wave warning lists every file.
+* 長/寬: at most two warnings visible; 「認出同一個人的直欄」 replaces 「辨認同一個橫列的直欄」.
+* 檔案格式轉換: one sentence on how the variables file relates to a codebook.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

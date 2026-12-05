@@ -696,7 +696,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       shiny::tagList(
         # 原文：還差：
         if (length(msg) > 0) kit_problems(msg, head = "\u9084\u5dee\uff1a"),
-        if (length(notes) > 0) kit_callout(warn = TRUE, notes)
+        # 好幾點提醒時一點一段（直接放字元向量會出錯）
+        if (length(notes) > 0) kit_callout(warn = TRUE, lapply(notes, shiny::tags$div))
       )
     })
     shiny::observeEvent(cells(), step1_msg(NULL), ignoreInit = TRUE)
@@ -1380,7 +1381,9 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       guard = function() {
         m <- missing_steps()
         # 原文：還不能轉換： | 、 | 。
-        if (length(m) > 0) kit_status("error", paste0("\u9084\u4e0d\u80fd\u8f49\u63db\uff1a", paste(m, collapse = "\u3001"), "\u3002"))
+        # 第 1 步還沒確認、又有問題（例如孩子編號後來改成 sex）：把問題那一句也放進來
+        if (length(m) > 0) kit_status("error", paste0("\u9084\u4e0d\u80fd\u8f49\u63db\uff1a", paste(m, collapse = "\u3001"), "\u3002"),
+                                      warnings = if (!ok$s1) step1()$problems)
       },
       # 原文：正在轉換…
       progress = "\u6b63\u5728\u8f49\u63db\u2026",
@@ -1411,17 +1414,21 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
           ),
           # 第 3 步已經按了「它們是真的分數」：逐題的提醒拿掉，改成一句總的提醒（仍是黃色），
           # 免得趕時間按錯的人以為沒事
-          # 同一個孩子在不同檔案的世代不一樣：第 1 步提醒過，完成時再說一次（放在最後）
+          # 同一個孩子在不同檔案的世代不一樣、時間點像實際月齡：第 1 步提醒過，完成時再說一次（放在最後）
           warnings = c(if (!is.null(ack$codes)) {
             c(
               # 原文：題有疑似遺漏值代碼
               out$warnings[!grepl("\u984c\u6709\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc", out$warnings, fixed = TRUE)],
               if (isTRUE(ack$codes > 0)) {
                 # 原文：第 3 步選了「它們是真的分數，不是遺漏」：作答檔裡有  |  格分數看起來像遺漏值代碼（例如 8888、9999），kits 會把它們當成真的分數。如果它們其實是遺漏，請回第 3 步按「改回來」，再到「遺漏值處理」改掉。
-                paste0("\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 8888\u30019999\uff09\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002")
+                paste0("\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 8888\u30019999\uff09\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002",
+                       # 又選了「分數全部減 1」：代碼也跟著減
+                       kits_codes_shift_note(
+                         sort(unique(unlist(purrr::map(settings()$codes[settings()$include], function(x) x$value)))),
+                         ack$shifted))
               }
             )
-          } else out$warnings, step1()$split_note),
+          } else out$warnings, step1()$split_note, step1()$wave_spread),
           notes = out$notes
         )
       },

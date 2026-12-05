@@ -89,7 +89,7 @@ test_that("2 三個檔案都填波次 1、孩子一樣：第 1 步提醒（不�
   s <- kits_step1_spec(r4c_dfs(), r4c_files, r4c_cells(wave = c("1", "1", "1")))
   expect_length(s$problems, 0)
   w <- paste(s$notes, collapse = "\n")
-  expect_match(w, "emo_w1.sav 和 emo_w2.sav 的世代和波次都一樣（世代 S1、波次 1），又有同樣的孩子（共 30 個", fixed = TRUE)
+  expect_match(w, "emo_w1.sav、emo_w2.sav、emo_w3.sav 的世代和波次都一樣（世代 S1、波次 1），又有同樣的孩子（共 30 個", fixed = TRUE)
   expect_match(w, "波次要填不一樣的")
   # 不同的孩子：不提醒
   d <- r4c_dfs()
@@ -106,7 +106,7 @@ test_that("2 三個檔案都填波次 1、孩子一樣：第 1 步提醒（不�
 test_that("3 單位是波次序號、時間點的值像月齡：問要不要改成月", {
   s <- kits_step1_spec(r4c_dfs(), r4c_files, r4c_cells(wave = rep("age_m", 3)))
   note <- kits_step1_unit_note(r4c_dfs(), s, "index")
-  expect_match(note, "這些值看起來像月齡，單位要不要改成月？", fixed = TRUE)
+  expect_match(note, "這些值像每個孩子的實際月齡（見上面）", fixed = TRUE)
   expect_length(kits_step1_unit_note(r4c_dfs(), s, "month"), 0)
   s2 <- kits_step1_spec(r4c_dfs(), r4c_files, r4c_cells())
   expect_length(kits_step1_unit_note(r4c_dfs(), s2, "index"), 0)
@@ -124,9 +124,9 @@ test_that("3 畫面：波次選 age_m、單位是波次序號時，第 1 步有�
     kd_cells(session, "wave_m", c("age_m", "age_m", "age_m"))
     kd_cells(session, "subj_id", c("id", "id", "id"))
     kd_set(session, wave_unit = "index")
-    expect_match(kd_out(output, "step1_problems"), "單位要不要改成月")
+    expect_match(kd_out(output, "step1_problems"), "單位選的是「波次序號」")
     kd_set(session, wave_unit = "month")
-    expect_no_match(kd_out(output, "step1_problems"), "單位要不要改成月")
+    expect_no_match(kd_out(output, "step1_problems"), "單位選的是「波次序號」")
   })
 })
 
@@ -230,7 +230,7 @@ test_that("7 畫面：選轉成 SAV 時，按鈕旁說 codebook 在哪裡下載"
     session$setInputs(file = data.frame(name = "a.csv", size = file.size(csv), type = "",
                                         datapath = csv, stringsAsFactors = FALSE))
     session$setInputs(target = "sav")
-    expect_match(output$dict_ui$html, "要 codebook？在串接、疊加或長/寬的分頁下載。", fixed = TRUE)
+    expect_match(output$dict_ui$html, "完整的 codebook 要在其他分頁", fixed = TRUE)
     session$setInputs(target = "csv.gz")
     expect_null(output$dict_ui)
   })

@@ -100,7 +100,7 @@ test_that("4. 篩選的【停下來】在設定改了以後就清掉", {
     session$setInputs(c1_num = 125)
     expect_no_match(output$status$html %||% "", "還沒填數字")
     session$setInputs(run = 2)
-    expect_match(output$status$html, "共保留 3 橫列")
+    expect_match(output$status$html, "保留 3 橫列")
   })
 })
 

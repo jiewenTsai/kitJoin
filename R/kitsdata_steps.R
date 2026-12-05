@@ -185,9 +185,11 @@ kits_step1_spec <- function(dfs, file_names, cells) {
   chk <- kits_step1_id_checks(dfs, file_names, cohort, map, per_file, typed)
   problems <- c(problems, chk$problems)
   split_note <- if (length(problems) == 0) kits_cohort_split_note(dfs, file_names, cohort, map, per_file)
-  notes <- if (length(problems) == 0) c(chk$warnings, split_note)
+  # 時間點直欄在同一個檔案裡有很多種值（例如選到每個孩子的實際月齡）：有沒有別的問題都提醒
+  wave_spread <- kits_wave_spread_note(dfs, file_names, map, per_file)
+  notes <- c(wave_spread, if (length(problems) == 0) c(chk$warnings, split_note))
   list(cohort = cohort, map = map, per_file = per_file, typed = typed, problems = unique(problems),
-       notes = notes, split_note = split_note)
+       notes = notes, split_note = split_note, wave_spread = wave_spread)
 }
 
 #' 每個檔案的（孩子編號、世代、波次）表：孩子編號沒有對應到直欄的檔案是 NULL
@@ -273,12 +275,17 @@ kits_step1_id_checks <- function(dfs, file_names, cohort, map, per_file, typed =
   same <- all[all$key %in% all$key[duplicated(all$key)], , drop = FALSE]
   if (nrow(same) > 0) {
     first <- same[same$key == same$key[1], , drop = FALSE]
-    files <- sort(unique(first$file))[1:2]
+    # 世代和波次都和第一組一樣、又有同樣孩子的檔案：全部列出來（不只前兩個）
+    grp <- same[same$cohort == first$cohort[1] & same$wave == first$wave[1], , drop = FALSE]
+    files <- sort(unique(grp$file))
     n_kids <- length(unique(same$key))
     waves <- unique(same$wave[same$file %in% files])
+    # 原文：、 |  和 
+    who <- if (length(files) == 2) paste(file_names[files], collapse = " \u548c ") else
+      paste(file_names[files], collapse = "\u3001")
     warnings <- c(warnings, paste0(
-      # 原文： 和  |  的世代和波次都一樣（世代 
-      file_names[files[1]], " \u548c ", file_names[files[2]], " \u7684\u4e16\u4ee3\u548c\u6ce2\u6b21\u90fd\u4e00\u6a23\uff08\u4e16\u4ee3 ", first$cohort[1],
+      # 原文： 的世代和波次都一樣（世代 
+      who, " \u7684\u4e16\u4ee3\u548c\u6ce2\u6b21\u90fd\u4e00\u6a23\uff08\u4e16\u4ee3 ", first$cohort[1],
       # 原文：、波次  | ），又有同樣的孩子（共  |  個，例如 
       "\u3001\u6ce2\u6b21 ", paste(utils::head(waves, 3), collapse = "\u3001"), "\uff09\uff0c\u53c8\u6709\u540c\u6a23\u7684\u5b69\u5b50\uff08\u5171 ", n_kids, " \u500b\uff0c\u4f8b\u5982 ", first$id[1],
       # 原文：）。不同檔案是不同波次的話，波次要填不一樣的，例如 1、2、3；不改的話，最後轉換會停下來。
@@ -288,7 +295,49 @@ kits_step1_id_checks <- function(dfs, file_names, cohort, map, per_file, typed =
   list(problems = problems, warnings = warnings)
 }
 
+#' 時間點直欄在同一個檔案裡有很多種值：像每個孩子的實際月齡，不像波次（提醒，不擋）
+#'
+#' 一個檔案通常是一波，時間點應該幾乎只有一個值。一個檔案裡有 5 種以上的值，而且同一個
+#' 孩子的橫列數不到值的種數的一半（不是長格式裡一個孩子好幾波），才提醒。
+#' 孩子編號沒有對應到直欄時，要 8 種以上的值才提醒。
+#' @return 一句提醒，或 character(0)
+#' @noRd
+kits_wave_spread_note <- function(dfs, file_names, map, per_file) {
+  hit <- list()
+  for (i in seq_along(dfs)) {
+    fm <- kits_file_map(map, per_file, i)
+    col <- fm$wave_m %||% ""
+    df <- dfs[[i]]
+    if (!nzchar(col) || !col %in% names(df)) next
+    w <- kits_id_text(df[[col]])
+    w <- w[!is.na(w) & nzchar(w)]
+    k <- length(unique(w))
+    if (k < 5) next
+    id_col <- fm$subj_id %||% ""
+    if (nzchar(id_col) && id_col %in% names(df)) {
+      ids <- kits_id_text(df[[id_col]])
+      ids <- ids[!is.na(ids) & nzchar(ids)]
+      if (length(ids) > 0 && max(table(ids)) * 2 >= k) next
+    } else if (k < 8) next
+    hit[[length(hit) + 1]] <- list(col = col, k = k, file = file_names[i])
+  }
+  if (length(hit) == 0) return(character(0))
+  cols <- unique(vapply(hit, function(x) x$col, character(1)))
+  ks <- vapply(hit, function(x) x$k, integer(1))
+  n_txt <- if (min(ks) == max(ks)) as.character(ks[1]) else paste0(min(ks), "\u2013", max(ks))
+  paste0(
+    # 原文：時間點： | 、 |  這一欄在同一個檔案裡有  |  種值（
+    "\u6642\u9593\u9ede\uff1a", paste(cols, collapse = "\u3001"), " \u9019\u4e00\u6b04\u5728\u540c\u4e00\u500b\u6a94\u6848\u88e1\u6709 ", n_txt, " \u7a2e\u503c\uff08",
+    # 原文：、 | ），像每個孩子的實際月齡，不像波次。
+    paste(vapply(hit, function(x) x$file, character(1)), collapse = "\u3001"), "\uff09\uff0c\u50cf\u6bcf\u500b\u5b69\u5b50\u7684\u5be6\u969b\u6708\u9f61\uff0c\u4e0d\u50cf\u6ce2\u6b21\u3002",
+    # 原文：波次要填每個檔案一個值（例如 1、2、3）；實際月齡請放在「還有…」的實際月齡。
+    "\u6ce2\u6b21\u8981\u586b\u6bcf\u500b\u6a94\u6848\u4e00\u500b\u503c\uff08\u4f8b\u5982 1\u30012\u30013\uff09\uff1b\u5be6\u969b\u6708\u9f61\u8acb\u653e\u5728\u300c\u9084\u6709\u2026\u300d\u7684\u5be6\u969b\u6708\u9f61\u3002"
+  )
+}
+
 #' 單位選「波次序號」，時間點的值卻很大（例如選了 age_m，值是 30 到 60）：提醒
+#'
+#' 時間點直欄在同一個檔案裡有很多種值時（s$wave_spread），指回那一句：先改波次，不用改單位。
 #' @param s kits_step1_spec() 的結果
 #' @return 一句提醒，或 character(0)
 #' @noRd
@@ -305,8 +354,19 @@ kits_step1_unit_note <- function(dfs, s, unit) {
   paste0(
     # 原文：時間點的值有  |  到 
     "\u6642\u9593\u9ede\u7684\u503c\u6709 ", kits_id_text(min(vals)), " \u5230 ", kits_id_text(max(vals)),
-    # 原文：，單位選的是「波次序號」。這些值看起來像月齡，單位要不要改成月？
-    "\uff0c\u55ae\u4f4d\u9078\u7684\u662f\u300c\u6ce2\u6b21\u5e8f\u865f\u300d\u3002\u9019\u4e9b\u503c\u770b\u8d77\u4f86\u50cf\u6708\u9f61\uff0c\u55ae\u4f4d\u8981\u4e0d\u8981\u6539\u6210\u6708\uff1f"
+    # 原文：，單位選的是「波次序號」。
+    "\uff0c\u55ae\u4f4d\u9078\u7684\u662f\u300c\u6ce2\u6b21\u5e8f\u865f\u300d\u3002",
+    if (length(s$wave_spread) > 0) {
+      # 原文：這些值像每個孩子的實際月齡（見上面）：先把波次改成每個檔案一個值，不用改單位。
+      "\u9019\u4e9b\u503c\u50cf\u6bcf\u500b\u5b69\u5b50\u7684\u5be6\u969b\u6708\u9f61\uff08\u898b\u4e0a\u9762\uff09\uff1a\u5148\u628a\u6ce2\u6b21\u6539\u6210\u6bcf\u500b\u6a94\u6848\u4e00\u500b\u503c\uff0c\u4e0d\u7528\u6539\u55ae\u4f4d\u3002"
+    } else {
+      paste0(
+        # 原文：這些值看起來像月齡。
+        "\u9019\u4e9b\u503c\u770b\u8d77\u4f86\u50cf\u6708\u9f61\u3002",
+        # 原文：如果是每個孩子的實際月齡，波次要改填每個檔案一個值（例如 1、2、3），實際月齡放在「還有…」的實際月齡；如果每個檔案真的是一個月齡，單位改成月。
+        "\u5982\u679c\u662f\u6bcf\u500b\u5b69\u5b50\u7684\u5be6\u969b\u6708\u9f61\uff0c\u6ce2\u6b21\u8981\u6539\u586b\u6bcf\u500b\u6a94\u6848\u4e00\u500b\u503c\uff08\u4f8b\u5982 1\u30012\u30013\uff09\uff0c\u5be6\u969b\u6708\u9f61\u653e\u5728\u300c\u9084\u6709\u2026\u300d\u7684\u5be6\u969b\u6708\u9f61\uff1b\u5982\u679c\u6bcf\u500b\u6a94\u6848\u771f\u7684\u662f\u4e00\u500b\u6708\u9f61\uff0c\u55ae\u4f4d\u6539\u6210\u6708\u3002"
+      )
+    }
   )
 }
 
@@ -426,6 +486,29 @@ kits_pick_cols <- function(cols, text) {
   cols[Reduce(`|`, lapply(pre, function(p) startsWith(tolower(cols), tolower(p))))]
 }
 
+#' 遺漏值代碼當成分數，又選了「分數全部減 m」：代碼也跟著減（例如 9999 變 9998）
+#' @param vals 代碼的值
+#' @param shifted 已經減掉的分數（0 或 NULL 時沒有減）
+#' @return 一句提醒，或 NULL
+#' @noRd
+kits_codes_shift_note <- function(vals, shifted) {
+  m <- shifted %||% 0
+  if (m == 0 || length(vals) == 0) return(NULL)
+  v <- suppressWarnings(as.numeric(utils::head(vals, 2)))
+  v <- v[is.finite(v)]
+  ex <- if (length(v) > 0) paste0(
+    # 原文：（例如  | 、 |  變成  | ）
+    "\uff08\u4f8b\u5982 ", paste(kits_id_text(v), collapse = "\u3001"), " \u8b8a\u6210 ",
+    paste(kits_id_text(v - m), collapse = "\u3001"), "\uff09"
+  )
+  paste0(
+    # 原文：你也選了「分數全部減  | 」：這些代碼也跟著減了
+    "\u4f60\u4e5f\u9078\u4e86\u300c\u5206\u6578\u5168\u90e8\u6e1b ", kits_id_text(m), "\u300d\uff1a\u9019\u4e9b\u4ee3\u78bc\u4e5f\u8ddf\u8457\u6e1b\u4e86",
+    # 原文：，作答檔裡不會是原來的代碼。
+    ex, "\uff0c\u4f5c\u7b54\u6a94\u88e1\u4e0d\u6703\u662f\u539f\u4f86\u7684\u4ee3\u78bc\u3002"
+  )
+}
+
 #' 第 3 步：計分檢查。只列出要決定的事（todo）、已經沒問題的（ok）、提醒（note）
 #'
 #' @param settings 題目設定
@@ -466,8 +549,11 @@ kits_step3_checks <- function(settings, side_cells = 0, na_applied = FALSE, ack 
     out$codes <- row(
       # 原文：你選了照原樣： |  直欄的  |  當成分數
       "codes", "note", paste0("\u4f60\u9078\u4e86\u7167\u539f\u6a23\uff1a", n_cols, " \u76f4\u6b04\u7684 ", val_txt, " \u7576\u6210\u5206\u6578"),
-      # 原文：kits 會把它們當成真的分數。如果其實是遺漏，按「改回來」，再到「遺漏值處理」改掉。
-      "kits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002"
+      paste0(
+        # 原文：kits 會把它們當成真的分數。如果其實是遺漏，按「改回來」，再到「遺漏值處理」改掉。
+        "kits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002",
+        kits_codes_shift_note(vals, ack$shifted)
+      )
     )
   } else {
     out$codes <- row(

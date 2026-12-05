@@ -64,7 +64,7 @@ test_that("一般資料不顯示 kitsUI 預設按鈕；id_cols 預設為其餘�
       names_sep = "_", names_prefix = "", names_vary = "fastest", values_fill = ""
     )
     expect_null(output$preset)
-    expect_match(output$id_note$html, "辨認同一個橫列的直欄（1 直欄）：id")
+    expect_match(output$id_note$html, "認出同一個人的直欄（1 直欄）：id")
     session$setInputs(run = 1)
     expect_named(result()$result, c("id", "x_a", "x_b", "y_a", "y_b"))
     expect_no_match(output$code$html, "id_cols =")

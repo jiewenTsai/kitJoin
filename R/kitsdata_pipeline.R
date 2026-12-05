@@ -1195,7 +1195,7 @@ kits_apply_typed <- function(dfs, spec) {
 kits_build <- function(dfs, file_names, spec, pivot_args = NULL) {
   prep <- kits_prepare(dfs, file_names, spec, pivot_args)
   if (length(prep$problems) > 0) return(list(prep = NULL, problems = prep$problems))
-  checks <- kits_wide_checks(prep, spec)
+  checks <- kits_wide_checks(prep, spec, file_names)
   ok <- length(checks$problems) == 0
   head_long <- kits_long_head(prep, 2000)
   n_rows <- sum(purrr::map_dbl(prep$files, function(f) sum(f$n_resp)))
@@ -1832,13 +1832,14 @@ kits_score_problems <- function(dfs, items) {
 
 # ── 檢查（在寬資料上做） ─────────────────────────────────────────────────────
 
-#' 有作答的列的孩子欄（所有檔案接起來）；.n 是這一列有作答的題數
+#' 有作答的列的孩子欄（所有檔案接起來）；.n 是這一列有作答的題數，.file 是第幾個檔案
 #' @noRd
 kits_answered_persons <- function(prep) {
-  purrr::map(prep$files, function(f) {
+  purrr::imap(prep$files, function(f, i) {
     keep <- f$n_resp > 0
     p <- f$persons[keep, ]
     p$.n <- f$n_resp[keep]
+    p$.file <- rep(as.integer(i), nrow(p))
     p
   }) |>
     purrr::list_rbind()
@@ -1889,9 +1890,10 @@ kits_item_stats <- function(prep) {
 #' 會有好幾列）、同一個 visit_id 在兩個世代、同一列次的孩子欄不一致、題目沒有領域。
 #' warnings（橘色）：沒有 0 分的題、分數中間有缺、疑似遺漏值代碼、不是錨題的領域、
 #' 沒有作答的題、age_m 空白、反向題已以 r 結尾。
+#' @param file_names 檔名（不同檔案填了同一個波次時，說是哪些檔案）
 #' @return list(problems, warnings, n_visits, n_items)
 #' @noRd
-kits_wide_checks <- function(prep, spec) {
+kits_wide_checks <- function(prep, spec, file_names = NULL) {
   problems <- character(0)
   persons <- kits_answered_persons(prep)
   stats <- kits_item_stats(prep)
@@ -1930,27 +1932,24 @@ kits_wide_checks <- function(prep, spec) {
   # 同一個 visit_id 在好幾列寬資料 → 同一列次同一題會有好幾列
   twice <- vctrs::vec_duplicate_detect(ok$visit_id)
   if (any(twice) && is.null(collide)) {
-    problems <- c(problems, paste0(
-      # 原文：同一列次同一題有好幾橫列： |  橫列的寬資料的 visit_id 重複（例如 
-      "\u540c\u4e00\u5217\u6b21\u540c\u4e00\u984c\u6709\u597d\u5e7e\u6a6b\u5217\uff1a", sum(twice), " \u6a6b\u5217\u7684\u5bec\u8cc7\u6599\u7684 visit_id \u91cd\u8907\uff08\u4f8b\u5982 ",
-      # 原文：）。常見原因：第 1 步的孩子編號選到不是編號的直欄（例如性別），或不同檔案填了同一個波次。請回第 1 步檢查孩子編號和波次。
-      ok$visit_id[which(twice)[1]], "\uff09\u3002\u5e38\u898b\u539f\u56e0\uff1a\u7b2c 1 \u6b65\u7684\u5b69\u5b50\u7de8\u865f\u9078\u5230\u4e0d\u662f\u7de8\u865f\u7684\u76f4\u6b04\uff08\u4f8b\u5982\u6027\u5225\uff09\uff0c\u6216\u4e0d\u540c\u6a94\u6848\u586b\u4e86\u540c\u4e00\u500b\u6ce2\u6b21\u3002\u8acb\u56de\u7b2c 1 \u6b65\u6aa2\u67e5\u5b69\u5b50\u7de8\u865f\u548c\u6ce2\u6b21\u3002"
-    ))
+    # 不同檔案填了同一個波次：一句話說完（哪些檔案、填了哪個波次），不再講 visit_id
+    same_wave <- kits_same_wave_files(ok, file_names)
+    within <- twice & !(ok$visit_id %in% same_wave$ids)
+    if (length(same_wave$text) > 0) problems <- c(problems, same_wave$text)
+    if (any(within)) {
+      problems <- c(problems, paste0(
+        # 原文：同一列次同一題有好幾橫列：有  |  橫列是同一個孩子、同一個波次（例如 
+        "\u540c\u4e00\u5217\u6b21\u540c\u4e00\u984c\u6709\u597d\u5e7e\u6a6b\u5217\uff1a\u6709 ", sum(within), " \u6a6b\u5217\u662f\u540c\u4e00\u500b\u5b69\u5b50\u3001\u540c\u4e00\u500b\u6ce2\u6b21\uff08\u4f8b\u5982 ",
+        # 原文：）。常見原因：第 1 步的孩子編號選到不是編號的直欄（例如性別），或原檔有重複的孩子。請回第 1 步檢查孩子編號和波次。
+        ok$visit_id[which(within)[1]], "\uff09\u3002\u5e38\u898b\u539f\u56e0\uff1a\u7b2c 1 \u6b65\u7684\u5b69\u5b50\u7de8\u865f\u9078\u5230\u4e0d\u662f\u7de8\u865f\u7684\u76f4\u6b04\uff08\u4f8b\u5982\u6027\u5225\uff09\uff0c\u6216\u539f\u6a94\u6709\u91cd\u8907\u7684\u5b69\u5b50\u3002\u8acb\u56de\u7b2c 1 \u6b65\u6aa2\u67e5\u5b69\u5b50\u7de8\u865f\u548c\u6ce2\u6b21\u3002"
+      ))
+    }
     cross <- dplyr::distinct(ok, .data$visit_id, .data$cohort)
     dup_c <- unique(cross$visit_id[duplicated(cross$visit_id)])
-    people <- dplyr::distinct(ok[c("visit_id", "subj_id", "cohort", "sex", "wave_m", "age_m")])
     if (length(dup_c) > 0) {
       problems <- c(problems, paste0(
         # 原文：同一個 visit_id 出現在兩個世代（例如  | ）。請讓 visit_id 包含世代。
         "\u540c\u4e00\u500b visit_id \u51fa\u73fe\u5728\u5169\u500b\u4e16\u4ee3\uff08\u4f8b\u5982 ", dup_c[1], "\uff09\u3002\u8acb\u8b93 visit_id \u5305\u542b\u4e16\u4ee3\u3002"
-      ))
-    } else if (anyDuplicated(people$visit_id) > 0) {
-      v <- people$visit_id[duplicated(people$visit_id)][1]
-      problems <- c(problems, paste0(
-        # 原文：同一個列次（例如  | ）的孩子直欄（subj_id、sex、wave_m、age_m）不一致。
-        "\u540c\u4e00\u500b\u5217\u6b21\uff08\u4f8b\u5982 ", v, "\uff09\u7684\u5b69\u5b50\u76f4\u6b04\uff08subj_id\u3001sex\u3001wave_m\u3001age_m\uff09\u4e0d\u4e00\u81f4\u3002",
-        # 原文：請回第 1 步檢查孩子編號和波次；都對的話，再確認原檔沒有重複的孩子。
-        "\u8acb\u56de\u7b2c 1 \u6b65\u6aa2\u67e5\u5b69\u5b50\u7de8\u865f\u548c\u6ce2\u6b21\uff1b\u90fd\u5c0d\u7684\u8a71\uff0c\u518d\u78ba\u8a8d\u539f\u6a94\u6c92\u6709\u91cd\u8907\u7684\u5b69\u5b50\u3002"
       ))
     }
   }
@@ -1967,6 +1966,42 @@ kits_wide_checks <- function(prep, spec) {
     warnings = c(kits_score_warnings(stats, ok, spec), kits_person_warnings(ok)),
     n_visits = length(unique(ok$visit_id)),
     n_items = length(unique(answered$item_id))
+  )
+}
+
+#' 不同檔案填了同一個波次（同一個孩子在兩個檔案有同一個列次）：一句話
+#'
+#' 例如「波次重複：emo_w1.sav、emo_w2.sav、emo_w3.sav 都填 1，同一個孩子會有好幾筆。
+#' 請回第 1 步把波次改成不一樣。」
+#' @param ok kits_answered_persons() 的結果（要有 .file）
+#' @return list(text（沒有時 character(0)）, ids（這些重複的 visit_id）)
+#' @noRd
+kits_same_wave_files <- function(ok, file_names = NULL) {
+  none <- list(text = character(0), ids = character(0))
+  if (nrow(ok) == 0 || is.null(ok$.file)) return(none)
+  pairs <- dplyr::distinct(ok, .data$visit_id, .data$.file)
+  ids <- unique(pairs$visit_id[duplicated(pairs$visit_id)])
+  if (length(ids) == 0) return(none)
+  hit <- ok[ok$visit_id %in% ids, , drop = FALSE]
+  wave <- if (!all(is.na(hit$.wave %||% NA))) hit$.wave else kits_id_text(hit$wave_m)
+  wave[is.na(wave)] <- ""
+  if (is.null(file_names)) file_names <- paste0("#", seq_len(max(ok$.file)))
+  groups <- split(hit$.file, wave)
+  parts <- vapply(names(groups), function(w) {
+    f <- sort(unique(groups[[w]]))
+    # 原文：、 |  都填 
+    paste0(paste(file_names[f], collapse = "\u3001"), " \u90fd\u586b ", w)
+  }, character(1))
+  parts <- parts[vapply(groups, function(g) length(unique(g)) > 1, logical(1))]
+  if (length(parts) == 0) return(none)
+  list(
+    text = paste0(
+      # 原文：波次重複：
+      "\u6ce2\u6b21\u91cd\u8907\uff1a", paste(parts, collapse = "\uff1b"),
+      # 原文：，同一個孩子會有好幾筆。請回第 1 步把波次改成不一樣。
+      "\uff0c\u540c\u4e00\u500b\u5b69\u5b50\u6703\u6709\u597d\u5e7e\u7b46\u3002\u8acb\u56de\u7b2c 1 \u6b65\u628a\u6ce2\u6b21\u6539\u6210\u4e0d\u4e00\u6a23\u3002"
+    ),
+    ids = ids
   )
 }
 

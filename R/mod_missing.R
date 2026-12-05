@@ -83,6 +83,7 @@ mod_missing_ui <- function(id) {
         ),
         selected = "kit", inline = TRUE, width = "100%"
       ),
+      shiny::uiOutput(ns("codes_found")),
       shiny::textAreaInput(
         ns("codes_by_col"),
         # 原文：個別直欄自己的代碼（選填）：每行一個「直欄: 代碼」，列在這裡的直欄只用自己的代碼
@@ -380,13 +381,15 @@ mod_missing_server <- function(id, files, goto = NULL) {
           )
         }
         out_data <- purrr::map(converted, "data")
+        shown <- na_file_shown(files)
         list(
           keys = files$keys(),
           names = files$names(),
+          shown = shown,
           data = out_data,
           left = na_left_over(out_data, exclude, by_col()$map, keywords()),
           detail = purrr::map(converted, "detail"),
-          summary = na_summary_table(files$names(), dfs, converted),
+          summary = na_summary_table(shown, dfs, converted),
           user_na = if (!is.null(user)) purrr::map(user, "detail"),
           settings = current_settings(),
           mode = mode()
@@ -444,7 +447,7 @@ mod_missing_server <- function(id, files, goto = NULL) {
       error = function(e) kit_error_status(e, "\u8f49\u63db", kit_upload_todo(ns, length(files$keys()))),
       # 重點：各檔案替換摘要，下面是下載（一次一個檔案）
       result_ui = function(res) {
-        choices <- stats::setNames(seq_along(res$names), res$names)
+        choices <- stats::setNames(seq_along(res$names), res$shown %||% res$names)
         shiny::tagList(
           # 原文：各檔案替換摘要
           shiny::h4("\u5404\u6a94\u6848\u66ff\u63db\u6458\u8981"),
@@ -512,6 +515,23 @@ mod_missing_server <- function(id, files, goto = NULL) {
         status(done_status(res))
       }
     }, ignoreInit = TRUE)
+
+    # 上傳的檔案裡真的出現的代碼（值或數值標籤）：學生才不會以為「常用代碼」就是自己的代碼
+    output$codes_found <- shiny::renderUI({
+      dfs <- files$data()
+      if (length(dfs) == 0) return(NULL)
+      found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L)
+      shiny::tags$small(
+        class = "kit-hint d-block kit-codes-found",
+        if (nzchar(found)) {
+          # 原文：你的檔案裡出現的代碼：
+          paste0("\u4f60\u7684\u6a94\u6848\u88e1\u51fa\u73fe\u7684\u4ee3\u78bc\uff1a", found)
+        } else {
+          # 原文：你的檔案裡沒有找到常用的遺漏值代碼，也沒有數值標籤寫著「遺漏、不適用…」的值；有自己的代碼請填在上面。
+          "\u4f60\u7684\u6a94\u6848\u88e1\u6c92\u6709\u627e\u5230\u5e38\u7528\u7684\u907a\u6f0f\u503c\u4ee3\u78bc\uff0c\u4e5f\u6c92\u6709\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u3001\u4e0d\u9069\u7528\u2026\u300d\u7684\u503c\uff1b\u6709\u81ea\u5df1\u7684\u4ee3\u78bc\u8acb\u586b\u5728\u4e0a\u9762\u3002"
+        }
+      )
+    })
 
     output$codes_parsed <- shiny::renderUI({
       p <- codes()
@@ -589,18 +609,25 @@ mod_missing_server <- function(id, files, goto = NULL) {
       }
       idx <- match(keys, res$keys)
       if (identical(idx, seq_along(res$keys))) return()
+      only_order <- length(keys) == length(res$keys)
       result(list(
         keys = res$keys[idx],
         names = res$names[idx],
+        shown = if (!is.null(res$shown)) na_file_shown(files),
         data = res$data[idx],
         detail = res$detail[idx],
-        summary = res$summary[idx, , drop = FALSE],
+        summary = na_reorder_summary(res$summary, idx, if (!is.null(res$shown)) na_file_shown(files)),
         settings = res$settings
       ))
-      status(kit_done_status(paste0(
-        # 原文：檔案已移除或調整順序；其他  |  個檔案的轉換結果保留，不用重新執行。
-        "\u6a94\u6848\u5df2\u79fb\u9664\u6216\u8abf\u6574\u9806\u5e8f\uff1b\u5176\u4ed6 ", kit_num(length(keys)), " \u500b\u6a94\u6848\u7684\u8f49\u63db\u7d50\u679c\u4fdd\u7559\uff0c\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\u3002"
-      )))
+      status(kit_done_status(if (only_order) {
+        # 原文：檔案的順序改了，轉換結果不變，不用重新執行。
+        "\u6a94\u6848\u7684\u9806\u5e8f\u6539\u4e86\uff0c\u8f49\u63db\u7d50\u679c\u4e0d\u8b8a\uff0c\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\u3002"
+      } else {
+        paste0(
+          # 原文：檔案已移除；其他  |  個檔案的轉換結果保留，不用重新執行。
+          "\u6a94\u6848\u5df2\u79fb\u9664\uff1b\u5176\u4ed6 ", kit_num(length(keys)), " \u500b\u6a94\u6848\u7684\u8f49\u63db\u7d50\u679c\u4fdd\u7559\uff0c\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\u3002"
+        )
+      }))
     }, ignoreInit = TRUE)
 
     # 實際影響轉換的設定（另一種判斷方式的輸入框改了不算）
@@ -742,7 +769,23 @@ mod_missing_server <- function(id, files, goto = NULL) {
   })
 }
 
-# 各檔案替換摘要表
+# 結果表裡的檔案稱呼：和「篩選與摘要」一樣是「t1（emo_w1.sav）」（沒有波次名稱時只有檔名）
+na_file_shown <- function(files) {
+  nm <- files$names()
+  lab <- if (is.function(files$labels)) files$labels() else NULL
+  if (length(lab) != length(nm)) return(nm)
+  file_display_name(lab, nm)
+}
+
+# 調整順序或移除檔案後的摘要表：照新的順序取列，檔案稱呼換成現在的波次名稱
+na_reorder_summary <- function(summary, idx, shown = NULL) {
+  out <- summary[idx, , drop = FALSE]
+  # 原文：檔案
+  if (length(shown) == nrow(out)) out[["\u6a94\u6848"]] <- shown
+  out
+}
+
+# 各檔案替換摘要表（file_names：給使用者看的檔案稱呼）
 na_summary_table <- function(file_names, dfs, converted) {
   tibble::tibble(
     # 原文：檔案

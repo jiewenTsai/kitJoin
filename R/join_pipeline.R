@@ -101,6 +101,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   }
 
   stats <- join_stats(dfs, by_vars, method, result)
+  # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：向後追蹤樣本會以 t3 為準
+  order_warning <- wave_order_text(wave_order_info(wave_labels, file_names), method)
   # ID 組合對不上（id 相同、sex 不同）：「沒有納入」的人其實在第一個檔案，只是 ID 組合不一樣
   id_mismatch <- !is.null(extra)
   summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch)
@@ -108,8 +110,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   n_split <- if (id_mismatch) extra_key_split_count(result, extra$first) else 0L
   split_warning <- if (n_split > 0) {
     paste0(
-      # 原文：有  |  人（同一個  | ）在結果中出現不只一個橫列：
-      "\u6709 ", kit_num(n_split), " \u4eba\uff08\u540c\u4e00\u500b ", extra$first, "\uff09\u5728\u7d50\u679c\u4e2d\u51fa\u73fe\u4e0d\u53ea\u4e00\u500b\u6a6b\u5217\uff1a",
+      # 原文：有  |  個  |  在結果中各出現不只一個橫列：
+      "\u6709 ", kit_num(n_split), " \u500b ", extra$first, " \u5728\u7d50\u679c\u4e2d\u5404\u51fa\u73fe\u4e0d\u53ea\u4e00\u500b\u6a6b\u5217\uff1a",
       # 原文：他們在各檔案的  | 、
       "\u4ed6\u5011\u5728\u5404\u6a94\u6848\u7684 ", paste(setdiff(by_vars, extra$first), collapse = "\u3001"),
       # 原文： 不一樣，被當成不同的人。請只選  |  當 ID 再執行一次。
@@ -129,8 +131,59 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     audit = join_audit_tables(stats, steps, names_shown, method),
     summary = summary,
     people = join_people_table(stats, names_shown, method, id_mismatch),
-    warnings = c(if (id_mismatch) extra_key_warning_text(extra), split_warning, dup_key_warnings(stats, names_shown), warnings),
-    notes = notes
+    warnings = c(order_warning, if (id_mismatch) extra_key_warning_text(extra), split_warning,
+                 dup_key_warnings(stats, names_shown), warnings),
+    notes = notes,
+    order_warning = order_warning
+  )
+}
+
+#' 第一個檔案是不是最早的一波
+#'
+#' 波次名稱看得出先後（t1、t2、t3）時看名稱（wave_label_numbers()），不然看檔名裡的編號
+#' （wave_number_from_name()：emo_w3.sav → 3）。
+#' @param labels 依目前順序的波次名稱
+#' @param file_names 依目前順序的檔名
+#' @return list(first, earliest)：「t3（emo_w3.sav）」這種稱呼；第一個就是最早的、或看不出先後時 NULL
+#' @noRd
+wave_order_info <- function(labels, file_names) {
+  n <- length(file_names)
+  if (n < 2) return(NULL)
+  labels <- as.character(labels %||% rep("", n))
+  labels[is.na(labels)] <- ""
+  nums <- wave_label_numbers(labels)
+  if (is.null(nums)) {
+    nums <- wave_number_from_name(file_names)
+    if (is.na(nums[1]) || sum(!is.na(nums)) < 2) return(NULL)
+  }
+  earliest <- which.min(nums)
+  if (earliest == 1L) return(NULL)
+  shown <- file_display_name(trimws(labels), file_names)
+  list(first = shown[1], earliest = shown[earliest])
+}
+
+#' 第一個檔案不是最早的一波時的提醒（串接、疊加的執行前與完成後用同一句）
+#' @param info wave_order_info() 的結果；NULL 時回傳 NULL
+#' @param method 串接方法；疊加時給 "stack"
+#' @noRd
+wave_order_text <- function(info, method = "left_join") {
+  if (is.null(info)) return(NULL)
+  why <- if (identical(method, "stack")) {
+    # 原文：疊加結果會先放  |  的橫列；各波的標籤不一樣時，以第一個檔案為準。
+    paste0("\u758a\u52a0\u7d50\u679c\u6703\u5148\u653e ", info$first, " \u7684\u6a6b\u5217\uff1b\u5404\u6ce2\u7684\u6a19\u7c64\u4e0d\u4e00\u6a23\u6642\uff0c\u4ee5\u7b2c\u4e00\u500b\u6a94\u6848\u70ba\u6e96\u3002")
+  } else if (identical(method, "left_join")) {
+    # 原文：「向後追蹤樣本」只保留  |  有的人，只在其他波出現的人會被拿掉。
+    paste0("\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u53ea\u4fdd\u7559 ", info$first, " \u6709\u7684\u4eba\uff0c\u53ea\u5728\u5176\u4ed6\u6ce2\u51fa\u73fe\u7684\u4eba\u6703\u88ab\u62ff\u6389\u3002")
+  } else {
+    # 原文：結果的直欄會照目前的順序排， |  的直欄在最前面。
+    paste0("\u7d50\u679c\u7684\u76f4\u6b04\u6703\u7167\u76ee\u524d\u7684\u9806\u5e8f\u6392\uff0c", info$first, " \u7684\u76f4\u6b04\u5728\u6700\u524d\u9762\u3002")
+  }
+  paste0(
+    # 原文：排在第一個的檔案是  | ，不是最早的一波（最早是  | ）。
+    "\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\u662f ", info$first, "\uff0c\u4e0d\u662f\u6700\u65e9\u7684\u4e00\u6ce2\uff08\u6700\u65e9\u662f ", info$earliest, "\uff09\u3002",
+    why,
+    # 原文：請到「檔案上傳」把最早的一波排到第一個（可以按「照檔名排順序」）。
+    "\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u628a\u6700\u65e9\u7684\u4e00\u6ce2\u6392\u5230\u7b2c\u4e00\u500b\uff08\u53ef\u4ee5\u6309\u300c\u7167\u6a94\u540d\u6392\u9806\u5e8f\u300d\uff09\u3002"
   )
 }
 

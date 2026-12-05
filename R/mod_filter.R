@@ -608,7 +608,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         c(
           # 原文：、
           paste(shown_of(on), collapse = "\u3001"),
-          if (length(on) == 1) filter_spec_short(s[[on]], length(cols_rv()[[on]])),
+          filter_specs_summary(s[on], cols_rv()[on], shown_of(on), dfs()[on]),
           # 原文：沒有篩選、原樣往後傳： | 、
           if (length(off) > 0) paste0("\u6c92\u6709\u7be9\u9078\u3001\u539f\u6a23\u5f80\u5f8c\u50b3\uff1a", paste(shown_of(off), collapse = "\u3001")),
           # 原文：後面的分頁用篩選後的資料 | 後面的分頁不用篩選後的資料
@@ -627,18 +627,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         out <- filter_files(unname(d[keys]), unname(s), shown_names())
         c(out, list(keys = keys, names = shown_names(), files = files$names(), specs = s))
       },
-      done = function(res) {
-        kept <- sum(purrr::map_int(res$counts[res$active], "rows_out"))
-        kit_done_status(
-          paste0(
-            # 原文：篩選完成： |  個檔案有設定，共保留  |  橫列。
-            "\u7be9\u9078\u5b8c\u6210\uff1a", kit_num(sum(res$active)), " \u500b\u6a94\u6848\u6709\u8a2d\u5b9a\uff0c\u5171\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\u3002"
-          ),
-          warnings = c(res$warnings, filter_none_excluded_note(res)),
-          points = res$points,
-          notes = filter_downstream_note(use_downstream())
-        )
-      },
+      done = function(res) filter_done_status(res, use_downstream()),
       # 原文：篩選
       error = function(e) kit_error_status(e, "\u7be9\u9078", kit_upload_todo(ns, length(files$keys()))),
       result_ui = function(res) {
