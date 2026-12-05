@@ -359,7 +359,8 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
       ))
     }
     # 把手只有直欄名稱與前幾橫列：畫按鈕不用讀檔
-    renamed <- sav_renamed_cols(kit_result_names(df))
+    cols <- kit_result_names(df)
+    renamed <- kit_export_rename_note(sav_renamed_cols(cols), dta_renamed_cols(cols))
     rm(df)
     n_codes <- if (is.function(code_cells)) code_cells() else 0
     # The writers read the data when the button is pressed (kit_download_writer()), so the
@@ -417,23 +418,37 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         "CSV.GZ \u662f\u58d3\u7e2e\u904e\u7684 CSV\uff0c\u6a94\u6848\u8f03\u5c0f\uff0c\u53ef\u76f4\u63a5\u4e0a\u50b3 kitsUI\uff1bExcel \u4e0d\u80fd\u76f4\u63a5\u958b\u3002",
         # 原文：codebook 是資料字典：每個直欄一個橫列，有變項標籤、數值標籤、遺漏值設定與有效筆數（CSV，Excel 可以開）。
         "codebook \u662f\u8cc7\u6599\u5b57\u5178\uff1a\u6bcf\u500b\u76f4\u6b04\u4e00\u500b\u6a6b\u5217\uff0c\u6709\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u3001\u907a\u6f0f\u503c\u8a2d\u5b9a\u8207\u6709\u6548\u7b46\u6578\uff08CSV\uff0cExcel \u53ef\u4ee5\u958b\uff09\u3002",
-        if (length(renamed) > 0) {
-          paste0(
-            # 原文：匯出 SAV 時，有  |  個直欄名稱不符合 SPSS 規則，會自動改名：
-            "\u532f\u51fa SAV \u6642\uff0c\u6709 ", kit_num(length(renamed)), " \u500b\u76f4\u6b04\u540d\u7a31\u4e0d\u7b26\u5408 SPSS \u898f\u5247\uff0c\u6703\u81ea\u52d5\u6539\u540d\uff1a",
-            paste(
-              # 原文：→
-              utils::head(paste(names(renamed), "\u2192", renamed), 5),
-              # 原文：、
-              collapse = "\u3001"
-            ),
-            # 原文： … | 。
-            if (length(renamed) > 5) " \u2026" else "", "\u3002"
-          )
-        }
+        renamed
       )
     ))
   })
+}
+
+#' 下載區的提醒：匯出 SAV、DTA 時哪些直欄會改名
+#'
+#' 兩種改法一樣時說一句（「匯出 SAV、DTA 時……」），不一樣時各說一句，各列前 5 個。
+#' @param sav,dta sav_renamed_cols()、dta_renamed_cols() 的結果
+#' @return 文字向量；都不用改名時 character(0)
+#' @noRd
+kit_export_rename_note <- function(sav, dta) {
+  one <- function(what, rules, renamed) {
+    paste0(
+      # 原文：匯出  |  時，有  |  個直欄名稱不符合  |  規則，會自動改名：
+      "\u532f\u51fa ", what, " \u6642\uff0c\u6709 ", kit_num(length(renamed)), " \u500b\u76f4\u6b04\u540d\u7a31\u4e0d\u7b26\u5408 ", rules, " \u898f\u5247\uff0c\u6703\u81ea\u52d5\u6539\u540d\uff1a",
+      # 原文：→ | 、
+      paste(utils::head(paste(names(renamed), "\u2192", renamed), 5), collapse = "\u3001"),
+      # 原文： … | 。
+      if (length(renamed) > 5) " \u2026" else "", "\u3002"
+    )
+  }
+  if (length(sav) > 0 && identical(sav, dta)) {
+    # 原文：SAV、DTA | SPSS、Stata
+    return(one("SAV\u3001DTA", "SPSS\u3001Stata", sav))
+  }
+  c(
+    if (length(sav) > 0) one("SAV", "SPSS", sav),
+    if (length(dta) > 0) one("DTA", "Stata", dta)
+  )
 }
 
 #' kit_download_server(code_cells =)：working 沒經過「遺漏值處理」時，原始資料裡像遺漏值代碼的格數

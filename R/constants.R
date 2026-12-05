@@ -44,3 +44,7 @@ KIT_CODE_NOTE_JOIN <- paste(
 # 通知訊息顯示秒數（kitJoin 自己的通知；狀態框的通知是 kitDesign::kit_notify()）
 KIT_NOTIFY_SECONDS <- 6
 KIT_NOTIFY_ERROR_SECONDS <- 10
+
+# 在「檔案上傳」的波次名稱框打字：停下來多久（毫秒）才把新名稱交給其他分頁
+# （mod_upload_server() 的 files$labels()）。測試裡要先 session$elapse() 這麼久
+KIT_LABEL_DEBOUNCE_MS <- 400

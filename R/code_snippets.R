@@ -659,18 +659,30 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
 code_normalize_ids <- function(f, by_vars, how) {
   how <- intersect(how, c("zeros", "case"))
   if (length(how) == 0) return(NULL)
-  lines <- unlist(lapply(f$obj, function(obj) {
-    vapply(by_vars, function(col) {
-      v <- paste0("as.character(", r_dollar(obj, col), ")")
-      if ("zeros" %in% how) v <- paste0("sub(\"^0+(?=[0-9A-Za-z])\", \"\", ", v, ", perl = TRUE)")
-      if ("case" %in% how) v <- paste0("toupper(", v, ")")
-      paste0(r_dollar(obj, col), " <- ", v)
-    }, character(1))
+  norm <- function(v) {
+    if ("zeros" %in% how) v <- paste0("sub(\"^0+(?=[0-9A-Za-z])\", \"\", ", v, ", perl = TRUE)")
+    if ("case" %in% how) v <- paste0("toupper(", v, ")")
+    v
+  }
+  # 和 app 一樣：標準化只用來認出同一個 ID，寫出來的是最先出現的寫法（照檔案順序）
+  lines <- unlist(lapply(by_vars, function(col) {
+    raw <- paste0("as.character(", vapply(f$obj, r_dollar, character(1), col = col, USE.NAMES = FALSE), ")")
+    c(
+      paste0("id_raw <- c(", paste(raw, collapse = ", "), ")"),
+      paste0("id_key <- ", norm("id_raw")),
+      paste0(vapply(f$obj, r_dollar, character(1), col = col, USE.NAMES = FALSE),
+             " <- id_raw[match(", vapply(raw, norm, character(1), USE.NAMES = FALSE), ", id_key)]")
+    )
   }))
-  # 原文：去掉前導零 | 不分大小寫（一律大寫）
-  what <- c(zeros = "\u53bb\u6389\u524d\u5c0e\u96f6", case = "\u4e0d\u5206\u5927\u5c0f\u5beb\uff08\u4e00\u5f8b\u5927\u5beb\uff09")
-  # 原文：# ID 比對前標準化： | 、
-  c(paste0("# ID \u6bd4\u5c0d\u524d\u6a19\u6e96\u5316\uff1a", paste(what[how], collapse = "\u3001")), lines, "")
+  # 原文：去掉前導零 | 不分大小寫
+  what <- c(zeros = "\u53bb\u6389\u524d\u5c0e\u96f6", case = "\u4e0d\u5206\u5927\u5c0f\u5beb")
+  c(
+    # 原文：# ID 比對前標準化： | 、
+    paste0("# ID \u6bd4\u5c0d\u524d\u6a19\u6e96\u5316\uff1a", paste(what[how], collapse = "\u3001")),
+    # 原文：# 結果裡的 ID 照最先出現的寫法（照檔案順序；例如第一個檔案寫 001，結果也寫 001）
+    "# \u7d50\u679c\u88e1\u7684 ID \u7167\u6700\u5148\u51fa\u73fe\u7684\u5beb\u6cd5\uff08\u7167\u6a94\u6848\u9806\u5e8f\uff1b\u4f8b\u5982\u7b2c\u4e00\u500b\u6a94\u6848\u5beb 001\uff0c\u7d50\u679c\u4e5f\u5beb 001\uff09",
+    lines, ""
+  )
 }
 
 #' 不分波次的欄位：合成一欄，取最早有值的那一波

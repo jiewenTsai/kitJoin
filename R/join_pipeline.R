@@ -45,7 +45,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   dfs <- unify_id_names(dfs, id_cols, by_vars, names_shown)
   dfs <- clean_keys(dfs, by_vars)
   if (length(id_normalize) > 0) {
-    dfs <- normalize_keys(dfs, by_vars, id_normalize)
+    dfs <- normalize_keys(dfs, by_vars, id_normalize, keep_first = TRUE)
     notes <- c(notes, id_normalize_note(id_normalize))
   } else {
     # 只差在前導零或大小寫：照現在的設定會當成不同的人（流失、疊加頁用同一句：id_format_mismatch()）
@@ -350,17 +350,36 @@ normalize_id_text <- function(x, how) {
 }
 
 #' 各檔的 ID 欄先轉成文字，再標準化
+#' @param keep_first TRUE（串接、疊加的結果）：標準化只用來認出同一個 ID，寫出來的是這個 ID
+#'   最先出現的寫法（照檔案順序；第一個檔案寫 001、第二個寫 1 → 都寫 001）。FALSE：標準化後的寫法
+#'   （只用來比對時，例如流失樣本、id_normalize_gain()）
 #' @noRd
-normalize_keys <- function(dfs, by_vars, how) {
+normalize_keys <- function(dfs, by_vars, how, keep_first = FALSE) {
   if (length(how) == 0) return(dfs)
-  purrr::map(keys_to_text(dfs, by_vars), function(df) {
-    for (col in by_vars) df[[col]] <- normalize_id_text(df[[col]], how)
-    df
-  })
+  dfs <- keys_to_text(dfs, by_vars)
+  for (col in by_vars) {
+    raw <- lapply(dfs, function(df) as.vector(unclass(df[[col]])))
+    norm <- lapply(dfs, function(df) as.vector(unclass(normalize_id_text(df[[col]], how))))
+    if (isTRUE(keep_first)) {
+      all_raw <- unlist(raw, use.names = FALSE)
+      all_norm <- unlist(norm, use.names = FALSE)
+      first <- !duplicated(all_norm) & !is.na(all_norm)
+      key <- all_norm[first]
+      written <- all_raw[first]
+    }
+    for (i in seq_along(dfs)) {
+      x <- dfs[[i]][[col]]
+      v <- if (isTRUE(keep_first)) written[match(norm[[i]], key)] else norm[[i]]
+      attributes(v) <- attributes(x)
+      dfs[[i]][[col]] <- v
+    }
+  }
+  dfs
 }
 
 #' 標準化說明（狀態框的附註）
-#' @param kept TRUE：只在比對時標準化，結果裡的 ID 還是原本的寫法（流失樣本）
+#' @param kept TRUE：只在比對時標準化，結果裡的 ID 還是原本的寫法（流失樣本）；
+#'   FALSE：串接、疊加，結果裡的 ID 照最先出現的寫法（normalize_keys(keep_first = TRUE)）
 #' @noRd
 id_normalize_note <- function(how, kept = FALSE) {
   # 原文：去掉前導零（001 和 1 當成同一人） | 不分大小寫（a01 和 A01 當成同一人）
@@ -376,10 +395,8 @@ id_normalize_note <- function(how, kept = FALSE) {
   paste0(
     # 原文：ID 比對前已 | 、
     "ID \u6bd4\u5c0d\u524d\u5df2", paste(what[how], collapse = "\u3001"),
-    # 原文：；結果裡的 ID 是標準化後的寫法
-    "\uff1b\u7d50\u679c\u88e1\u7684 ID \u662f\u6a19\u6e96\u5316\u5f8c\u7684\u5beb\u6cd5",
-    # 原文：（英文字母都是大寫） | 。
-    if ("case" %in% how) "\uff08\u82f1\u6587\u5b57\u6bcd\u90fd\u662f\u5927\u5beb\uff09", "\u3002"
+    # 原文：；結果裡的 ID 照第一個檔案的寫法（例如第一個檔案寫 001，結果也寫 001；只在後面檔案出現的人，照最先出現的寫法）。
+    "\uff1b\u7d50\u679c\u88e1\u7684 ID \u7167\u7b2c\u4e00\u500b\u6a94\u6848\u7684\u5beb\u6cd5\uff08\u4f8b\u5982\u7b2c\u4e00\u500b\u6a94\u6848\u5beb 001\uff0c\u7d50\u679c\u4e5f\u5beb 001\uff1b\u53ea\u5728\u5f8c\u9762\u6a94\u6848\u51fa\u73fe\u7684\u4eba\uff0c\u7167\u6700\u5148\u51fa\u73fe\u7684\u5beb\u6cd5\uff09\u3002"
   )
 }
 

@@ -18,7 +18,8 @@ test_that("leading zeros and case are flagged, and matched when asked", {
   c2 <- data.frame(id = c("A01", "B02"), y = 3:4)
   out3 <- join_waves(list(c1, c2), c("a.csv", "b.csv"), c("t1", "t2"), "id", "inner_join",
                      id_normalize = "case")
-  expect_equal(out3$result$id, c("A01", "B02"))
+  # 第九輪起：結果照第一個檔案的寫法（不再一律大寫）
+  expect_equal(out3$result$id, c("a01", "b02"))
   expect_equal(out3$result$y_t2, 3:4)
 })
 

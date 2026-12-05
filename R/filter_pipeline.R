@@ -341,6 +341,8 @@ filter_cond_clean <- function(cond, df, i = 1L) {
     many <- is.null(filter_value_choices(x))
     vals <- if (many) cond$text else cond$values
     vals <- vals[!is.na(vals) & nzchar(vals %||% character(0))]
+    # 日期欄自己輸入：2017/4/15、2017.4.15 也當成 2017-04-15
+    if (many && inherits(x, "Date")) vals <- filter_date_text(vals)
     if (length(vals) == 0) {
       # 原文：還沒輸入值 | 還沒選值
       out$problem <- missing_value(if (many) "\u9084\u6c92\u8f38\u5165\u503c" else "\u9084\u6c92\u9078\u503c")
@@ -365,6 +367,25 @@ filter_cond_clean <- function(cond, df, i = 1L) {
     }
   }
   out
+}
+
+#' 自己輸入的日期整理成 2017-04-15：2017/4/15、2017-4-15、2017.4.15 都算同一天
+#'
+#' 看不懂的（不是年月日、或沒有這一天）照原樣留著。
+#' @noRd
+filter_date_text <- function(v) {
+  v <- as.character(v)
+  pat <- "^\\s*([0-9]{4})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})\\s*$"
+  ok <- !is.na(v) & grepl(pat, v, perl = TRUE)
+  if (!any(ok)) return(v)
+  iso <- sprintf(
+    "%s-%02d-%02d", sub(pat, "\\1", v[ok], perl = TRUE),
+    as.integer(sub(pat, "\\2", v[ok], perl = TRUE)), as.integer(sub(pat, "\\3", v[ok], perl = TRUE))
+  )
+  d <- as.Date(iso, format = "%Y-%m-%d", optional = TRUE)
+  good <- !is.na(d) & format(d) == iso
+  v[ok][good] <- iso[good]
+  v
 }
 
 #' 一個數字寫成 R 程式碼（讀回來是同一個數字）
@@ -595,6 +616,12 @@ filter_files <- function(dfs, specs, shown) {
                          excluded_na = 0L, cols_in = ncol(df), cols_out = ncol(df))
   })
   num <- function(name) purrr::map_int(counts, function(x) as.integer(x[[name]]))
+  # 條件用到日期欄（等於、不等於）：沒有橫列時說日期的格式，不說數字
+  date_cond <- purrr::map2_lgl(dfs, specs, function(df, spec) {
+    any(purrr::map_lgl(spec$conds %||% list(), function(cd) {
+      isTRUE(cd$op %in% c("in", "not_in")) && isTRUE(cd$col %in% names(df)) && inherits(df[[cd$col]], "Date")
+    }))
+  })
   report <- tibble::tibble(
     # 原文：檔案
     "\u6a94\u6848" = shown,
@@ -635,8 +662,12 @@ filter_files <- function(dfs, specs, shown) {
         "\u6240\u4ee5\u6392\u9664\uff08\u5df2\u7b97\u5728\u6392\u9664\u7684\u6a6b\u5217\u6578\u88e1\uff09\u3002\u8981\u7559\u4e0b\u9019\u4e9b\u6a6b\u5217\uff0c\u8acb\u52a0\u300c\u662f\u7a7a\u767d\u300d\u7684\u689d\u4ef6\u4e26\u9078\u300c\u4efb\u4e00\u689d\u4ef6\u7b26\u5408\u300d\u3002"
       )
     })),
-    unlist(purrr::pmap(list(shown, counts, active), function(name, x, on) {
+    unlist(purrr::pmap(list(shown, counts, active, date_cond), function(name, x, on, is_date) {
       if (!on || x$rows_out > 0 || x$rows_in == 0) return(NULL)
+      if (is_date) {
+        # 原文：：篩選後沒有任何橫列。請檢查條件（例如日期是不是照 2017-04-15 的格式、是不是該選「任一條件符合」）。
+        return(paste0(name, "\uff1a\u7be9\u9078\u5f8c\u6c92\u6709\u4efb\u4f55\u6a6b\u5217\u3002\u8acb\u6aa2\u67e5\u689d\u4ef6\uff08\u4f8b\u5982\u65e5\u671f\u662f\u4e0d\u662f\u7167 2017-04-15 \u7684\u683c\u5f0f\u3001\u662f\u4e0d\u662f\u8a72\u9078\u300c\u4efb\u4e00\u689d\u4ef6\u7b26\u5408\u300d\uff09\u3002"))
+      }
       # 原文：：篩選後沒有任何橫列。請檢查條件（例如數字是不是填錯、是不是該選「任一條件符合」）。
       paste0(name, "\uff1a\u7be9\u9078\u5f8c\u6c92\u6709\u4efb\u4f55\u6a6b\u5217\u3002\u8acb\u6aa2\u67e5\u689d\u4ef6\uff08\u4f8b\u5982\u6578\u5b57\u662f\u4e0d\u662f\u586b\u932f\u3001\u662f\u4e0d\u662f\u8a72\u9078\u300c\u4efb\u4e00\u689d\u4ef6\u7b26\u5408\u300d\uff09\u3002")
     }))

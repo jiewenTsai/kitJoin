@@ -68,6 +68,8 @@ test_that("改了波次名稱後，舊結果失效並提示重新執行", {
     session$setInputs(`stack-run` = 1)
     expect_match(output[["stack-downloads"]]$html, "download_csv")
     session$setInputs(`upload-label_f2` = "w2")
+    # 打字停下來才交給其他分頁（KIT_LABEL_DEBOUNCE_MS）
+    session$elapse(KIT_LABEL_DEBOUNCE_MS)
     expect_match(output[["stack-status"]]$html, "要重新執行")
     expect_match(output[["stack-downloads"]]$html, "disabled")
   })

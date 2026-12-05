@@ -207,7 +207,7 @@ convert_csv_stream <- function(path, kind, out, target) {
 #'
 #' CSV 與 CSV.GZ 用 ① 的讀法（UTF-8／BIG5 自動判斷，以 0 開頭的 ID 保留為文字）；
 #' SAV 的 SPSS 自訂遺漏值讀成 NA。DTA 和 SAV 一樣有標籤，轉 CSV 時也寫變項檔。
-#' @return list(nrow, ncol, notes)
+#' @return list(nrow, ncol, notes, warnings, dict_path, code_cells, user_na_cols)
 #' @noRd
 convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, dict = NULL) {
   read <- if (kind == "csv.gz") {
@@ -221,6 +221,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
   # 空檔（沒有任何直欄）：說檔案是空的，不要寫出去之後才說讀不回來
   if (ncol(data) == 0) check_not_empty(data, name)
   notes <- character(0)
+  warnings <- character(0)
   dict_out <- NULL
   # SAV 轉 DTA、DTA 轉 SAV：標籤留在轉出來的檔裡，不另外寫變項檔
   keep_labels <- target %in% c("dta", "sav")
@@ -229,6 +230,8 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     dict_out <- file.path(dirname(out), convert_dict_name(basename(out)))
     write_kit_csv(sav_dictionary(data), dict_out)
   }
+  # 有 SPSS 自訂遺漏值（na_values、na_range）落在資料裡的直欄數：有才說「已變成空白」
+  user_na_cols <- if (kind == "sav") convert_user_na_cols(data) else 0L
   if (labelled_in) data <- haven::zap_missing(data)
   # 像遺漏值代碼的格數（9999 這類，或數值標籤寫著「未填答」的值）：這一頁不改它們，只提醒
   code_cells <- count_code_cells(list(data), keywords = parse_na_keywords(kit_na_label_keywords_default()))
@@ -285,12 +288,23 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
       ))
     }
     if (kind == "sav") {
-      # 原文：變項標籤與數值標籤都留在 DTA 裡；SPSS 自訂遺漏值已變成空白。
-      notes <- c(notes, "\u8b8a\u9805\u6a19\u7c64\u8207\u6578\u503c\u6a19\u7c64\u90fd\u7559\u5728 DTA \u88e1\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\u3002")
-      # Stata 的數值標籤只能放在數字直欄：文字直欄的數值標籤寫不進去
+      # Stata 的數值標籤只能放在數字直欄：文字直欄的數值標籤寫不進去（黃色「完成，但請注意」）
       str_lab <- names(data)[vapply(data, function(x) is.character(x) && !is.null(attr(x, "labels", exact = TRUE)), logical(1))]
+      notes <- c(notes, paste0(
+        if (length(str_lab) > 0) {
+          # 原文：其餘的變項標籤與數值標籤都留在 DTA 裡。
+          "\u5176\u9918\u7684\u8b8a\u9805\u6a19\u7c64\u8207\u6578\u503c\u6a19\u7c64\u90fd\u7559\u5728 DTA \u88e1\u3002"
+        } else {
+          # 原文：變項標籤與數值標籤都留在 DTA 裡。
+          "\u8b8a\u9805\u6a19\u7c64\u8207\u6578\u503c\u6a19\u7c64\u90fd\u7559\u5728 DTA \u88e1\u3002"
+        },
+        if (user_na_cols > 0) {
+          # 原文： 個直欄的 SPSS 自訂遺漏值已變成空白。
+          paste0(kit_num(user_na_cols), " \u500b\u76f4\u6b04\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\u3002")
+        }
+      ))
       if (length(str_lab) > 0) {
-        notes <- c(notes, paste0(
+        warnings <- c(warnings, paste0(
           # 原文：文字直欄的數值標籤 Stata 不支援，沒有留下（ | 、 | ）。
           "\u6587\u5b57\u76f4\u6b04\u7684\u6578\u503c\u6a19\u7c64 Stata \u4e0d\u652f\u63f4\uff0c\u6c92\u6709\u7559\u4e0b\uff08", paste(utils::head(str_lab, 5), collapse = "\u3001"),
           if (length(str_lab) > 5) "\u2026", "\uff09\u3002"
@@ -306,7 +320,19 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
   )
   # SAV 寫完讀不回來而修改了數值標籤時，寫進說明
   if (target == "sav") notes <- c(notes, sav_fix_message(written))
-  list(nrow = nrow(data), ncol = ncol(data), notes = notes, dict_path = dict_out, code_cells = code_cells)
+  list(nrow = nrow(data), ncol = ncol(data), notes = notes, warnings = warnings, dict_path = dict_out,
+       code_cells = code_cells, user_na_cols = user_na_cols)
+}
+
+#' 有 SPSS 自訂遺漏值（na_values、na_range）落在資料裡的直欄數（讀檔時 user_na = TRUE）
+#'
+#' 自訂遺漏值的格子 is.na() 是 TRUE、底下的值不是 NA；只設了 na_values 而沒有這種值的直欄不算。
+#' @noRd
+convert_user_na_cols <- function(data) {
+  sum(vapply(data, function(x) {
+    if (!inherits(x, "haven_labelled_spss")) return(FALSE)
+    any(is.na(x) & !is.na(unclass(x)))
+  }, logical(1)))
 }
 
 
@@ -324,7 +350,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
 #'   預設保留代碼
 #' @param dict CSV 轉 SAV 時的變項檔：list(path, name)；NULL 表示不貼標籤
 #' @return list(name, out_name, warnings, out_path, nrow, ncol, size_before, size_after, notes,
-#'   code_cells, dict_name, dict_path, in_path, kind, target)；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
+#'   code_cells, user_na_cols, dict_name, dict_path, in_path, kind, target)；user_na_cols 是 SPSS 自訂遺漏值變成空白的直欄數；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
 #' @noRd
 convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, dict = NULL) {
   kind <- convert_kind(name)
@@ -352,7 +378,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
   list(
     name = name,
     out_name = out_name,
-    warnings = convert_shape_warnings(info$nrow, info$ncol),
+    warnings = c(convert_shape_warnings(info$nrow, info$ncol), info$warnings),
     out_path = out,
     nrow = info$nrow,
     ncol = info$ncol,
@@ -360,6 +386,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
     size_after = file.size(out),
     notes = info$notes,
     code_cells = info$code_cells %||% 0L,
+    user_na_cols = info$user_na_cols %||% 0L,
     dict_name = if (!is.null(info$dict_path)) basename(info$dict_path),
     dict_path = info$dict_path,
     in_path = path,

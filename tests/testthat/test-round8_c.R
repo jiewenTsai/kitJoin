@@ -273,7 +273,7 @@ test_that("8 空的 CSV 轉 SAV 說檔案是空的；DTA 不說 SPSS 自訂遺�
   haven::write_sav(tibble::tibble(id = 1:3, grade = haven::labelled(c("a", "b", "a"), c("甲" = "a")),
                                   sex = haven::labelled(c(1, 2, 1), c("男" = 1))), sav)
   res <- convert_file(sav, "s.sav", "dta", withr::local_tempdir())
-  expect_true(any(grepl("文字直欄的數值標籤 Stata 不支援，沒有留下（grade）", res$notes, fixed = TRUE)))
+  expect_true(any(grepl("文字直欄的數值標籤 Stata 不支援，沒有留下（grade）", res$warnings, fixed = TRUE)))
 
   dta <- file.path(dir, "s.dta")
   haven::write_dta(tibble::tibble(id = 1:3, sex = haven::labelled(c(1, 2, 1), c("男" = 1))), dta)

@@ -241,6 +241,8 @@ test_that("4. 長/寬轉換與 kits 作答檔：結果存檔；kits 用 ④ 疊�
     # 結果清掉：kits 的暫存檔也刪掉，下載說「結果已經清除」
     path <- kitsdata$result()$prep$path
     session$setInputs(`upload-label_f1` = "t1x")
+    # 打字停下來才交給其他分頁（KIT_LABEL_DEBOUNCE_MS）
+    session$elapse(KIT_LABEL_DEBOUNCE_MS)
     expect_null(kitsdata$result())
     expect_false(file.exists(path))
     r8m_expect_cleared(session, "kitsdata-download_gz")

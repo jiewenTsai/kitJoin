@@ -324,7 +324,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           values = val(cid(n, "values")), text = val(cid(n, "text"))
         ))
         filter_value_ui(function(name) ns(cid(n, name)), op, filter_value_choices(x), now,
-                        labels = filter_value_labels_text(x))
+                        labels = filter_value_labels_text(x), date = inherits(x, "Date"))
       })
       shiny::observeEvent(input[[cid(n, "rm")]], {
         ids <- cond_ids()
@@ -1071,8 +1071,9 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
 #' @param choices filter_value_choices() 的結果（NULL：值太多，自己輸入）
 #' @param now 目前的值（換欄、換比較方式時保留）
 #' @param labels 數值標籤的說明（「1 男、2 女」，filter_value_labels_text()）；NULL 時不顯示
+#' @param date 日期欄：自己輸入時提示格式（2017-04-15）
 #' @noRd
-filter_value_ui <- function(id, op, choices, now, labels = NULL) {
+filter_value_ui <- function(id, op, choices, now, labels = NULL, date = FALSE) {
   num <- function(name) {
     shiny::numericInput(id(name), NULL, value = now[[name]] %||% NA, width = "9rem")
   }
@@ -1096,8 +1097,8 @@ filter_value_ui <- function(id, op, choices, now, labels = NULL) {
     widget <- if (is.null(choices)) {
       shiny::textInput(
         id("text"), NULL, value = now$text %||% "", width = "16rem",
-        # 原文：輸入一個值（要完全一樣）
-        placeholder = "\u8f38\u5165\u4e00\u500b\u503c\uff08\u8981\u5b8c\u5168\u4e00\u6a23\uff09"
+        # 原文：格式：2017-04-15 | 輸入一個值（要完全一樣）
+        placeholder = if (isTRUE(date)) "\u683c\u5f0f\uff1a2017-04-15" else "\u8f38\u5165\u4e00\u500b\u503c\uff08\u8981\u5b8c\u5168\u4e00\u6a23\uff09"
       )
     } else {
       shiny::selectizeInput(
@@ -1109,8 +1110,12 @@ filter_value_ui <- function(id, op, choices, now, labels = NULL) {
     }
     return(shiny::tags$div(
       widget,
-      # 原文：空白的橫列不算符合。 | 空白的橫列會留下（空白不屬於任何一個值）。
-      hint(if (op == "in") "\u7a7a\u767d\u7684\u6a6b\u5217\u4e0d\u7b97\u7b26\u5408\u3002" else "\u7a7a\u767d\u7684\u6a6b\u5217\u6703\u7559\u4e0b\uff08\u7a7a\u767d\u4e0d\u5c6c\u65bc\u4efb\u4f55\u4e00\u500b\u503c\uff09\u3002")
+      hint(paste0(
+        # 原文：格式：2017-04-15（2017/4/15 也可以）。
+        if (isTRUE(date) && is.null(choices)) "\u683c\u5f0f\uff1a2017-04-15\uff082017/4/15 \u4e5f\u53ef\u4ee5\uff09\u3002",
+        # 原文：空白的橫列不算符合。 | 空白的橫列會留下（空白不屬於任何一個值）。
+        if (op == "in") "\u7a7a\u767d\u7684\u6a6b\u5217\u4e0d\u7b97\u7b26\u5408\u3002" else "\u7a7a\u767d\u7684\u6a6b\u5217\u6703\u7559\u4e0b\uff08\u7a7a\u767d\u4e0d\u5c6c\u65bc\u4efb\u4f55\u4e00\u500b\u503c\uff09\u3002"
+      ))
     ))
   }
   if (op == "contains") {

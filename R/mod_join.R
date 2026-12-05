@@ -441,13 +441,15 @@ mod_join_server <- function(id, files, working, goto) {
 # base_name：不像 ID 時怎麼稱呼第 1 個檔案（流失樣本用「前期」）
 # id_normalize：已勾的 ID 標準化（勾了就不再提醒前導零、大小寫）
 # pairwise：流失樣本用 TRUE：ID 多選了直欄的檢查是前期和每個後期兩兩比（和執行時一樣），
-#   好幾個後期時句子前面寫出是哪個後期
+#   好幾個後期時句子前面寫出是哪個後期；ID 重複只看前期（結果的橫列就是前期的橫列），
+#   後期重複只附一句「不影響結果」（和執行後同一個說法）
 id_check_ui <- function(dfs, names_shown, by_vars,
                         id_cols = rep(list(by_vars), length(dfs)), base_name = names_shown[1],
                         id_normalize = character(0), pairwise = FALSE) {
   tbl <- id_check_table(dfs, names_shown, by_vars, id_cols)
   # 第 5 欄是重複的 ID 數（好幾個 ID 直欄時是 ID 組合數）
-  has_dup <- any(tbl[[5]] > 0)
+  has_dup <- if (pairwise) tbl[[5]][1] > 0 else any(tbl[[5]] > 0)
+  follow_dup <- pairwise && any(tbl[[5]][-1] > 0)
   # 第 1 個檔案的 ID 不重複的比例太低（例如選到月齡）：執行時會停下來，這裡先說同一句
   not_id <- tryCatch(not_id_check(dfs[[1]], id_cols[[1]], base_name), error = function(e) NULL)
   # 只留 ID 直欄、改成共同的名稱（不複製整份資料）
@@ -489,6 +491,9 @@ id_check_ui <- function(dfs, names_shown, by_vars,
       } else if (extra_stop) {
         # 原文：⚠ ID 檢查：ID 多選了直欄，一半以上的人配不起來，執行時會停下來
         "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u4e00\u534a\u4ee5\u4e0a\u7684\u4eba\u914d\u4e0d\u8d77\u4f86\uff0c\u57f7\u884c\u6642\u6703\u505c\u4e0b\u4f86"
+      } else if (has_dup && pairwise) {
+        # 原文：⚠ ID 檢查：前期的 ID 重複
+        "\u26a0 ID \u6aa2\u67e5\uff1a\u524d\u671f\u7684 ID \u91cd\u8907"
       } else if (has_dup) {
         # 原文：⚠ ID 檢查：有檔案的 ID 重複
         "\u26a0 ID \u6aa2\u67e5\uff1a\u6709\u6a94\u6848\u7684 ID \u91cd\u8907"
@@ -498,6 +503,9 @@ id_check_ui <- function(dfs, names_shown, by_vars,
       } else if (length(extra_text) > 0) {
         # 原文：⚠ ID 檢查：ID 多選了直欄，有人會配不起來
         "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u6709\u4eba\u6703\u914d\u4e0d\u8d77\u4f86"
+      } else if (follow_dup) {
+        # 原文：ID 檢查：前期的 ID 不重複
+        "ID \u6aa2\u67e5\uff1a\u524d\u671f\u7684 ID \u4e0d\u91cd\u8907"
       } else {
         # 原文：ID 檢查：各檔的 ID 都不重複
         "ID \u6aa2\u67e5\uff1a\u5404\u6a94\u7684 ID \u90fd\u4e0d\u91cd\u8907"
@@ -507,13 +515,28 @@ id_check_ui <- function(dfs, names_shown, by_vars,
     lapply(extra_text, function(x) shiny::tags$p(class = "kit-hint", x)),
     if (length(zeros_text) > 0) shiny::tags$p(class = "kit-hint", zeros_text),
     shiny::tags$div(class = "kit-table-scroll", kit_static_table(tbl)),
-    if (has_dup && length(not_id) == 0) {
+    if (has_dup && length(not_id) == 0 && pairwise) {
+      shiny::tags$small(
+        class = "kit-hint",
+        # 原文：前期的 ID 重複時，同一個人在結果中會佔多橫列，「人數」其實是橫列數。
+        "\u524d\u671f\u7684 ID \u91cd\u8907\u6642\uff0c\u540c\u4e00\u500b\u4eba\u5728\u7d50\u679c\u4e2d\u6703\u4f54\u591a\u6a6b\u5217\uff0c\u300c\u4eba\u6578\u300d\u5176\u5be6\u662f\u6a6b\u5217\u6578\u3002",
+        # 原文：請確認選的是每個人都不同的編號。
+        "\u8acb\u78ba\u8a8d\u9078\u7684\u662f\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u3002"
+      )
+    } else if (has_dup && length(not_id) == 0) {
       shiny::tags$small(
         class = "kit-hint",
         # 原文：ID 重複時，同一個人在結果中會佔多橫列；重複很多時結果會暴增。
         "ID \u91cd\u8907\u6642\uff0c\u540c\u4e00\u500b\u4eba\u5728\u7d50\u679c\u4e2d\u6703\u4f54\u591a\u6a6b\u5217\uff1b\u91cd\u8907\u5f88\u591a\u6642\u7d50\u679c\u6703\u66b4\u589e\u3002",
         # 原文：請確認選的是每個人都不同的編號。
         "\u8acb\u78ba\u8a8d\u9078\u7684\u662f\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u3002"
+      )
+    },
+    if (follow_dup) {
+      shiny::tags$small(
+        class = "kit-hint",
+        # 原文：後期的 ID 重複不影響結果：比對時只看有沒有出現。
+        "\u5f8c\u671f\u7684 ID \u91cd\u8907\u4e0d\u5f71\u97ff\u7d50\u679c\uff1a\u6bd4\u5c0d\u6642\u53ea\u770b\u6709\u6c92\u6709\u51fa\u73fe\u3002"
       )
     }
   )

@@ -187,6 +187,25 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Ninth round: last mediums and lows
+
+* Wave names: file names with pre/post/follow(-up) or 前測/後測/追蹤 give t1/t2/t3, so an
+  alphabetical upload is flagged and 「照檔名排順序」 fixes it.
+* Attrition: when wave names only follow the upload order, a possible reversal is a yellow warning,
+  not a stop (no more back-and-forth). Stops name both files and point to the upload page.
+  The pre-run ID check only warns about baseline duplicates. Follow-ups with different ID column
+  names get a hint to run them one at a time.
+* IDs after leading-zero or case normalisation keep the first file's writing (001 stays 001) in
+  join and stack, as in attrition; the R code does the same.
+* Reading: a quoted "4,5" in a comma CSV (read as 45 by readr) is flagged in the file list.
+* Downloads list column renames for both SAV and DTA. SAV → DTA says which labels were dropped
+  (yellow) and mentions SPSS user-missing values only when there are some.
+* Filter: typed dates accept 2017/4/15, 2017-4-15 and 2017.4.15; the hint shows the format.
+* kits: the visit-ID example follows the leading-zero option; picking a date column by prefix says
+  why it cannot be an item.
+* Speed: typing a wave name waits 400 ms before other pages recompute (0.18 s and 160 MB per
+  keystroke → 0.01 s on 3 × 2000 × 200).
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

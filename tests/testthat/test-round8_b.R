@@ -74,7 +74,8 @@ test_that("1 疊加：ID 只差在前導零時黃色提醒；勾了就是同一�
   s2 <- stack_waves(z, c("a.sav", "b.sav"), c("t1", "t2"), id_normalize = "zeros")
   expect_equal(length(unique(s2$result$id)), 20)
   expect_false(any(grepl("前導零", s2$warnings)))
-  expect_true(any(grepl("標準化", s2$notes)))
+  # 第九輪起附註說「照第一個檔案的寫法」，不再說「標準化後的寫法」
+  expect_true(any(grepl("照第一個檔案的寫法", s2$notes)))
   shiny::testServer(mod_stack_server, args = r8b_args(z), {
     session$setInputs(run = 1)
     expect_match(output$status$html, "alert-warning")

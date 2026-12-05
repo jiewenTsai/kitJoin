@@ -692,7 +692,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       if (!has_files() || length(s$problems) > 0) return(NULL)
       first <- kits_apply_typed(dfs()[1], list(map = s$map, typed = purrr::map(s$typed, 1)))
       example <- kitsdata_visit_example(first$dfs[[1]], s$cohort[[1]],
-                                        kits_file_map(first$spec$map, s$per_file, 1))
+                                        kits_file_map(first$spec$map, s$per_file, 1), id_norm())
       if (is.null(example)) return(NULL)
       # 原文：作答檔裡的列次編號會長這樣：
       shiny::tags$small(class = "kit-hint", "\u4f5c\u7b54\u6a94\u88e1\u7684\u5217\u6b21\u7de8\u865f\u6703\u9577\u9019\u6a23\uff1a", shiny::tags$code(example))
@@ -1050,6 +1050,12 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     shiny::observeEvent(input$pick_add, {
       rows <- picked()
       if (length(rows) == 0) {
+        # 開頭只對到不能當題目的直欄（日期、文字）：說原因，不說「請填開頭」
+        tx <- kits_pick_cols(candidates()$text, input$pick_prefix)
+        if (length(tx) > 0) {
+          shiny::showNotification(kits_pick_not_item_note(tx, kits_date_cols(dfs(), tx)), type = "warning")
+          return()
+        }
         # 原文：沒有符合的直欄：請填直欄名稱的開頭，例如 w1d5_。
         shiny::showNotification("\u6c92\u6709\u7b26\u5408\u7684\u76f4\u6b04\uff1a\u8acb\u586b\u76f4\u6b04\u540d\u7a31\u7684\u958b\u982d\uff0c\u4f8b\u5982 w1d5_\u3002", type = "warning")
         return()
@@ -1128,9 +1134,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       # 原文：沒有。
       if (length(tx) == 0) return(shiny::tags$p(class = "kit-hint", "\u6c92\u6709\u3002"))
       # 日期、時間的直欄說「日期」，不說「文字」
-      is_date <- vapply(tx, function(col) any(vapply(dfs(), function(df) {
-        inherits(df[[col]], c("Date", "POSIXt", "hms", "difftime"))
-      }, logical(1))), logical(1))
+      is_date <- kits_date_cols(dfs(), tx)
       line <- function(cols, kind) {
         if (length(cols) == 0) return(NULL)
         paste0(
@@ -1653,9 +1657,37 @@ kitsdata_mixed_note <- function(mixed, file_names) {
   ))
 }
 
-#' 第一個檔案第一列的 visit_id 例子（看得出怎麼組）
+#' 哪些直欄是日期、時間（在任一個檔案裡）：第 2 步說「日期的直欄」，不說「文字的直欄」
+#' @return 和 cols 一樣長的 logical
 #' @noRd
-kitsdata_visit_example <- function(df, cohort, map) {
+kits_date_cols <- function(dfs, cols) {
+  vapply(cols, function(col) any(vapply(dfs, function(df) {
+    inherits(df[[col]], c("Date", "POSIXt", "hms", "difftime"))
+  }, logical(1))), logical(1))
+}
+
+#' 用欄名挑題目時，開頭只對到不能當題目的直欄：說是日期或文字的直欄（同「不能當題目」那一行）
+#' @param cols 對到的直欄（文字、日期）
+#' @param is_date kits_date_cols() 的結果
+#' @noRd
+kits_pick_not_item_note <- function(cols, is_date) {
+  one <- function(x, kind) {
+    if (length(x) == 0) return(NULL)
+    paste0(
+      # 原文：、 | …
+      paste(utils::head(x, 6), collapse = "\u3001"), if (length(x) > 6) "\u2026",
+      # 原文： 是 | 的直欄，不能當題目。
+      " \u662f", kind, "\u7684\u76f4\u6b04\uff0c\u4e0d\u80fd\u7576\u984c\u76ee\u3002"
+    )
+  }
+  # 原文：日期 | 文字
+  paste0(one(cols[is_date], "\u65e5\u671f"), one(cols[!is_date], "\u6587\u5b57"))
+}
+
+#' 第一個檔案第一列的 visit_id 例子（看得出怎麼組）
+#' @param id_normalize 孩子編號的標準化（"zeros"、"case"）：按了「去掉前導零」時例子也去掉，和轉出來的一樣
+#' @noRd
+kitsdata_visit_example <- function(df, cohort, map, id_normalize = character(0)) {
   if (nrow(df) == 0 || is.null(cohort) || !nzchar(cohort$value %||% "")) return(NULL)
   if (identical(cohort$type, "column") && !cohort$value %in% names(df)) return(NULL)
   needed <- kits_mapped_cols(map)
@@ -1665,7 +1697,7 @@ kitsdata_visit_example <- function(df, cohort, map) {
     cohort$value
   persons <- tibble::tibble(
     cohort = co,
-    subj_id = if (nzchar(map$subj_id %||% "")) kits_id_text(one[[map$subj_id]]) else NA,
+    subj_id = if (nzchar(map$subj_id %||% "")) kits_subj_text(one[[map$subj_id]], id_normalize) else NA,
     wave_m = if (nzchar(map$wave_m %||% "")) as.numeric(unclass(one[[map$wave_m]])) else NA_real_
   )
   out <- kits_visit_ids(persons, one, map)

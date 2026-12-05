@@ -548,6 +548,15 @@ sav_renamed_cols <- function(cols) {
   stats::setNames(new[changed], cols[changed])
 }
 
+#' 匯出 DTA 時會被改名的欄位（dta_safe_names()：my.var → my_var、...4 → ___4）
+#' @return 和 sav_renamed_cols() 一樣
+#' @noRd
+dta_renamed_cols <- function(cols) {
+  new <- dta_safe_names(cols)
+  changed <- new != cols
+  stats::setNames(new[changed], cols[changed])
+}
+
 
 # ── 內部工具 ─────────────────────────────────────────────────────────────────
 
@@ -585,6 +594,11 @@ read_csv_auto <- function(path) {
     out$renamed <- fixed$renamed
     out$dropped_cols <- fixed$dropped
     out$decimal <- decimal
+    # 逗號分隔的檔裡加了引號的「"4,5"」：readr 把逗號當千分位，讀成 45（file_read_notes() 提醒）
+    if (delim == ",") {
+      enc <- c("UTF-8" = "UTF-8", BIG5 = "CP950", Latin1 = "Latin1")[[encoding]]
+      out$comma_decimals <- csv_quoted_decimal_comma(path, out$data, enc)
+    }
     out
   }
   # readr 以 UTF-8 讀非 UTF-8 檔不會報錯，需檢查結果是否為合法 UTF-8；
@@ -693,6 +707,44 @@ csv_decimal_comma <- function(path, delim = ";", n = 1000L) {
   comma <- any(grepl("^[-+]?[0-9]*,[0-9]+$", fields, useBytes = TRUE))
   dot <- any(grepl("^[-+]?[0-9]*\\.[0-9]+$", fields, useBytes = TRUE))
   comma && !dot
+}
+
+#' 逗號分隔的 CSV 裡，加了引號、像用逗號當小數點的值（"4,5"、"-3,25"）
+#'
+#' readr 把逗號當千分位，"4,5" 讀成 45。只看前 n 列：先在原始文字找「"數字,1–2 位數字"」，
+#' 找到了才把這幾列當文字再讀一次，看是哪些直欄（讀成數字的直欄才算；"1,234" 這種千分位不算）。
+#' @param df 讀進來的資料（欄名已經改過）
+#' @param encoding readr 的編碼（"UTF-8"、"CP950"、"Latin1"）
+#' @return 具名字元向量：名稱是直欄、值是第一個例子（"4,5"）；沒有時長度 0
+#' @noRd
+csv_quoted_decimal_comma <- function(path, df, encoding = "UTF-8", n = 5000L) {
+  none <- stats::setNames(character(0), character(0))
+  num_cols <- names(df)[vapply(df, is.numeric, logical(1), USE.NAMES = FALSE)]
+  if (length(num_cols) == 0) return(none)
+  lines <- tryCatch({
+    con <- file(path, "rb")
+    on.exit(close(con))
+    readLines(con, n = n + 1L, warn = FALSE, encoding = "bytes")
+  }, error = function(e) character(0))
+  if (length(lines) < 2) return(none)
+  if (!any(grepl("\"[-+]?[0-9]+,[0-9]{1,2}\"", lines[-1], useBytes = TRUE))) return(none)
+  raw <- tryCatch(
+    readr::read_delim(
+      path, delim = ",", n_max = n, trim_ws = TRUE, progress = FALSE, show_col_types = FALSE,
+      col_types = readr::cols(.default = readr::col_character()),
+      locale = readr::locale(encoding = encoding), num_threads = 1,
+      name_repair = function(nms) vctrs::vec_as_names(nms, repair = "unique", quiet = TRUE)
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(raw)) return(none)
+  out <- none
+  for (col in intersect(num_cols, names(raw))) {
+    v <- raw[[col]]
+    hit <- !is.na(v) & grepl("^[-+]?[0-9]+,[0-9]{1,2}$", v)
+    if (any(hit)) out[[col]] <- v[hit][1]
+  }
+  out
 }
 
 #' 重複或空白的欄名：沒有名稱、也沒有任何資料的直欄拿掉（Excel 常在最後多存一個空欄），

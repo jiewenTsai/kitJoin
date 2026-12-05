@@ -313,7 +313,8 @@ mod_convert_server <- function(id) {
                 if (identical(res$kind, "dta")) {
                   # 原文：資料檔裡的 Stata 特殊遺漏值（.a、.b…）已變成空白。
                   "\u8cc7\u6599\u6a94\u88e1\u7684 Stata \u7279\u6b8a\u907a\u6f0f\u503c\uff08.a\u3001.b\u2026\uff09\u5df2\u8b8a\u6210\u7a7a\u767d\u3002"
-                } else {
+                } else if (isTRUE(res$user_na_cols > 0)) {
+                  # 有 SPSS 自訂遺漏值落在資料裡才說
                   # 原文：資料檔裡的 SPSS 自訂遺漏值已變成空白；變項檔記著原本的設定，轉回 SAV 時會貼回去。
                   "\u8cc7\u6599\u6a94\u88e1\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\uff1b\u8b8a\u9805\u6a94\u8a18\u8457\u539f\u672c\u7684\u8a2d\u5b9a\uff0c\u8f49\u56de SAV \u6642\u6703\u8cbc\u56de\u53bb\u3002"
                 }

@@ -100,7 +100,7 @@ mod_upload_ui <- function(id) {
 }
 
 #' @param goto function(tab) 切換分頁
-#' @return list of reactives：keys、names、labels、data、encodings
+#' @return list of reactives：keys、names、labels、labels_auto、data、encodings
 #' @noRd
 mod_upload_server <- function(id, goto) {
   shiny::moduleServer(id, function(input, output, session) {
@@ -109,6 +109,8 @@ mod_upload_server <- function(id, goto) {
     records <- shiny::reactiveVal(list())
     # 波次名稱另外存，打字時才不會讓檔案清單重畫
     labels <- shiny::reactiveValues()
+    # 波次名稱是不是照上傳順序自動取的（TRUE）；照檔名取的、使用者改過的是 FALSE
+    auto <- shiny::reactiveValues()
     n_added <- 0L
     # 最近一次加入時讀不了的檔案（狀態框列出來；下次加入時清掉）
     failed <- shiny::reactiveVal(character(0))
@@ -116,6 +118,17 @@ mod_upload_server <- function(id, goto) {
     keys <- shiny::reactive(purrr::map_chr(records(), "key"))
     current_labels <- shiny::reactive({
       purrr::map_chr(keys(), function(k) labels[[k]] %||% "")
+    })
+    # 給其他分頁的波次名稱：在名稱框打字時等停下來 0.4 秒才更新（每打一個字，串接、疊加、
+    # 「用 R 怎麼做」等都會重算）；加入、移除、排序、照檔名改名時馬上更新
+    typed <- shiny::reactiveVal(0L)
+    renamed <- shiny::reactiveVal(0L)
+    typed_slow <- shiny::debounce(shiny::reactive(typed()), KIT_LABEL_DEBOUNCE_MS)
+    shared_labels <- shiny::reactive({
+      typed_slow()
+      renamed()
+      keys()
+      shiny::isolate(current_labels())
     })
 
     next_label <- function(taken, k = length(records()) + 1L) {
@@ -146,6 +159,8 @@ mod_upload_server <- function(id, goto) {
         value <- trimws(input[[paste0("label_", key)]])
         if (!identical(shiny::isolate(labels[[key]]), value)) {
           labels[[key]] <- value
+          auto[[key]] <- FALSE
+          typed(shiny::isolate(typed()) + 1L)
         }
       }, ignoreInit = TRUE)
       shiny::observeEvent(input[[paste0("up_", key)]], move(key, -1L))
@@ -158,6 +173,7 @@ mod_upload_server <- function(id, goto) {
           base <- sub("_[0-9]+$", "", now[i])
           if (grepl("^[tT][0-9]+_[0-9]+$", now[i]) && !base %in% now) {
             labels[[recs[[i]]$key]] <- base
+            renamed(shiny::isolate(renamed()) + 1L)
             now[i] <- base
             shiny::updateTextInput(session, paste0("label_", recs[[i]]$key), value = base)
           }
@@ -250,7 +266,9 @@ mod_upload_server <- function(id, goto) {
         later <- wave_number_from_name(uploads$name[-seq_len(i)])
         reserved <- paste0("t", later[!is.na(later)])
         same_label <- if (!is.null(same)) shiny::isolate(labels[[same$key]]) %||% "" else ""
-        labels[[key]] <- if (!is.na(num) && !paste0("t", num) %in% taken) {
+        from_name <- !is.na(num) && !paste0("t", num) %in% taken
+        auto[[key]] <- !from_name
+        labels[[key]] <- if (from_name) {
           paste0("t", num)
         } else if (nzchar(same_label)) {
           copy_label(same_label, taken)
@@ -370,8 +388,11 @@ mod_upload_server <- function(id, goto) {
       if (!anyDuplicated(new[nzchar(new)])) {
         for (i in which(new != now)) {
           labels[[ks[i]]] <- new[i]
+          renamed(shiny::isolate(renamed()) + 1L)
           shiny::updateTextInput(session, paste0("label_", ks[i]), value = new[i])
         }
+        # 照檔名的編號改好的名稱：不是照上傳順序取的
+        for (i in which(fix)) auto[[ks[i]]] <- FALSE
       }
       if (identical(purrr::map_chr(recs, "key"), purrr::map_chr(records(), "key")) && identical(new, now)) {
         # 原文：已經照檔名排好了，順序沒有改。
@@ -618,7 +639,10 @@ mod_upload_server <- function(id, goto) {
     files <- list(
       keys = keys,
       names = shiny::reactive(purrr::map_chr(records(), "name")),
-      labels = current_labels,
+      labels = shared_labels,
+      # 各檔的波次名稱是不是照上傳順序自動取的（t1、t2…）：TRUE 時名稱看不出真正的先後；
+      # 照檔名取的（emo_w3.sav → t3）、使用者改過的是 FALSE。順序和 labels() 一樣
+      labels_auto = shiny::reactive(purrr::map_lgl(keys(), function(k) isTRUE(auto[[k]]))),
       data = shiny::reactive(purrr::map(records(), "data")),
       # 各檔各欄等於預設遺漏值代碼的格數（code_hits_by_col()）
       code_hits = shiny::reactive(purrr::map(records(), "code_hits")),
@@ -681,6 +705,24 @@ file_read_notes <- function(record) {
         )
       )
     },
+    # 逗號分隔的檔裡有 "4,5"：readr 讀成 45（csv_quoted_decimal_comma()）
+    if (length(record$comma_decimals) > 0) {
+      cols <- names(record$comma_decimals)
+      ex <- unname(record$comma_decimals[1])
+      shiny::tags$div(
+        class = "text-danger small",
+        paste0(
+          # 原文：⚠
+          "\u26a0 ", paste(utils::head(cols, 5), collapse = "\u3001"), if (length(cols) > 5) "\u2026",
+          # 原文： 有像 " | " 這樣用逗號當小數點的值，讀成了
+          " \u6709\u50cf \"", ex, "\" \u9019\u6a23\u7528\u9017\u865f\u7576\u5c0f\u6578\u9ede\u7684\u503c\uff0c\u8b80\u6210\u4e86 ",
+          sub("^\\+", "", gsub(",", "", ex, fixed = TRUE)),
+          # 原文：。如果它是 | ，請在 Excel 把小數點改成句點後再加入。
+          "\u3002\u5982\u679c\u5b83\u662f ", sub("^\\+", "", sub(",", ".", ex, fixed = TRUE)),
+          "\uff0c\u8acb\u5728 Excel \u628a\u5c0f\u6578\u9ede\u6539\u6210\u53e5\u9ede\u5f8c\u518d\u52a0\u5165\u3002"
+        )
+      )
+    },
     # 重複或空白的欄名（q1、q1、空白）讀檔時改了名稱：列出改成什麼（fix_blank_names()）
     if (length(record$renamed) > 0) {
       old <- names(record$renamed)
@@ -719,6 +761,8 @@ file_read_notes <- function(record) {
 #' 檔名裡的波次編號：emo_w1.sav → 1、wave2 → 2、T3 → 3、第2波 → 2、data_2.csv → 2
 #'
 #' 只認 1–2 位數，年份（2023）不算。
+#' 沒有編號時看前測、後測、追蹤：pre／pretest／前測 → 1、post／posttest／後測 → 2、
+#' follow／followup／follow-up／追蹤 → 3（emo_pre.sav、pre_emo.csv、情緒前測.sav）。
 #' @param name 檔名（可以是好幾個）
 #' @return 整數；找不到時 NA
 #' @noRd
@@ -729,7 +773,16 @@ wave_number_from_name <- function(name) {
     "(?:^|[^a-z])(?:wave|time|w|t)[ _.-]?([0-9]{1,2})(?![0-9])",
     "[_ .-]([0-9]{1,2})$"
   )
+  # 沒有編號時看前測、後測、追蹤的字（英文字前後不能接字母、數字：prepare、posture 不算）
+  words <- c(
+    "(?<![a-z0-9])(?:pre|pretest)(?![a-z0-9])",
+    "(?<![a-z0-9])(?:post|posttest)(?![a-z0-9])",
+    "(?<![a-z0-9])follow(?:[ _.-]?up)?(?![a-z0-9])"
+  )
+  # 原文：前測 | 後測 | 追蹤
+  zh_words <- c("\u524d\u6e2c", "\u5f8c\u6e2c", "\u8ffd\u8e64")
   one <- function(x) {
+    if (is.na(x)) return(NA_integer_)
     base <- tolower(tools::file_path_sans_ext(sub("\\.gz$", "", basename(x), ignore.case = TRUE)))
     for (p in pats) {
       m <- regmatches(base, regexec(p, base, perl = TRUE))[[1]]
@@ -738,9 +791,13 @@ wave_number_from_name <- function(name) {
         if (!is.na(n) && n >= 1) return(n)
       }
     }
-    NA_integer_
+    # 同一個檔名有兩種字（pre_post.csv）：看不出是哪一波
+    hit <- which(vapply(words, grepl, logical(1), x = base, perl = TRUE) |
+                   vapply(zh_words, grepl, logical(1), x = base, fixed = TRUE))
+    if (length(hit) == 1) hit else NA_integer_
   }
-  vapply(as.character(name), one, integer(1), USE.NAMES = FALSE)
+  # Windows 上的檔名可能是系統編碼（CP950）：先轉成 UTF-8 再比對中文
+  vapply(enc2utf8(as.character(name)), one, integer(1), USE.NAMES = FALSE)
 }
 
 #' 波次名稱裡的編號：t3 → 3、第三波 → 3、第 2 波 → 2、第十二次 → 12；其他的名稱 NA

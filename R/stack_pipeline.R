@@ -39,7 +39,7 @@ stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
   }
   if (length(id_vars) > 0) {
     if (length(id_normalize) > 0) {
-      dfs <- normalize_keys(dfs, id_vars, id_normalize)
+      dfs <- normalize_keys(dfs, id_vars, id_normalize, keep_first = TRUE)
       notes <- c(notes, id_normalize_note(id_normalize))
     } else {
       id_warnings <- c(id_warnings, id_format_mismatch(dfs, id_vars))

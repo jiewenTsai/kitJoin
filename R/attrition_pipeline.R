@@ -22,13 +22,15 @@ KIT_ID_MIN_UNIQUE <- 0.5
 #' @param id_normalize 比對前的 ID 標準化（和串接頁一樣："zeros" 去掉前導零、"case" 不分大小寫）；
 #'   只用在比對，前期資料裡的 ID 照原樣。不選時，標準化後能多配到人就提醒（id_normalize_warning()）
 #' @param who 好幾個後期時，停下來的句子前面加的稱呼（「後期 t3（emo_w3.sav）：」）
+#' @param pair_shown 前期、後期給使用者看的稱呼 c("t3（a.sav）", "t1（c.sav）")：看名稱或檔名選反
+#'   停下來時說要怎麼對調；可不給
 #' @return list(result, flag_col, summary, warnings, notes)。流失欄是 haven 的 labelled
 #'   數字（0、1）：有變項標籤，數值標籤 0 = 留存、1 = 流失（匯出 SAV 與 codebook 都看得到）
 #' @noRd
 build_attrition <- function(baseline_df, followup_df, id_vars,
                             follow_id_vars = id_vars, flag_name = "attrition",
                             wave_labels = NULL, order_reversed = FALSE,
-                            id_normalize = character(0), who = NULL) {
+                            id_normalize = character(0), who = NULL, pair_shown = NULL) {
   id_normalize <- intersect(id_normalize, c("zeros", "case"))
   if (length(id_vars) == 0) {
     # 原文：請先選擇用來辨識同一個人的 ID 直欄。
@@ -161,11 +163,24 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   }
   # 波次名稱或檔名看得出選反了（例如前期 t3、後期 t2）：就算有人「流失」，算到的也是
   # 較晚那一波有、較早那一波沒有的人（中途沒來又回來的人），不是流失。停下來（不給下載）
+  # 名稱是使用者打錯的也有可能：一併說可以到「檔案上傳」改波次名稱
   if (attrition_reversed_sure(order_reversed)) {
+    swap <- if (length(pair_shown) == 2 && !anyNA(pair_shown) && all(nzchar(pair_shown))) {
+      paste0(
+        # 原文：請把前期、後期對調（前期選 | 、後期選 
+        "\u8acb\u628a\u524d\u671f\u3001\u5f8c\u671f\u5c0d\u8abf\uff08\u524d\u671f\u9078 ", pair_shown[2], "\u3001\u5f8c\u671f\u9078 ", pair_shown[1],
+        # 原文：）再執行，或到「檔案上傳」改波次名稱。
+        "\uff09\u518d\u57f7\u884c\uff0c\u6216\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u6539\u6ce2\u6b21\u540d\u7a31\u3002"
+      )
+    } else {
+      # 原文：請把前期、後期對調再執行，或到「檔案上傳」改波次名稱。
+      "\u8acb\u628a\u524d\u671f\u3001\u5f8c\u671f\u5c0d\u8abf\u518d\u57f7\u884c\uff0c\u6216\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u6539\u6ce2\u6b21\u540d\u7a31\u3002"
+    }
     kit_abort(
       reversed_text,
-      # 原文：照這樣標記，「流失」的其實是較晚那一波有、較早那一波沒有的人（例如中途沒來又回來的人），不是流失。請把前期、後期對調再執行。
-      "\u7167\u9019\u6a23\u6a19\u8a18\uff0c\u300c\u6d41\u5931\u300d\u7684\u5176\u5be6\u662f\u8f03\u665a\u90a3\u4e00\u6ce2\u6709\u3001\u8f03\u65e9\u90a3\u4e00\u6ce2\u6c92\u6709\u7684\u4eba\uff08\u4f8b\u5982\u4e2d\u9014\u6c92\u4f86\u53c8\u56de\u4f86\u7684\u4eba\uff09\uff0c\u4e0d\u662f\u6d41\u5931\u3002\u8acb\u628a\u524d\u671f\u3001\u5f8c\u671f\u5c0d\u8abf\u518d\u57f7\u884c\u3002"
+      # 原文：照這樣標記，「流失」的其實是較晚那一波有、較早那一波沒有的人（例如中途沒來又回來的人），不是流失。
+      "\u7167\u9019\u6a23\u6a19\u8a18\uff0c\u300c\u6d41\u5931\u300d\u7684\u5176\u5be6\u662f\u8f03\u665a\u90a3\u4e00\u6ce2\u6709\u3001\u8f03\u65e9\u90a3\u4e00\u6ce2\u6c92\u6709\u7684\u4eba\uff08\u4f8b\u5982\u4e2d\u9014\u6c92\u4f86\u53c8\u56de\u4f86\u7684\u4eba\uff09\uff0c\u4e0d\u662f\u6d41\u5931\u3002",
+      swap
     )
   }
 
@@ -305,6 +320,7 @@ attrition_flag_names <- function(follow_labels, follow_pos = seq_along(follow_la
 #' @param flag_names 各後期的流失欄名稱（attrition_flag_names()）
 #' @param wave_labels 前期、各後期的波次名稱（c("t1", "t2", "t3")）；可不給
 #' @param follow_shown 各後期給使用者看的稱呼（「t3（emo_w3.sav）」）；可不給
+#' @param base_shown 前期給使用者看的稱呼；可不給（選反停下來時說要怎麼對調）
 #' @param order_reversed 各後期的 attrition_reversed_reason()（list；NULL 表示順序沒問題）
 #' @return build_attrition() 的結果，加上 flag_cols；好幾個後期時 summary 是每個後期一個直欄的表，
 #'   waves 是每個後期的人數（狀態框用）
@@ -312,17 +328,20 @@ attrition_flag_names <- function(follow_labels, follow_pos = seq_along(follow_la
 build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
                                   follow_id_vars = id_vars, flag_names = NULL,
                                   wave_labels = NULL, follow_shown = NULL,
-                                  order_reversed = NULL, id_normalize = character(0)) {
+                                  order_reversed = NULL, id_normalize = character(0),
+                                  base_shown = NULL) {
   k <- length(followup_dfs)
   # 原文：請選擇後期樣本。
   if (k == 0) kit_abort("\u8acb\u9078\u64c7\u5f8c\u671f\u6a23\u672c\u3002")
   flag_names <- flag_names %||% attrition_flag_names(rep("", k), seq_len(k) + 1L)
   labels_of <- function(i) if (length(wave_labels) == k + 1) wave_labels[c(1, i + 1)]
+  pair_of <- function(i) if (length(base_shown) == 1 && length(follow_shown) == k) c(base_shown, follow_shown[i])
   if (k == 1) {
     out <- build_attrition(
       baseline_df, followup_dfs[[1]], id_vars, follow_id_vars = follow_id_vars,
       flag_name = flag_names[1], wave_labels = labels_of(1),
-      order_reversed = order_reversed[[1]] %||% FALSE, id_normalize = id_normalize
+      order_reversed = order_reversed[[1]] %||% FALSE, id_normalize = id_normalize,
+      pair_shown = pair_of(1)
     )
     out$flag_cols <- out$flag_col
     return(out)
@@ -335,8 +354,7 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
       kit_abort(
         # 原文：後期  |  沒有  | 、 |  直欄。
         "\u5f8c\u671f ", shown[i], " \u6c92\u6709 ", paste(lacking, collapse = "\u3001"), " \u76f4\u6b04\u3002",
-        # 原文：各後期的 ID 直欄名稱不一樣時，請一次選一個後期樣本，分開執行。
-        "\u5404\u5f8c\u671f\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u4e00\u6a23\u6642\uff0c\u8acb\u4e00\u6b21\u9078\u4e00\u500b\u5f8c\u671f\u6a23\u672c\uff0c\u5206\u958b\u57f7\u884c\u3002"
+        attrition_split_runs_text()
       )
     }
   }
@@ -347,6 +365,7 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
       current, followup_dfs[[i]], id_vars, follow_id_vars = follow_id_vars,
       flag_name = flag_names[i], wave_labels = labels_of(i),
       order_reversed = order_reversed[[i]] %||% FALSE, id_normalize = id_normalize,
+      pair_shown = pair_of(i),
       # 停下來時說是哪個後期（執行前的 ID 檢查也這樣寫）
       # 原文：後期  | ：
       who = paste0("\u5f8c\u671f ", shown[i], "\uff1a")
@@ -412,6 +431,49 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
   )
 }
 
+#' 各後期的 ID 直欄名稱不一樣時怎麼辦（執行前的提醒、停下來的句子共用）
+#' @noRd
+attrition_split_runs_text <- function() {
+  # 原文：各後期的 ID 直欄名稱不一樣時，請一次選一個後期樣本，分開執行；第二次執行的結果會取代第一次的，請先下載第一次的結果。
+  "\u5404\u5f8c\u671f\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u4e00\u6a23\u6642\uff0c\u8acb\u4e00\u6b21\u9078\u4e00\u500b\u5f8c\u671f\u6a23\u672c\uff0c\u5206\u958b\u57f7\u884c\uff1b\u7b2c\u4e8c\u6b21\u57f7\u884c\u7684\u7d50\u679c\u6703\u53d6\u4ee3\u7b2c\u4e00\u6b21\u7684\uff0c\u8acb\u5148\u4e0b\u8f09\u7b2c\u4e00\u6b21\u7684\u7d50\u679c\u3002"
+}
+
+#' 好幾個後期、各後期的 ID 直欄名稱不一樣時，執行前的提醒（一次只能用同一個後期 ID 直欄）
+#'
+#' 選了的後期 ID 直欄有後期沒有：說出是哪幾個後期；還沒選、而且各後期沒有共同的像 ID 的直欄
+#' （v_w2 是 id、v_w3 是 編號）：說出各後期的 ID 直欄。沒有這個問題時 NULL。
+#' @param followups 各後期的資料框（list）
+#' @param shown 各後期給使用者看的稱呼
+#' @param chosen 目前選的後期 ID 直欄
+#' @noRd
+attrition_follow_id_hint <- function(followups, shown, chosen = character(0)) {
+  k <- length(followups)
+  if (k < 2 || length(shown) != k) return(NULL)
+  chosen <- as.character(chosen %||% character(0))
+  if (length(chosen) > 0) {
+    lacking <- !vapply(followups, function(df) all(chosen %in% names(df)), logical(1))
+    if (!any(lacking)) return(NULL)
+    return(paste0(
+      # 原文：後期  | 、 | 沒有  | ＋ |  直欄，
+      "\u5f8c\u671f ", paste(shown[lacking], collapse = "\u3001"), " \u6c92\u6709 ", paste(chosen, collapse = "\uff0b"), " \u76f4\u6b04\uff0c",
+      attrition_split_runs_text()
+    ))
+  }
+  common <- Reduce(intersect, lapply(followups, names))
+  if (length(guess_id_cols(common)) > 0) return(NULL)
+  own <- vapply(followups, function(df) utils::head(c(guess_id_cols(names(df)), NA_character_), 1), character(1))
+  if (anyNA(own)) return(NULL)
+  paste0(
+    # 原文：各後期的 ID 直欄名稱不一樣（
+    "\u5404\u5f8c\u671f\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u4e00\u6a23\uff08",
+    # 原文：： | ；
+    paste0(shown, "\uff1a", own, collapse = "\uff1b"),
+    # 原文：），一次只能用同一個名稱。
+    "\uff09\uff0c\u4e00\u6b21\u53ea\u80fd\u7528\u540c\u4e00\u500b\u540d\u7a31\u3002",
+    attrition_split_runs_text()
+  )
+}
+
 #' 人數表「後期樣本不重複 ID 數」：好幾個 ID 直欄時是「ID 組合數」
 #' @noRd
 attrition_follow_unique_label <- function(multi_id = FALSE) {
@@ -473,6 +535,16 @@ attrition_flag_name <- function(follow_label) {
 attrition_reversed_text <- function(reason = NULL, evidence = NULL, example = NULL) {
   ex <- trimws(as.character(example %||% character(0)))
   if (length(ex) != 2 || anyNA(ex) || !all(nzchar(ex)) || ex[1] == ex[2]) ex <- c("t1", "t2")
+  # 波次名稱是照上傳順序自動給的（attrition_reversed_reason(auto =)）：看不出哪一波較早，不舉例
+  if (isTRUE(attr(reason, "auto", exact = TRUE))) {
+    return(paste0(
+      # 原文：前期和後期是不是選反了？
+      "\u524d\u671f\u548c\u5f8c\u671f\u662f\u4e0d\u662f\u9078\u53cd\u4e86\uff1f",
+      reason, evidence,
+      # 原文：流失是看前期的人在後期還在不在：前期請選較早的那一波，後期選較晚的那一波。
+      "\u6d41\u5931\u662f\u770b\u524d\u671f\u7684\u4eba\u5728\u5f8c\u671f\u9084\u5728\u4e0d\u5728\uff1a\u524d\u671f\u8acb\u9078\u8f03\u65e9\u7684\u90a3\u4e00\u6ce2\uff0c\u5f8c\u671f\u9078\u8f03\u665a\u7684\u90a3\u4e00\u6ce2\u3002"
+    ))
+  }
   paste0(
     # 原文：前期和後期是不是選反了？
     "\u524d\u671f\u548c\u5f8c\u671f\u662f\u4e0d\u662f\u9078\u53cd\u4e86\uff1f",
@@ -558,17 +630,25 @@ chinese_numerals_to_digits <- function(x) {
 #' @param labels 全部檔案的波次名稱（上傳順序）
 #' @param pos 前期、後期在上傳順序裡是第幾個
 #' @param file_names 全部檔案的檔名（上傳順序）；可不給
+#' @param auto 全部檔案的波次名稱是不是照上傳順序自動給的（files$labels_auto()，邏輯向量）；
+#'   可不給。前期、後期的名稱都是自動給的時，名稱的先後就是上傳順序，看不出真正的先後：
+#'   不看名稱，只當成上傳順序的提醒（source = "order"，不停下來）
 #' @return 一句理由，屬性 "source" 是 "label"（名稱）、"file"（檔名）或 "order"（上傳順序）；
 #'   順序沒問題（或選到同一個檔、同一波）時 NULL。名稱或檔名看得出選反時 build_attrition() 會停下來
 #' @noRd
-attrition_reversed_reason <- function(labels, pos, file_names = NULL) {
+attrition_reversed_reason <- function(labels, pos, file_names = NULL, auto = NULL) {
   if (length(pos) != 2 || anyNA(pos) || pos[1] == pos[2]) return(NULL)
   labels <- trimws(as.character(labels %||% character(0)))
   pair <- if (length(labels) >= max(pos)) labels[pos] else c(NA_character_, NA_character_)
   # 同一波（名稱一樣，例如同一個檔上傳兩次）：不算選反
   if (!anyNA(pair) && all(nzchar(pair)) && tolower(pair[1]) == tolower(pair[2])) return(NULL)
-  nums <- wave_label_numbers(labels)
-  nums <- if (!is.null(nums)) nums[pos] else if (!anyNA(pair)) wave_label_numbers(pair)
+  auto <- as.logical(auto %||% logical(0))
+  auto_pair <- length(auto) >= max(pos) && isTRUE(all(auto[pos]))
+  nums <- NULL
+  if (!auto_pair) {
+    nums <- wave_label_numbers(labels)
+    nums <- if (!is.null(nums)) nums[pos] else if (!anyNA(pair)) wave_label_numbers(pair)
+  }
   if (!is.null(nums)) {
     if (nums[2] > nums[1]) return(NULL)
     return(structure(paste0(
@@ -591,6 +671,18 @@ attrition_reversed_reason <- function(labels, pos, file_names = NULL) {
     }
   }
   if (pos[2] > pos[1]) return(NULL)
+  if (auto_pair) {
+    # 名稱是自動給的（檔名看不出波次，例如 a.sav、b.sav）：說出是哪兩個檔，也說怎麼不理它
+    shown <- if (length(files) >= max(pos)) file_display_name(pair, basename(files[pos])) else pair
+    return(structure(paste0(
+      # 原文：波次名稱是照上傳順序自動給的：後期樣本（
+      "\u6ce2\u6b21\u540d\u7a31\u662f\u7167\u4e0a\u50b3\u9806\u5e8f\u81ea\u52d5\u7d66\u7684\uff1a\u5f8c\u671f\u6a23\u672c\uff08", shown[2],
+      # 原文：）在上傳順序裡排在前期樣本（
+      "\uff09\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\uff08", shown[1],
+      # 原文：）前面。如果前期樣本其實是較早的一波，可以不用管這個提醒，或到「檔案上傳」改波次名稱。
+      "\uff09\u524d\u9762\u3002\u5982\u679c\u524d\u671f\u6a23\u672c\u5176\u5be6\u662f\u8f03\u65e9\u7684\u4e00\u6ce2\uff0c\u53ef\u4ee5\u4e0d\u7528\u7ba1\u9019\u500b\u63d0\u9192\uff0c\u6216\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u6539\u6ce2\u6b21\u540d\u7a31\u3002"
+    ), source = "order", auto = TRUE))
+  }
   structure(
     # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
     "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002",

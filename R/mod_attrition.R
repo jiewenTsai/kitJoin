@@ -218,10 +218,14 @@ mod_attrition_server <- function(id, files, working, goto) {
     })
 
     # 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，不然看上傳順序
-    # 每個後期一個理由（list；順序沒問題的是 NULL）
+    # 每個後期一個理由（list；順序沒問題的是 NULL）。波次名稱是照上傳順序自動給的
+    # （files$labels_auto()；檔名看不出波次）時不看名稱，只提醒不停下來
     reversed_reasons <- shiny::reactive({
       pos <- picked()$pos
-      lapply(pos[-1], function(fp) attrition_reversed_reason(files$labels(), c(pos[1], fp), files$names()))
+      auto <- if (is.function(files$labels_auto)) files$labels_auto()
+      lapply(pos[-1], function(fp) {
+        attrition_reversed_reason(files$labels(), c(pos[1], fp), files$names(), auto = auto)
+      })
     })
     # 同一個檔上傳兩次：也在這裡先說（執行時會停下來；選反的檢查分不出重複和選反）
     output$order_check <- shiny::renderUI({
@@ -240,15 +244,18 @@ mod_attrition_server <- function(id, files, working, goto) {
     })
 
     # 選好 ID 後，先看前期、後期的 ID（和串接同一張表）
+    # 好幾個後期、各後期的 ID 直欄名稱不一樣（id、編號）時，先說要分開執行
     output$id_check <- shiny::renderUI({
       p <- picked()
       ids <- input$id_vars %||% character(0)
       follow <- follow_ids() %||% character(0)
       if (is.null(p$baseline) || is.null(p$followup) || same_file(p$pos)) return(NULL)
-      if (length(ids) == 0 || length(follow) != length(ids)) return(NULL)
-      if (!all(ids %in% names(p$baseline))) return(NULL)
-      if (!all(purrr::map_lgl(p$followups, function(df) all(follow %in% names(df))))) return(NULL)
       shown <- file_display_name(files$labels(), files$names())[p$pos]
+      hint <- attrition_follow_id_hint(p$followups, shown[-1], follow)
+      hint_ui <- if (!is.null(hint)) kit_callout(warn = TRUE, hint)
+      if (length(ids) == 0 || length(follow) != length(ids)) return(hint_ui)
+      if (!all(ids %in% names(p$baseline))) return(hint_ui)
+      if (!all(purrr::map_lgl(p$followups, function(df) all(follow %in% names(df))))) return(hint_ui)
       k <- length(p$followups)
       id_check_ui(c(list(p$baseline), p$followups),
                   # 原文：前期  | 後期 
@@ -333,7 +340,8 @@ mod_attrition_server <- function(id, files, working, goto) {
           follow_shown = file_display_name(files$labels(), files$names())[follow_pos],
           # 後期的波次排在前期前面（例如前期選 t3、後期選 t1）：提醒可能選反了
           order_reversed = reversed_reasons(),
-          id_normalize = input$id_normalize %||% character(0)
+          id_normalize = input$id_normalize %||% character(0),
+          base_shown = file_display_name(files$labels(), files$names())[p$pos[1]]
         )
         out$id_vars <- input$id_vars
         # 只有一個後期時，狀態框要留存、流失人數：存檔前先數好
