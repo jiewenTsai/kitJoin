@@ -19,12 +19,12 @@ mod_attrition_ui <- function(id) {
         # 原文：下載 CSV 或 SAV
         "\u4e0b\u8f09 CSV \u6216 SAV"
       ),
-      # 原文：前期的全部資料，加上一個 attrition 直欄：0 = 留存，1 = 流失。橫列數等於前期樣本橫列數。
-      output = "\u524d\u671f\u7684\u5168\u90e8\u8cc7\u6599\uff0c\u52a0\u4e0a\u4e00\u500b attrition \u76f4\u6b04\uff1a0 = \u7559\u5b58\uff0c1 = \u6d41\u5931\u3002\u6a6b\u5217\u6578\u7b49\u65bc\u524d\u671f\u6a23\u672c\u6a6b\u5217\u6578\u3002",
+      # 原文：前期的全部資料，加上一個流失直欄：0 = 留存，1 = 流失。直欄名稱帶上後期的波次（例如後期是 t3 時叫 attrition_t3），三波跑兩次也分得出來。橫列數等於前期樣本橫列數。
+      output = "\u524d\u671f\u7684\u5168\u90e8\u8cc7\u6599\uff0c\u52a0\u4e0a\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff1a0 = \u7559\u5b58\uff0c1 = \u6d41\u5931\u3002\u76f4\u6b04\u540d\u7a31\u5e36\u4e0a\u5f8c\u671f\u7684\u6ce2\u6b21\uff08\u4f8b\u5982\u5f8c\u671f\u662f t3 \u6642\u53eb attrition_t3\uff09\uff0c\u4e09\u6ce2\u8dd1\u5169\u6b21\u4e5f\u5206\u5f97\u51fa\u4f86\u3002\u6a6b\u5217\u6578\u7b49\u65bc\u524d\u671f\u6a23\u672c\u6a6b\u5217\u6578\u3002",
       # 原文：後期樣本只用來比對 ID，後期的其他變項不會出現在結果中。
       note = "\u5f8c\u671f\u6a23\u672c\u53ea\u7528\u4f86\u6bd4\u5c0d ID\uff0c\u5f8c\u671f\u7684\u5176\u4ed6\u8b8a\u9805\u4e0d\u6703\u51fa\u73fe\u5728\u7d50\u679c\u4e2d\u3002",
-      # 原文：前期的每一個橫列，若其 ID 出現在後期樣本中則為留存；ID 空白的橫列無法比對，attrition 留空。
-      technical = "\u524d\u671f\u7684\u6bcf\u4e00\u500b\u6a6b\u5217\uff0c\u82e5\u5176 ID \u51fa\u73fe\u5728\u5f8c\u671f\u6a23\u672c\u4e2d\u5247\u70ba\u7559\u5b58\uff1bID \u7a7a\u767d\u7684\u6a6b\u5217\u7121\u6cd5\u6bd4\u5c0d\uff0cattrition \u7559\u7a7a\u3002",
+      # 原文：前期的每一個橫列，若其 ID 出現在後期樣本中則為留存；ID 空白的橫列無法比對，流失直欄留空。
+      technical = "\u524d\u671f\u7684\u6bcf\u4e00\u500b\u6a6b\u5217\uff0c\u82e5\u5176 ID \u51fa\u73fe\u5728\u5f8c\u671f\u6a23\u672c\u4e2d\u5247\u70ba\u7559\u5b58\uff1bID \u7a7a\u767d\u7684\u6a6b\u5217\u7121\u6cd5\u6bd4\u5c0d\uff0c\u6d41\u5931\u76f4\u6b04\u7559\u7a7a\u3002",
       diagram = attrition_diagram()
     ),
     shiny::uiOutput(ns("source_note")),
@@ -247,7 +247,8 @@ mod_attrition_server <- function(id, files, working, goto) {
         }
         out <- build_attrition(
           p$baseline, p$followup, input$id_vars,
-          follow_id_vars = follow_ids() %||% character(0)
+          follow_id_vars = follow_ids() %||% character(0),
+          flag_name = attrition_flag_name(files$labels()[p$pos[2]])
         )
         out$id_vars <- input$id_vars
         out
@@ -298,11 +299,13 @@ mod_attrition_server <- function(id, files, working, goto) {
           if (uploaded) pos[1] else 1L,
           if (uploaded) pos[2] else 2L,
           input$id_vars,
-          follow_ids() %||% input$id_vars
+          follow_ids() %||% input$id_vars,
+          flag_name = attrition_flag_name(if (uploaded) files$labels()[pos[2]])
         )
       },
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
 
     kit_download_server(
@@ -313,7 +316,8 @@ mod_attrition_server <- function(id, files, working, goto) {
       },
       filename_fn = timestamped_name("attrition"),
       # 原文：建立流失樣本
-      run_label = "\u5efa\u7acb\u6d41\u5931\u6a23\u672c"
+      run_label = "\u5efa\u7acb\u6d41\u5931\u6a23\u672c",
+      code_cells = leftover_code_cells(working)
     )
 
     output$summary <- shiny::renderTable(

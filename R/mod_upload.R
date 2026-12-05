@@ -384,8 +384,8 @@ mod_upload_server <- function(id, goto) {
               shiny::tags$li(
                 # 原文：資料中有遺漏值代碼（例如 9999，或數值標籤寫著「遺漏值」的值）→ 建議先到 
                 "\u8cc7\u6599\u4e2d\u6709\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff0c\u6216\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u7684\u503c\uff09\u2192 \u5efa\u8b70\u5148\u5230 ",
-                # 原文：遺漏值處理 | （選用）
-                link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), "\uff08\u9078\u7528\uff09"
+                # 原文：遺漏值處理 | ，不處理的話它們會被當成一般數字，算進平均數和下載的檔案
+                link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), "\uff0c\u4e0d\u8655\u7406\u7684\u8a71\u5b83\u5011\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\uff0c\u7b97\u9032\u5e73\u5747\u6578\u548c\u4e0b\u8f09\u7684\u6a94\u6848"
               )
             },
             # 原文：要「每人一個橫列、各波變項並排」→ 到  | 橫向資料串接

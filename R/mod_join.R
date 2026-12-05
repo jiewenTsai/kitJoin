@@ -362,6 +362,7 @@ mod_join_server <- function(id, files, working, goto) {
       },
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
     shiny::observeEvent(input$run_confirm, {
       shiny::removeModal()
@@ -376,7 +377,8 @@ mod_join_server <- function(id, files, working, goto) {
       },
       filename_fn = timestamped_name("joined"),
       # 原文：執行串接
-      run_label = "\u57f7\u884c\u4e32\u63a5"
+      run_label = "\u57f7\u884c\u4e32\u63a5",
+      code_cells = leftover_code_cells(working)
     )
 
     output$people <- shiny::renderTable(
@@ -438,6 +440,8 @@ watch_goto_links <- function(input, goto) {
   shiny::observeEvent(input$goto_upload, goto("upload"))
   shiny::observeEvent(input$goto_upload_status, goto("upload"))
   shiny::observeEvent(input$goto_missing, goto("missing"))
+  # 同一頁第二個「到遺漏值處理」連結（id 不能重複）
+  shiny::observeEvent(input$goto_missing_2, goto("missing"))
   shiny::observeEvent(input$goto_filter, goto("filter"))
 }
 

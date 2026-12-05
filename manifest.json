@@ -830,17 +830,17 @@
       "description": {
         "Package": "kitDesign",
         "Title": "Shared 'Shiny' User Interface Components for KIT Research Tools",
-        "Version": "0.8.0",
-        "Date": "2026-11-04",
+        "Version": "0.11.0",
+        "Date": "2026-12-05",
         "Authors@R": "person(\"Jie-Wen\", \"Tsai\", email = \"tsai.jiewen@gmail.com\", role = c(\"aut\", \"cre\"))",
-        "Description": "The shared user interface layer of the KIT research tools built\n    with 'shiny': a 'bslib' theme based on Bootswatch Brite, the KIT style\n    sheets and logos, a page wrapper with the KIT header, and documented\n    components (page guide, buttons, download buttons, callouts, cloud-version\n    banner and footer, status boxes, details rows, code panels, step cards,\n    checklists, step tabs, diagrams, tables and a 'plotly' chart style),\n    a skeleton for tabs with one run button (page order and status flow),\n    plus a few server-side helpers (run gate, scroll to result, tab states,\n    notifications, number formatting, user-facing errors), value objects\n    for status boxes, checklists and code, 'shiny' modules for the stateful\n    pieces (step cards, step tabs, run gate, code panel) and a scaffold for\n    new apps. Load it with one call to kit_page() and build the page from\n    kit_*() components. The logo and the colour palette come from a brand\n    object (kit_brand()), so projects other than KIT can use their own.",
+        "Description": "The shared user interface layer of the KIT research tools built\n    with 'shiny': a 'bslib' theme based on Bootswatch Brite, the KIT style\n    sheets and logos, a page wrapper with the KIT header, and documented\n    components (page guide, buttons, download buttons, callouts, cloud-version\n    banner and footer, status boxes, details rows, code panels, step cards,\n    checklists, step tabs, diagrams, tables and a 'plotly' chart style),\n    a skeleton for tabs with one run button (page order and status flow),\n    plus a few server-side helpers (run gate, scroll to result, tab states,\n    notifications, number formatting, user-facing errors, timers that stay\n    quiet when nothing changes, a file cache, a cache for one run, a line diff), a chat side\n    panel with the blocks of a conversation (the app talks to the model), value objects\n    for status boxes, checklists and code, 'shiny' modules for the stateful\n    pieces (step cards, step tabs, run gate, code panel), a scaffold for\n    new apps, and tools for the developer (timing steps with peak memory,\n    updating some packages in a 'Posit Connect' manifest). Load it with one call to kit_page() and build the page from\n    kit_*() components. The logo and the colour palette come from a brand\n    object (kit_brand()), so projects other than KIT can use their own.",
         "License": "MIT + file LICENSE",
         "URL": "https://github.com/jiewenTsai/kitDesign,\nhttps://jiewentsai.github.io/kitDesign/",
         "BugReports": "https://github.com/jiewenTsai/kitDesign/issues",
         "Encoding": "UTF-8",
         "Depends": "R (>= 4.1.0)",
-        "Imports": "bslib (>= 0.11.0), grDevices, htmltools, shiny, utils",
-        "Suggests": "DT, htmlwidgets, knitr, pkgload, plotly, rmarkdown, testthat\n(>= 3.0.0)",
+        "Imports": "bslib (>= 0.11.0), grDevices, htmltools, sass, shiny, utils",
+        "Suggests": "commonmark, diffobj, DT, htmlwidgets, jsonlite, knitr,\npkgload, plotly, rmarkdown, rsconnect, testthat (>= 3.0.0),\nwithr",
         "VignetteBuilder": "knitr",
         "Config/testthat/edition": "3",
         "Roxygen": "list(markdown = TRUE)",
@@ -849,17 +849,17 @@
         "RemoteHost": "api.github.com",
         "RemoteRepo": "kitDesign",
         "RemoteUsername": "jiewenTsai",
-        "RemoteRef": "HEAD",
-        "RemoteSha": "43460257b570db5c5f0823ed1ee00850a4b55256",
+        "RemoteRef": "v0.11.0",
+        "RemoteSha": "5c95a96dcf3aa429eeeb9aa6aadd877ab10dac92",
         "GithubRepo": "kitDesign",
         "GithubUsername": "jiewenTsai",
-        "GithubRef": "HEAD",
-        "GithubSHA1": "43460257b570db5c5f0823ed1ee00850a4b55256",
+        "GithubRef": "v0.11.0",
+        "GithubSHA1": "5c95a96dcf3aa429eeeb9aa6aadd877ab10dac92",
         "NeedsCompilation": "no",
-        "Packaged": "2026-11-05 07:00:33 UTC; jw",
+        "Packaged": "2026-12-05 00:57:27 UTC; mini25",
         "Author": "Jie-Wen Tsai [aut, cre]",
         "Maintainer": "Jie-Wen Tsai <tsai.jiewen@gmail.com>",
-        "Built": "R 4.5.3; ; 2026-11-05 07:00:33 UTC; unix"
+        "Built": "R 4.5.3; ; 2026-12-05 00:57:28 UTC; unix"
       }
     },
     "labelled": {
@@ -1968,7 +1968,7 @@
       "checksum": "d2a299d0cff64f653d470e7a44ef8d9b"
     },
     "DESCRIPTION": {
-      "checksum": "9a113cbb503a845e79322d57c84a884c"
+      "checksum": "64924375f72fdba5852b760f7e58b4f6"
     },
     "inst/extdata/example_t1.csv": {
       "checksum": "86b287c755537d1155c134d0572929a5"
@@ -1995,16 +1995,16 @@
       "checksum": "12210821c1ef62c9965932db4c65c5da"
     },
     "NEWS.md": {
-      "checksum": "cb6b9334d5f50ecc489c6963821fa9e4"
+      "checksum": "d879b823559071f6b74d49fb64c66939"
     },
     "R/_disable_autoload.R": {
       "checksum": "9dad897ff481b6a729440efca3d65e6e"
     },
     "R/app.R": {
-      "checksum": "bbe9c7da9da5abaa042dd8ce0271d3ce"
+      "checksum": "08b0de2f172b4dd34ec791dd90dc37b6"
     },
     "R/attrition_pipeline.R": {
-      "checksum": "3bbddc20424496a7f2c84c74fee6ac2f"
+      "checksum": "035a10e5660139bcaeaed697e6d32aa2"
     },
     "R/cloud.R": {
       "checksum": "b99f2771a1d71848bde2f98fdc3af8a4"
@@ -2016,7 +2016,7 @@
       "checksum": "9dbfd46b6ef769af3339787aa1ec2c0d"
     },
     "R/code_snippets.R": {
-      "checksum": "0e6419c0b97da2118847c9195cc81e3b"
+      "checksum": "b18c7c7cb744d590f6a0edeca21c7a77"
     },
     "R/constants.R": {
       "checksum": "45f23151a2f8bd3a4aca017522e23e3c"
@@ -2025,16 +2025,16 @@
       "checksum": "bf547de0a620ece2001109039ca4ea98"
     },
     "R/convert_pipeline.R": {
-      "checksum": "3c666ae952aa28890df95fcd71e9c838"
+      "checksum": "7d84af7375b931ac81f349f6141ebda6"
     },
     "R/filter_pipeline.R": {
       "checksum": "679918bbe3e1d67f512bca39e2f687b4"
     },
     "R/io_data.R": {
-      "checksum": "372ef59fecbf840e9af842130cf6835d"
+      "checksum": "e644e8058b1db8470a8ca1a9d176c04c"
     },
     "R/join_pipeline.R": {
-      "checksum": "39b64b2552527e5db2fa53ccaf08a5df"
+      "checksum": "8fca87aaeda06a977cd5b40717570183"
     },
     "R/kit_dims.R": {
       "checksum": "809617b2a1488d6804c536c9bc50945a"
@@ -2049,37 +2049,37 @@
       "checksum": "0b7a1d5197ca54f4eae48c63d281c75e"
     },
     "R/missing_pipeline.R": {
-      "checksum": "7a9469e05519b0f4104e825d5529df09"
+      "checksum": "08531cc36c65717a6b1685d495e16918"
     },
     "R/mod_attrition.R": {
-      "checksum": "1ec84b34846f619ed46821200d742452"
+      "checksum": "7fb0afe76b8c9b83d5236bf2c963a926"
     },
     "R/mod_convert.R": {
-      "checksum": "116d151b365d325c81f165671c865008"
+      "checksum": "cc14eadbd1bd24d7be171ce72b12436a"
     },
     "R/mod_filter.R": {
-      "checksum": "528415031d6cd3c45b6aabf85d8dbcb1"
+      "checksum": "650f1d2dfb4f75ab8acd5bd229279688"
     },
     "R/mod_join.R": {
-      "checksum": "96a83dc803275b98bd8dcb84bdc34591"
+      "checksum": "9834748318dd7580904b3ed67b3b7bfa"
     },
     "R/mod_kitsdata.R": {
-      "checksum": "e772efc22a0c7e426dc7848d5bd17d04"
+      "checksum": "cf31bb4a069e8872bbe82bd07a89f487"
     },
     "R/mod_missing.R": {
-      "checksum": "271663a5b5fdb5d3d7e4e06b50526200"
+      "checksum": "a21d536090744a8b9f40757b5b9afa04"
     },
     "R/mod_pivot_longer.R": {
       "checksum": "c4a6fa6b5e018e7b9dd9e3f4c8ca6301"
     },
     "R/mod_reshape.R": {
-      "checksum": "8e41447e6c8d00d500c50b4c4c0c5bea"
+      "checksum": "051837dbd8660f1f28fa3328df39e8c4"
     },
     "R/mod_stack.R": {
-      "checksum": "ac6e823f0c027b0e0d498a749a3bc4c8"
+      "checksum": "18498a77b73174efad0a878cf438c67d"
     },
     "R/mod_upload.R": {
-      "checksum": "e4fbe48cfc3b50cde8487b1fa0ee1a57"
+      "checksum": "01f0742a7534562839eb4b19f93f13eb"
     },
     "R/pipeline_log.R": {
       "checksum": "9fd9b8bf2c80afe24ef73900f928125c"
@@ -2103,13 +2103,13 @@
       "checksum": "ff3d58d0ede3082192c6c47075b6c29a"
     },
     "R/ui_helpers.R": {
-      "checksum": "a932cfa9e2b6cc9cd637e7a00186c583"
+      "checksum": "3d31ab103184235a5eb3ae81d3dc2a74"
     },
     "R/utils.R": {
       "checksum": "b5e65a08ff4385641df9048dda4056fb"
     },
     "README.md": {
-      "checksum": "eec37a997ada988b08f184226988c04b"
+      "checksum": "f1ce12df25729c6472d2c418eb1c0cbf"
     },
     "tools/escape_non_ascii.R": {
       "checksum": "b2673de0a3277a42ce8658d622845351"

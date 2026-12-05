@@ -13,8 +13,8 @@ mod_missing_ui <- function(id) {
       goal = paste0(
         # 原文：把代表遺漏的代碼（例如 7777、9999，或 SPSS 數值標籤寫著「遺漏值」「跳答」的 98、99）
         "\u628a\u4ee3\u8868\u907a\u6f0f\u7684\u4ee3\u78bc\uff08\u4f8b\u5982 7777\u30019999\uff0c\u6216 SPSS \u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u300c\u8df3\u7b54\u300d\u7684 98\u300199\uff09",
-        # 原文：改成真正的遺漏值（NA），避免它們在分析時被當成數字。這一步是選用的。
-        "\u6539\u6210\u771f\u6b63\u7684\u907a\u6f0f\u503c\uff08NA\uff09\uff0c\u907f\u514d\u5b83\u5011\u5728\u5206\u6790\u6642\u88ab\u7576\u6210\u6578\u5b57\u3002\u9019\u4e00\u6b65\u662f\u9078\u7528\u7684\u3002"
+        # 原文：改成真正的遺漏值（NA），避免它們在分析時被當成數字。資料裡有這類代碼就要做；沒有才可以跳過。
+        "\u6539\u6210\u771f\u6b63\u7684\u907a\u6f0f\u503c\uff08NA\uff09\uff0c\u907f\u514d\u5b83\u5011\u5728\u5206\u6790\u6642\u88ab\u7576\u6210\u6578\u5b57\u3002\u8cc7\u6599\u88e1\u6709\u9019\u985e\u4ee3\u78bc\u5c31\u8981\u505a\uff1b\u6c92\u6709\u624d\u53ef\u4ee5\u8df3\u904e\u3002"
       ),
       steps = kit_steps(
         # 原文：選擇判斷方式：用一組代碼套用到所有直欄，或依 SPSS 數值標籤逐直欄判斷
@@ -244,10 +244,20 @@ mod_missing_server <- function(id, files, goto = NULL) {
       if (mode() != "labels" || length(files$keys()) == 0) return(NULL)
       tbl <- label_found()
       if (nrow(tbl) == 0) {
+        any_labels <- any(purrr::map_lgl(files$data(), function(df) {
+          any(vapply(df, function(x) length(attr(x, "labels", exact = TRUE)) > 0, logical(1)))
+        }))
         return(kit_callout(
           warn = TRUE,
-          # 原文：沒有找到數值標籤含這些字的值。CSV 檔沒有數值標籤，請改用「依代碼清單」。
-          "\u6c92\u6709\u627e\u5230\u6578\u503c\u6a19\u7c64\u542b\u9019\u4e9b\u5b57\u7684\u503c\u3002CSV \u6a94\u6c92\u6709\u6578\u503c\u6a19\u7c64\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
+          # 原文：沒有找到數值標籤含這些字的值，按「執行轉換」不會換掉任何格子。
+          "\u6c92\u6709\u627e\u5230\u6578\u503c\u6a19\u7c64\u542b\u9019\u4e9b\u5b57\u7684\u503c\uff0c\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u4e0d\u6703\u63db\u6389\u4efb\u4f55\u683c\u5b50\u3002",
+          if (any_labels) {
+            # 原文：檔案裡有數值標籤：請看預覽裡遺漏值代碼的標籤寫什麼字，把那個字加進上面的關鍵字；或改用「依代碼清單」。
+            "\u6a94\u6848\u88e1\u6709\u6578\u503c\u6a19\u7c64\uff1a\u8acb\u770b\u9810\u89bd\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5beb\u4ec0\u9ebc\u5b57\uff0c\u628a\u90a3\u500b\u5b57\u52a0\u9032\u4e0a\u9762\u7684\u95dc\u9375\u5b57\uff1b\u6216\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
+          } else {
+            # 原文：這些檔案沒有數值標籤（CSV 檔都沒有），請改用「依代碼清單」。
+            "\u9019\u4e9b\u6a94\u6848\u6c92\u6709\u6578\u503c\u6a19\u7c64\uff08CSV \u6a94\u90fd\u6c92\u6709\uff09\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
+          }
         ))
       }
       shown <- utils::head(tbl, KIT_LABEL_NA_ROWS)
@@ -366,7 +376,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
           detail = purrr::map(converted, "detail"),
           summary = na_summary_table(files$names(), dfs, converted),
           user_na = if (!is.null(user)) purrr::map(user, "detail"),
-          settings = current_settings()
+          settings = current_settings(),
+          mode = mode()
         )
       },
       done = function(res) {
@@ -378,7 +389,22 @@ mod_missing_server <- function(id, files, goto = NULL) {
           # 原文：合計
           if (is.null(d)) 0L else as.integer(sum(d[["\u5408\u8a08"]]))
         }))
+        # 一格都沒換：多半是關鍵字或代碼不對，用黃色提醒，不要讓人以為處理好了
+        none <- if (n_cells == 0 && n_user == 0) {
+          paste0(
+            # 原文：沒有任何格子換成 NA。
+            "\u6c92\u6709\u4efb\u4f55\u683c\u5b50\u63db\u6210 NA\u3002",
+            if (identical(res$mode, "labels")) {
+              # 原文：依數值標籤：沒有標籤含上面關鍵字的值，請把資料裡遺漏值代碼的標籤字加進關鍵字，或改用「依代碼清單」。
+              "\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6c92\u6709\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff0c\u8acb\u628a\u8cc7\u6599\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5b57\u52a0\u9032\u95dc\u9375\u5b57\uff0c\u6216\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
+            } else {
+              # 原文：依代碼清單：資料裡沒有等於這些代碼的值，請確認代碼。
+              "\u4f9d\u4ee3\u78bc\u6e05\u55ae\uff1a\u8cc7\u6599\u88e1\u6c92\u6709\u7b49\u65bc\u9019\u4e9b\u4ee3\u78bc\u7684\u503c\uff0c\u8acb\u78ba\u8a8d\u4ee3\u78bc\u3002"
+            }
+          )
+        }
         kit_done_status(
+          warnings = none %||% character(0),
           # 原文：轉換完成： |  個檔案共替換  |  格為 NA。
           paste0("\u8f49\u63db\u5b8c\u6210\uff1a", kit_num(length(res$data)), " \u500b\u6a94\u6848\u5171\u66ff\u63db ", kit_num(n_cells), " \u683c\u70ba NA\u3002"),
           # 原文：後面的分頁會使用處理後的資料。
@@ -441,6 +467,7 @@ mod_missing_server <- function(id, files, goto = NULL) {
       },
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
     status <- tab$status
 

@@ -566,6 +566,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       },
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
     status <- tab$status
 
@@ -611,7 +612,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         paste0(tools::file_path_sans_ext(view()$file), "_filtered.", ext)
       },
       # 原文：執行篩選
-      run_label = "\u57f7\u884c\u7be9\u9078"
+      run_label = "\u57f7\u884c\u7be9\u9078",
+      code_cells = leftover_code_cells(working)
     )
 
     # ── 摘要 ──────────────────────────────────────────────────────────────────
@@ -630,7 +632,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       if (is.null(src) || is.null(src$data)) return(NULL)
       dims <- kit_dims(nrow(src$data), ncol(src$data))
       pending <- isTRUE(specs()[[src$key]]$active)
-      shiny::tags$p(
+      n_codes <- leftover_code_cells(working)()
+      shiny::tagList(shiny::tags$p(
         class = "kit-source-note",
         if (src$filtered) {
           # 原文：摘要用的是：上面篩選後的資料（ | ）。
@@ -642,7 +645,17 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           # 原文：摘要用的是：篩選前的資料（ | ；這個檔案沒有篩選設定）。
           paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff1b\u9019\u500b\u6a94\u6848\u6c92\u6709\u7be9\u9078\u8a2d\u5b9a\uff09\u3002")
         }
-      )
+      ), if (n_codes > 0) {
+        kit_callout(
+          warn = TRUE,
+          # 原文：上傳的檔案裡有  |  格像遺漏值代碼（例如 9999），還沒處理。它們會被當成一般數字，算進平均數、標準差和最大值；請先
+          "\u4e0a\u50b3\u7684\u6a94\u6848\u88e1\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff09\uff0c\u9084\u6c92\u8655\u7406\u3002\u5b83\u5011\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\uff0c\u7b97\u9032\u5e73\u5747\u6578\u3001\u6a19\u6e96\u5dee\u548c\u6700\u5927\u503c\uff1b\u8acb\u5148",
+          # 原文：到「遺漏值處理」處理
+          shiny::actionLink(ns("goto_missing_2"), "\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u8655\u7406"),
+          # 原文：，再回來看摘要。
+          "\uff0c\u518d\u56de\u4f86\u770b\u6458\u8981\u3002"
+        )
+      })
     })
     sum_cols <- shiny::reactive(names(sum_src()$data) %||% character(0))
     sum_num_cols <- shiny::reactive({

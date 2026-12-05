@@ -1076,8 +1076,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         codes = function(x) if (x$state == "todo") list(
           # 原文：到「遺漏值處理」改掉（建議）
           btn("goto_missing", "\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\uff08\u5efa\u8b70\uff09"),
-          # 原文：它們是真的分數
-          btn("ack_codes", "\u5b83\u5011\u662f\u771f\u7684\u5206\u6578")
+          # 原文：它們是真的分數，不是遺漏
+          btn("ack_codes", "\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f")
         # 原文：改回來
         ) else if (!is.null(ack$codes)) list(shiny::actionLink(ns("unack_codes"), "\u6539\u56de\u4f86")),
         shift = function(x) if (x$state == "todo") list(
@@ -1357,10 +1357,17 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
             # 原文： 個列次、 |  題。
             kit_num(out$n_visits), " \u500b\u5217\u6b21\u3001", out$n_items, " \u984c\u3002"
           ),
-          # 第 3 步已經按了「它們是真的分數」：遺漏值代碼不用再提醒一次
+          # 第 3 步已經按了「它們是真的分數」：逐題的提醒拿掉，改成一句總的提醒（仍是黃色），
+          # 免得趕時間按錯的人以為沒事
           warnings = if (!is.null(ack$codes)) {
-            # 原文：題有疑似遺漏值代碼
-            out$warnings[!grepl("\u984c\u6709\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc", out$warnings, fixed = TRUE)]
+            c(
+              # 原文：題有疑似遺漏值代碼
+              out$warnings[!grepl("\u984c\u6709\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc", out$warnings, fixed = TRUE)],
+              if (isTRUE(ack$codes > 0)) {
+                # 原文：第 3 步選了「它們是真的分數」：作答檔裡有  |  格分數等於 7777、9999 這類代碼，kits 會把它們當成真的分數。如果它們其實是遺漏，請回第 3 步按「改回來」，再到「遺漏值處理」改掉。
+                paste0("\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u7b49\u65bc 7777\u30019999 \u9019\u985e\u4ee3\u78bc\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002")
+              }
+            )
           } else out$warnings,
           notes = out$notes
         )
@@ -1375,7 +1382,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
             kit_download_button(
               # 原文：下載作答檔（.csv.gz）
               session, "download_gz", "\u4e0b\u8f09\u4f5c\u7b54\u6a94\uff08.csv.gz\uff09", kits_name("csv.gz"),
-              function(file) kitsdata_download(res$prep, file, write_kits_long_gz),
+              kitsdata_prep_writer(tab$result, write_kits_long_gz),
               class = "btn-primary"
             ),
             # 原文：開啟 kitsUI，上傳這個檔 →
@@ -1406,7 +1413,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
               kit_download_button(
                 # 原文：下載未壓縮的 CSV
                 session, "download_csv", "\u4e0b\u8f09\u672a\u58d3\u7e2e\u7684 CSV", kits_name("csv"),
-                function(file) kitsdata_download(res$prep, file, write_kits_long_csv),
+                kitsdata_prep_writer(tab$result, write_kits_long_csv),
                 class = "btn-default btn-sm"
               ),
               shiny::tags$small(
@@ -1449,6 +1456,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       },
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
 
     output$summary <- shiny::renderTable(result()$summary, digits = 0, format.args = list(big.mark = ","))
@@ -1565,6 +1573,22 @@ kits_size_text <- function(bytes) {
 }
 
 # 下載：一段一段寫出長格式，顯示進度
+# 作答檔下載鈕的 content：按下載時才讀 result()$prep（kitDesign::kit_download_writer()）。
+# 寫在模組外面，函式的環境裡只有 result 與 write，沒有結果本身：Shiny 會一直留著登記過的下載，
+# 在 result_ui() 裡直接寫 function(file) ... res$prep 的話，結果清掉後那份資料還留在記憶體。
+kitsdata_prep_writer <- function(result, write) {
+  force(result)
+  force(write)
+  kit_download_writer(
+    function() {
+      r <- result()
+      if (is.null(r)) NULL else r$prep
+    },
+    function(prep, file) kitsdata_download(prep, file, write),
+    empty = KIT_DOWNLOAD_CLEARED
+  )
+}
+
 kitsdata_download <- function(prep, file, writer) {
   # 原文：正在寫出作答檔…
   shiny::withProgress(message = "\u6b63\u5728\u5beb\u51fa\u4f5c\u7b54\u6a94\u2026", value = 0, {

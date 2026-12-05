@@ -220,6 +220,8 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     write_kit_csv(sav_dictionary(data), dict_out)
     data <- haven::zap_missing(data)
   }
+  # 像遺漏值代碼的格數（9999 這類，或數值標籤寫著「未填答」的值）：這一頁不改它們，只提醒
+  code_cells <- count_code_cells(list(data), keywords = parse_na_keywords(kit_na_label_keywords_default()))
   if (!is.null(dict) && target == "sav") {
     applied <- apply_variables(data, read_variables_file(dict$path, dict$name), dict$name)
     data <- applied$data
@@ -262,7 +264,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
   )
   # SAV 寫完讀不回來而修改了數值標籤時，寫進說明
   if (target == "sav") notes <- c(notes, sav_fix_message(written))
-  list(nrow = nrow(data), ncol = ncol(data), notes = notes, dict_path = dict_out)
+  list(nrow = nrow(data), ncol = ncol(data), notes = notes, dict_path = dict_out, code_cells = code_cells)
 }
 
 
@@ -280,7 +282,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
 #'   預設保留代碼
 #' @param dict CSV 轉 SAV 時的變項檔：list(path, name)；NULL 表示不貼標籤
 #' @return list(name, out_name, out_path, nrow, ncol, size_before, size_after, notes,
-#'   dict_name, dict_path)；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
+#'   code_cells, dict_name, dict_path)；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
 #' @noRd
 convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, dict = NULL) {
   kind <- convert_kind(name)
@@ -314,6 +316,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
     size_before = file.size(path),
     size_after = file.size(out),
     notes = info$notes,
+    code_cells = info$code_cells %||% 0L,
     dict_name = if (!is.null(info$dict_path)) basename(info$dict_path),
     dict_path = info$dict_path
   )

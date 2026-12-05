@@ -20,7 +20,9 @@ mod_reshape_ui <- function(id) {
         # 原文：把一個檔案在長格式與寬格式之間互轉。
         "\u628a\u4e00\u500b\u6a94\u6848\u5728\u9577\u683c\u5f0f\u8207\u5bec\u683c\u5f0f\u4e4b\u9593\u4e92\u8f49\u3002",
         # 原文：例如 kitsUI 分數表（每次施測 × 每個領域一個橫列）轉成每次施測一個橫列、各領域並排。
-        "\u4f8b\u5982 kitsUI \u5206\u6578\u8868\uff08\u6bcf\u6b21\u65bd\u6e2c \u00d7 \u6bcf\u500b\u9818\u57df\u4e00\u500b\u6a6b\u5217\uff09\u8f49\u6210\u6bcf\u6b21\u65bd\u6e2c\u4e00\u500b\u6a6b\u5217\u3001\u5404\u9818\u57df\u4e26\u6392\u3002"
+        "\u4f8b\u5982 kitsUI \u5206\u6578\u8868\uff08\u6bcf\u6b21\u65bd\u6e2c \u00d7 \u6bcf\u500b\u9818\u57df\u4e00\u500b\u6a6b\u5217\uff09\u8f49\u6210\u6bcf\u6b21\u65bd\u6e2c\u4e00\u500b\u6a6b\u5217\u3001\u5404\u9818\u57df\u4e26\u6392\u3002",
+        # 原文：多個波次的檔案要變成「每人每波一個橫列」（例如跑成長模式、混合模型），請用「直向波次疊加」，不是這一頁；這一頁一次只轉一個檔案。
+        "\u591a\u500b\u6ce2\u6b21\u7684\u6a94\u6848\u8981\u8b8a\u6210\u300c\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\u300d\uff08\u4f8b\u5982\u8dd1\u6210\u9577\u6a21\u5f0f\u3001\u6df7\u5408\u6a21\u578b\uff09\uff0c\u8acb\u7528\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\uff0c\u4e0d\u662f\u9019\u4e00\u9801\uff1b\u9019\u4e00\u9801\u4e00\u6b21\u53ea\u8f49\u4e00\u500b\u6a94\u6848\u3002"
       ),
       steps = kit_steps(
         # 原文：選要轉換的檔案與方向（會先依資料的樣子幫你選好）
@@ -578,6 +580,7 @@ mod_reshape_server <- function(id, files, working, goto) {
       },
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
 
     output$blocked <- shiny::renderUI({
@@ -605,7 +608,8 @@ mod_reshape_server <- function(id, files, working, goto) {
         timestamped_name(dir)(ext)
       },
       # 原文：執行轉換
-      run_label = "\u57f7\u884c\u8f49\u63db"
+      run_label = "\u57f7\u884c\u8f49\u63db",
+      code_cells = leftover_code_cells(working)
     )
 
     output$empty_table <- shiny::renderTable(

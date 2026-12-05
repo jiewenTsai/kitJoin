@@ -12,10 +12,12 @@ KIT_ID_MIN_UNIQUE <- 0.5
 #' @param followup_df 後期資料框（只用 id_vars）
 #' @param id_vars 前期用於比對的 ID 欄位
 #' @param follow_id_vars 後期對應的 ID 欄位（依序對應 id_vars）；欄名相同時不用給
+#' @param flag_name 流失欄的名稱（attrition_flag_name()：帶上後期的波次，例如 attrition_t3，
+#'   三波跑兩次時才分得出是哪一波）；原檔已有同名欄時前面加 kit_
 #' @return list(result, flag_col, summary, warnings, notes)
 #' @noRd
 build_attrition <- function(baseline_df, followup_df, id_vars,
-                            follow_id_vars = id_vars) {
+                            follow_id_vars = id_vars, flag_name = "attrition") {
   if (length(id_vars) == 0) {
     # 原文：請先選擇用來辨識同一個人的 ID 直欄。
     kit_abort("\u8acb\u5148\u9078\u64c7\u7528\u4f86\u8fa8\u8b58\u540c\u4e00\u500b\u4eba\u7684 ID \u76f4\u6b04\u3002")
@@ -88,7 +90,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   }
   n_base_dup <- sum(table(base_ok) > 1)
 
-  flag_col <- unused_name("attrition", names(baseline_df))
+  flag_col <- unused_name(flag_name, names(baseline_df))
   flag <- ifelse(
     is.na(base_keys),
     NA_integer_,
@@ -131,6 +133,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     flag_col = flag_col,
     summary = summary_tbl,
     warnings = c(
+      extra_key_warning(list(baseline_df, followup_df), id_vars),
       if (n_base_dup > 0) {
         paste0(
           # 原文：前期有  |  個 ID 出現不只一次（例：
@@ -175,4 +178,14 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
       }
     )
   )
+}
+
+#' 流失欄的名稱：attrition_ 加上後期的波次名稱（例如 attrition_t3）
+#'
+#' 波次名稱只留英文字母、數字與底線；沒有波次名稱或留下來是空的時用 attrition。
+#' @noRd
+attrition_flag_name <- function(follow_label) {
+  label <- gsub("[^A-Za-z0-9_]", "", follow_label %||% "")
+  if (length(label) != 1 || is.na(label) || !nzchar(label)) return("attrition")
+  paste0("attrition_", label)
 }

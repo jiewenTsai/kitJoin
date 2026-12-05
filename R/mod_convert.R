@@ -23,7 +23,9 @@ mod_convert_ui <- function(id) {
         # 原文：內容相同、格式不同的新檔。
         "\u5167\u5bb9\u76f8\u540c\u3001\u683c\u5f0f\u4e0d\u540c\u7684\u65b0\u6a94\u3002",
         # 原文：這一頁和其他分頁無關：這裡上傳的檔案不會出現在其他分頁。
-        "\u9019\u4e00\u9801\u548c\u5176\u4ed6\u5206\u9801\u7121\u95dc\uff1a\u9019\u88e1\u4e0a\u50b3\u7684\u6a94\u6848\u4e0d\u6703\u51fa\u73fe\u5728\u5176\u4ed6\u5206\u9801\u3002"
+        "\u9019\u4e00\u9801\u548c\u5176\u4ed6\u5206\u9801\u7121\u95dc\uff1a\u9019\u88e1\u4e0a\u50b3\u7684\u6a94\u6848\u4e0d\u6703\u51fa\u73fe\u5728\u5176\u4ed6\u5206\u9801\u3002",
+        # 原文：只換格式，不處理遺漏值、不做 codebook。要把 9999 這類代碼改成遺漏值，或下載 SAV 加 codebook，請從「檔案上傳」開始，用各分頁結果下方的下載鈕（CSV、SAV、DTA、codebook）。
+        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3001\u4e0d\u505a codebook\u3002\u8981\u628a 9999 \u9019\u985e\u4ee3\u78bc\u6539\u6210\u907a\u6f0f\u503c\uff0c\u6216\u4e0b\u8f09 SAV \u52a0 codebook\uff0c\u8acb\u5f9e\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u958b\u59cb\uff0c\u7528\u5404\u5206\u9801\u7d50\u679c\u4e0b\u65b9\u7684\u4e0b\u8f09\u9215\uff08CSV\u3001SAV\u3001DTA\u3001codebook\uff09\u3002"
       ),
       technical = paste0(
         # 原文：CSV 與 CSV.GZ 互轉時逐段處理、不讀成表格，大檔也不會佔用太多記憶體；
@@ -192,7 +194,14 @@ mod_convert_server <- function(id) {
       },
       done = function(res) {
         # 原文：轉換完成： |  →  | 。
-        kit_done_status(paste0("\u8f49\u63db\u5b8c\u6210\uff1a", res$name, " \u2192 ", res$out_name, "\u3002"), notes = res$notes)
+        kit_done_status(
+          paste0("\u8f49\u63db\u5b8c\u6210\uff1a", res$name, " \u2192 ", res$out_name, "\u3002"),
+          warnings = if (isTRUE(res$code_cells > 0)) {
+            # 原文：檔案裡有  |  格像遺漏值代碼（例如 9999，或數值標籤寫著「未填答」的值）。這一頁只換格式，不會把它們改成遺漏值；要改，請在「檔案上傳」加入檔案，到「遺漏值處理」處理後，用那一頁的下載鈕。
+            paste0("\u6a94\u6848\u88e1\u6709 ", kit_num(res$code_cells), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff0c\u6216\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u672a\u586b\u7b54\u300d\u7684\u503c\uff09\u3002\u9019\u4e00\u9801\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u6703\u628a\u5b83\u5011\u6539\u6210\u907a\u6f0f\u503c\uff1b\u8981\u6539\uff0c\u8acb\u5728\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\uff0c\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u8655\u7406\u5f8c\uff0c\u7528\u90a3\u4e00\u9801\u7684\u4e0b\u8f09\u9215\u3002")
+          } else character(0),
+          notes = res$notes
+        )
       },
       # 原文：轉換
       error = function(e) kit_error_status(e, "\u8f49\u63db"),

@@ -206,8 +206,11 @@ kit_source_note_missing <- function(source, code_cells, ns) {
 #' @param data_fn 回傳要匯出的資料框；沒有結果時回傳 NULL
 #' @param filename_fn function(ext) 回傳下載檔名
 #' @param run_label 產生結果的按鈕名稱（給提示用）
+#' @param code_cells 傳回結果裡還有幾格像遺漏值代碼的函式（沒經過「遺漏值處理」時用
+#'   原始資料的格數，處理過時傳回 0）；NULL 時不提醒
 #' @noRd
-kit_download_server <- function(session, output, data_fn, filename_fn, run_label) {
+kit_download_server <- function(session, output, data_fn, filename_fn, run_label,
+                                code_cells = NULL) {
   output$downloads <- shiny::renderUI({
     df <- data_fn()
     if (is.null(df)) {
@@ -235,15 +238,23 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
     }
     renamed <- sav_renamed_cols(names(df))
     rm(df)
-    # The writers read the data when the button is pressed (download_writer()), so the
+    n_codes <- if (is.function(code_cells)) code_cells() else 0
+    # The writers read the data when the button is pressed (kit_download_writer()), so the
     # registered downloads do not keep a copy of the result after it is cleared.
     button <- function(id, label, ext, writer, class) {
       kit_download_button(
-        session, id, label, filename_fn(ext), download_writer(data_fn, writer), class
+        session, id, label, filename_fn(ext), kit_download_writer(data_fn, writer, empty = KIT_DOWNLOAD_CLEARED), class
       )
     }
     write_sav_notify <- sav_notify_writer(session)
-    shiny::tags$div(
+    codes_warn <- if (n_codes > 0) {
+      kit_callout(
+        warn = TRUE,
+        # 原文：這份結果用的是沒處理過的原始資料；上傳的檔案裡有  |  格像遺漏值代碼（例如 9999）。下載的檔案會把它們當成一般數字（CSV 不會是空白，SAV 也不會標成遺漏值）；要改成遺漏值，請先到「遺漏值處理」按「執行轉換」，再回來重新執行。
+        "\u9019\u4efd\u7d50\u679c\u7528\u7684\u662f\u6c92\u8655\u7406\u904e\u7684\u539f\u59cb\u8cc7\u6599\uff1b\u4e0a\u50b3\u7684\u6a94\u6848\u88e1\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff09\u3002\u4e0b\u8f09\u7684\u6a94\u6848\u6703\u628a\u5b83\u5011\u7576\u6210\u4e00\u822c\u6578\u5b57\uff08CSV \u4e0d\u6703\u662f\u7a7a\u767d\uff0cSAV \u4e5f\u4e0d\u6703\u6a19\u6210\u907a\u6f0f\u503c\uff09\uff1b\u8981\u6539\u6210\u907a\u6f0f\u503c\uff0c\u8acb\u5148\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\uff0c\u518d\u56de\u4f86\u91cd\u65b0\u57f7\u884c\u3002"
+      )
+    }
+    shiny::tagList(codes_warn, shiny::tags$div(
       class = "kit-downloads",
       # 原文：下載 CSV
       button("download_csv", "\u4e0b\u8f09 CSV", "csv", write_kit_csv, kit_btn_class("secondary")),
@@ -257,7 +268,8 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         # 原文：下載 codebook
         session, "download_codebook", "\u4e0b\u8f09 codebook",
         sub("\\.csv$", "_codebook.csv", filename_fn("csv")),
-        download_writer(data_fn, function(df, file) write_kit_csv(codebook_table(df), file)),
+        kit_download_writer(data_fn, function(df, file) write_kit_csv(codebook_table(df), file),
+                            empty = KIT_DOWNLOAD_CLEARED),
         kit_btn_class("secondary")
       ),
       shiny::tags$small(
@@ -283,29 +295,20 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
           )
         }
       )
-    )
+    ))
   })
 }
 
-#' Download content function that reads the data when the download runs
-#'
-#' Defined outside the renderUI() of kit_download_server() so that its environment holds
-#' only data_fn and writer, not the data frame: Shiny keeps every registered download
-#' until the same id is registered again, so a closure over the data would hold the
-#' whole result in memory after the result is cleared.
+#' kit_download_server(code_cells =)：working 沒經過「遺漏值處理」時，原始資料裡像遺漏值代碼的格數
 #' @noRd
-download_writer <- function(data_fn, writer) {
-  force(data_fn)
-  force(writer)
-  function(file) {
-    df <- shiny::isolate(data_fn())
-    if (is.null(df)) {
-      # 原文：結果已經清除，請重新執行後再下載。
-      kit_abort("\u7d50\u679c\u5df2\u7d93\u6e05\u9664\uff0c\u8acb\u91cd\u65b0\u57f7\u884c\u5f8c\u518d\u4e0b\u8f09\u3002")
-    }
-    writer(df, file)
-  }
+leftover_code_cells <- function(working) {
+  force(working)
+  function() if (identical(working$source(), "na")) 0 else working$code_cells()
 }
+
+# 下載時結果已經清掉（kit_download_writer(empty =)）
+# 原文：結果已經清除，請重新執行後再下載。
+KIT_DOWNLOAD_CLEARED <- "\u7d50\u679c\u5df2\u7d93\u6e05\u9664\uff0c\u8acb\u91cd\u65b0\u57f7\u884c\u5f8c\u518d\u4e0b\u8f09\u3002"
 
 #' SAV writer that shows a notification when value labels had to be changed
 #' @noRd
@@ -338,4 +341,15 @@ timestamped_name <- function(prefix) {
   function(ext) {
     paste0(prefix, "_", format(Sys.time(), "%Y%m%d_%H%M%S", tz = "Asia/Taipei"), ".", ext)
   }
+}
+
+#' 「檔案上傳」的檔案變了：這一頁還停在【停下來】（例如沒有檔案就按了執行）時清掉，
+#' 免得上傳之後還看到「請先到「檔案上傳」加入檔案」，以為上傳失敗
+#' @param tab kit_run_tab_server() 的回傳值
+#' @param files mod_upload_server() 的回傳值
+#' @noRd
+clear_error_on_new_files <- function(tab, files) {
+  shiny::observeEvent(files$keys(), {
+    if (identical(shiny::isolate(tab$status())$state, "error")) tab$status(kit_status())
+  }, ignoreInit = TRUE, ignoreNULL = FALSE)
 }

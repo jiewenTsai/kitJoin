@@ -110,7 +110,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     audit = join_audit_tables(stats, steps, names_shown, method),
     summary = summary,
     people = join_people_table(stats, names_shown, method),
-    warnings = c(dup_key_warnings(stats, names_shown), warnings),
+    warnings = c(extra_key_warning(dfs, by_vars), dup_key_warnings(stats, names_shown), warnings),
     notes = notes
   )
 }
@@ -851,4 +851,38 @@ join_audit_tables <- function(stats, steps, names_shown, method) {
     "\u6838\u5c0d" = yes_no(c(stats$nrow_ok, stats$ncol_ok))
   )
   list(files = files, steps = step_tbl, checks = checks, rule = rule)
+}
+
+#' ID 選了好幾欄、但第一欄自己就能分辨每個人，而多加的欄讓配得起來的人變少時的提醒
+#'
+#' 例如 ID 選 id＋sex，sex 在某一波登錄錯了：那個人在各檔案的「ID」就不一樣，配不起來，
+#' 結果仍會「完成」。串接（join_waves()）與流失樣本（attrition_flag()）都用。
+#' @param dfs 各檔案（ID 直欄已改成 by_vars 的名稱）
+#' @return 一句提醒，或 NULL
+#' @noRd
+extra_key_warning <- function(dfs, by_vars) {
+  if (length(by_vars) < 2 || length(dfs) < 2) return(NULL)
+  first <- by_vars[1]
+  ones <- lapply(dfs, key_strings, by_vars = first)
+  unique_alone <- all(vapply(ones, function(k) !anyNA(k) && !anyDuplicated(k), logical(1)))
+  if (!unique_alone) return(NULL)
+  n_one <- length(Reduce(intersect, lapply(ones, unique)))
+  full <- lapply(dfs, function(df) {
+    k <- key_strings(df, by_vars)
+    unique(k[!is.na(k)])
+  })
+  n_all <- length(Reduce(intersect, full))
+  if (n_all >= n_one) return(NULL)
+  # 原文：＋
+  all_text <- paste(by_vars, collapse = "\uff0b")
+  # 原文：、
+  rest_text <- paste(by_vars[-1], collapse = "\u3001")
+  paste0(
+    # 原文：ID 選了  | 。只用  |  就能分辨每個人，但其他幾欄在各檔案的值不完全一樣：只用 
+    "ID \u9078\u4e86 ", all_text, "\u3002\u53ea\u7528 ", first, " \u5c31\u80fd\u5206\u8fa8\u6bcf\u500b\u4eba\uff0c\u4f46\u5176\u4ed6\u5e7e\u6b04\u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u5b8c\u5168\u4e00\u6a23\uff1a\u53ea\u7528 ", first,
+    # 原文： 時有  |  人每個檔案都有，加上其他欄後只剩 
+    " \u6642\u6709 ", kit_num(n_one), " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a\u5176\u4ed6\u6b04\u5f8c\u53ea\u5269 ", kit_num(n_all),
+    # 原文： 人，其他人會被當成不同的人。如果  |  不是 ID 的一部分，請只選  | ，把它們留在資料裡。
+    " \u4eba\uff0c\u5176\u4ed6\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c ", rest_text, " \u4e0d\u662f ID \u7684\u4e00\u90e8\u5206\uff0c\u8acb\u53ea\u9078 ", first, "\uff0c\u628a\u5b83\u5011\u7559\u5728\u8cc7\u6599\u88e1\u3002"
+  )
 }

@@ -734,7 +734,8 @@ code_stack <- function(f) {
   )
 }
 
-code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_vars) {
+code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_vars,
+                           flag_name = "attrition") {
   if (length(id_vars) == 0) id_vars <- "id"
   if (length(follow_id_vars) != length(id_vars)) follow_id_vars <- id_vars
   if (length(base_i) == 0 || is.na(base_i)) base_i <- 1L
@@ -744,9 +745,9 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
   base_obj <- f$obj[base_i]
   follow_obj <- f$obj[follow_i]
   flag <- if (is.null(f$cols)) {
-    "attrition"
+    flag_name
   } else {
-    unused_name("attrition", f$cols[[base_i]])
+    unused_name(flag_name, f$cols[[base_i]])
   }
   flag_col <- r_col(flag)
   rule <- paste0(

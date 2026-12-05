@@ -48,8 +48,8 @@ guess_id_cols <- function(cols) {
 #' @noRd
 kit_na_label_keywords_default <- function() {
   paste(
-    # 原文：遺漏, 跳答, 跳題, 不適用, 拒答, 拒絕回答, 未回答, 未作答, 漏答, 無反應,
-    "\u907a\u6f0f, \u8df3\u7b54, \u8df3\u984c, \u4e0d\u9069\u7528, \u62d2\u7b54, \u62d2\u7d55\u56de\u7b54, \u672a\u56de\u7b54, \u672a\u4f5c\u7b54, \u6f0f\u7b54, \u7121\u53cd\u61c9,",
+    # 原文：遺漏, 跳答, 跳題, 不適用, 拒答, 拒絕回答, 未回答, 未作答, 未填, 漏答, 無反應,
+    "\u907a\u6f0f, \u8df3\u7b54, \u8df3\u984c, \u4e0d\u9069\u7528, \u62d2\u7b54, \u62d2\u7d55\u56de\u7b54, \u672a\u56de\u7b54, \u672a\u4f5c\u7b54, \u672a\u586b, \u6f0f\u7b54, \u7121\u53cd\u61c9,",
     "missing, refused, not applicable, skip, no answer"
   )
 }

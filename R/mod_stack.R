@@ -104,6 +104,7 @@ mod_stack_server <- function(id, files, working, goto) {
       code = page_code <- function() code_stack(code_files_from(files, 2L)),
       code_note = KIT_CODE_NOTE_JOIN
     )
+    clear_error_on_new_files(tab, files)
     result <- tab$result
 
     # 匯出時 ID 與波次欄放最前面
@@ -118,7 +119,8 @@ mod_stack_server <- function(id, files, working, goto) {
       },
       filename_fn = timestamped_name("stacked"),
       # 原文：執行疊加
-      run_label = "\u57f7\u884c\u758a\u52a0"
+      run_label = "\u57f7\u884c\u758a\u52a0",
+      code_cells = leftover_code_cells(working)
     )
 
     output$preview_meta <- shiny::renderText({

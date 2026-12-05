@@ -1,3 +1,46 @@
+# kitJoin 0.11.4
+
+Fixes from a usability test in which an agent played a hurried third-year psychology student
+(three waves of an SPSS questionnaire, missing codes 8888 and 9999 written only as value labels).
+
+## Missing-value codes no longer slip through to the downloads
+
+* 「遺漏值處理」, by value labels: the default keywords now include 「未填」, so labels such as
+  「未填答」 and 「未填寫」 are found. When nothing is found the hint no longer says "CSV files have
+  no value labels" for SPSS files; it says to add the word the label uses, or to use the code list.
+* A run that replaces no cell is now 【完成，但請注意】 (yellow) with what to check, not a green
+  success.
+* The upload page no longer calls 「遺漏值處理」 optional when the data hold missing codes, and the
+  page itself says the step is needed when such codes are there.
+* Download areas (join, stack, attrition, reshape, filter) warn when the result was built from raw
+  data that still hold missing-looking codes: the file would keep 9999 as a number.
+* 「篩選與摘要」: the summary warns that unprocessed codes enter the mean, SD and maximum.
+* 「kits 作答檔」: after 「它們是真的分數，不是遺漏」 the finished status stays yellow with one line on how
+  many code-like scores the file holds and how to undo it.
+* 「檔案格式轉換」: says it only changes the format (no missing-value handling, no codebook) and where to
+  do those; after converting an SPSS file it warns when code-like values are left as they are.
+
+## Other fixes
+
+* Several ID columns: when the first one alone identifies everyone but the extra ones differ across
+  files (for example sex entered differently in one wave), join and attrition warn with how many
+  people match with the first column alone and how many with all of them.
+* 「流失樣本」: the flag column carries the follow-up wave, for example `attrition_t3`, so running
+  t1→t2 and t1→t3 gives two columns that can be told apart.
+* Pressing a run button before uploading left 【停下來】 「請先到「檔案上傳」加入檔案」 on the page after
+  the files were uploaded; the message is now cleared when the uploaded files change.
+* 「長/寬格式轉換」 says that several wave files become one long file (one row per person per wave)
+  through 「直向波次疊加」, not this page.
+
+## kitDesign 0.11.0
+
+* Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that
+  package changed). From kitDesign: fonts served by the app, fewer redraws, faster
+  `kit_static_table()`, and `kit_preview_table()` using less memory on large labelled files.
+* The download buttons use `kit_download_writer()` instead of kitJoin's own copy. The two
+  「kits 作答檔」 downloads also read the result when pressed, so a cleared result is no longer held
+  in memory by the buttons.
+
 # kitJoin 0.11.3
 
 * Less memory after a result is cleared. The download buttons (CSV, CSV.GZ, SAV, DTA, codebook)
