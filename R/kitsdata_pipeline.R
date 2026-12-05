@@ -1037,8 +1037,8 @@ kits_spec_problems <- function(dfs, file_names, spec) {
   for (i in seq_along(dfs)) {
     co <- spec$cohort[[i]]
     if (is.null(co) || !nzchar(co$value %||% "")) {
-      # 原文：：還沒有填世代（例如 M03）。
-      out <- c(out, paste0(file_names[i], "\uff1a\u9084\u6c92\u6709\u586b\u4e16\u4ee3\uff08\u4f8b\u5982 M03\uff09\u3002"))
+      # 原文：：還沒有填世代。
+      out <- c(out, paste0(file_names[i], "\uff1a\u9084\u6c92\u6709\u586b\u4e16\u4ee3\u3002", KITS_COHORT_HELP))
     } else if (identical(co$type, "column") && !co$value %in% names(dfs[[i]])) {
       # 原文：：沒有世代直欄  | 。
       out <- c(out, paste0(file_names[i], "\uff1a\u6c92\u6709\u4e16\u4ee3\u76f4\u6b04 ", co$value, "\u3002"))
@@ -1279,7 +1279,7 @@ kits_prepare <- function(dfs, file_names, spec, pivot_args = NULL) {
     files = files, rename = rename,
     domain_of = stats::setNames(spec$items$domain, out_ids),
     codes = stats::setNames(purrr::map(spec$items$codes, "value"), items),
-    pivot_args = pivot_args, notes = c(visit_rule$note, notes), visit_rule = visit_rule,
+    pivot_args = pivot_args, notes = c(kits_visit_example_note(files, visit_rule), notes), visit_rule = visit_rule,
     warnings = warnings, problems = character(0)
   )
 }
@@ -1726,6 +1726,28 @@ kits_visit_rule <- function(map, per_file = list()) {
   )
 }
 
+#' 轉換完的一行：列次編號（visit_id）的例子，不講組成規則
+#'
+#' 直接用 visit_id 直欄時沿用 kits_visit_rule() 的說明；找不到例子時也沿用。
+#' @noRd
+kits_visit_example_note <- function(files, visit_rule) {
+  if (is.null(visit_rule$parts)) return(visit_rule$note)
+  ids <- character(0)
+  for (f in files) {
+    ids <- stats::na.omit(f$persons$visit_id)
+    if (length(ids) > 0) break
+  }
+  if (length(ids) == 0) return(visit_rule$note)
+  # 原文：時間點 | 波次標籤
+  last <- if (identical(visit_rule$parts[3], "wave_m")) "\u6642\u9593\u9ede" else "\u6ce2\u6b21\u6a19\u7c64"
+  paste0(
+    # 原文：作答檔裡的列次編號（visit_id）會長這樣：
+    "\u4f5c\u7b54\u6a94\u88e1\u7684\u5217\u6b21\u7de8\u865f\uff08visit_id\uff09\u6703\u9577\u9019\u6a23\uff1a", ids[[1]],
+    # 原文：（世代_孩子編號_ | ）。
+    "\uff08\u4e16\u4ee3_\u5b69\u5b50\u7de8\u865f_", last, "\uff09\u3002"
+  )
+}
+
 # visit_id：有對應欄時直接用，否則照 kits_visit_rule() 組成（任一部分缺漏時 NA）
 kits_visit_ids <- function(persons, df, map) {
   if (nzchar(map$visit_id %||% "")) return(kits_id_text(df[[map$visit_id]]))
@@ -2015,8 +2037,8 @@ kits_score_warnings <- function(stats, persons, spec) {
     out <- c(out, paste0(
       # 原文： 題沒有 0 分（例如 
       length(no_zero), " \u984c\u6c92\u6709 0 \u5206\uff08\u4f8b\u5982 ", some(no_zero),
-      # 原文：）。kits 要有 0 分才能自由校準；分數如果是從 1 開始，請在第 3 步按「全部減 1」，或在「逐題看、逐題改」勾選這些題、減 1。
-      "\uff09\u3002kits \u8981\u6709 0 \u5206\u624d\u80fd\u81ea\u7531\u6821\u6e96\uff1b\u5206\u6578\u5982\u679c\u662f\u5f9e 1 \u958b\u59cb\uff0c\u8acb\u5728\u7b2c 3 \u6b65\u6309\u300c\u5168\u90e8\u6e1b 1\u300d\uff0c\u6216\u5728\u300c\u9010\u984c\u770b\u3001\u9010\u984c\u6539\u300d\u52fe\u9078\u9019\u4e9b\u984c\u3001\u6e1b 1\u3002"
+      # 原文：）。kits 只用這份資料估題目參數時，沒有 0 分的題估不出來；分數如果是從 1 開始，請在第 3 步按「全部減 1」，或在「逐題看、逐題改」勾選這些題、減 1。
+      "\uff09\u3002kits \u53ea\u7528\u9019\u4efd\u8cc7\u6599\u4f30\u984c\u76ee\u53c3\u6578\u6642\uff0c\u6c92\u6709 0 \u5206\u7684\u984c\u4f30\u4e0d\u51fa\u4f86\uff1b\u5206\u6578\u5982\u679c\u662f\u5f9e 1 \u958b\u59cb\uff0c\u8acb\u5728\u7b2c 3 \u6b65\u6309\u300c\u5168\u90e8\u6e1b 1\u300d\uff0c\u6216\u5728\u300c\u9010\u984c\u770b\u3001\u9010\u984c\u6539\u300d\u52fe\u9078\u9019\u4e9b\u984c\u3001\u6e1b 1\u3002"
     ))
   }
   gap <- per_item$item_id[per_item$gap]

@@ -19,6 +19,10 @@ KITS_STEP1_LABELS <- c(
 # 每頁題目表的列數
 KITS_ITEMS_PAGE <- 25L
 
+# 世代是什麼（第 1 步的表下面、還沒填世代的訊息都用這一句）
+# 原文：世代：同一批出生、一起追蹤的孩子。只有一批就填一個名字，例如 S1。
+KITS_COHORT_HELP <- "\u4e16\u4ee3\uff1a\u540c\u4e00\u6279\u51fa\u751f\u3001\u4e00\u8d77\u8ffd\u8e64\u7684\u5b69\u5b50\u3002\u53ea\u6709\u4e00\u6279\u5c31\u586b\u4e00\u500b\u540d\u5b57\uff0c\u4f8b\u5982 S1\u3002"
+
 #' 第 1 步每一格的預設值：猜得到的欄名，或檔名裡的世代、時間點
 #'
 #' 世代：檔名裡的 M03、B85，或檔案裡的世代欄（cohort）；時間點：wave_m 欄、數字的波次欄
@@ -85,6 +89,22 @@ kits_step1_guess <- function(dfs, file_names = NULL, wave_labels = NULL) {
   out
 }
 
+#' 猜到的時間點只是波次序號（1、2、3…，例如檔名 emo_w1、emo_w2）時，單位預設「波次序號」
+#'
+#' 時間點都是猜出來的數字（不是檔案裡的直欄），而且剛好是 1 到 k（k 至少 2）才算；
+#' 其他情況（月齡、年、直欄）回傳 NULL，單位照原本的預設（月）。
+#' @param guess kits_step1_guess() 的結果
+#' @noRd
+kits_guess_wave_unit <- function(guess, dfs) {
+  w <- trimws(as.character(guess$wave_m %||% character(0)))
+  if (length(w) < 2 || length(w) != length(dfs) || any(!nzchar(w))) return(NULL)
+  if (any(purrr::map2_lgl(dfs, w, function(df, x) x %in% names(df)))) return(NULL)
+  v <- suppressWarnings(as.numeric(w))
+  if (anyNA(v)) return(NULL)
+  uv <- sort(unique(v))
+  if (length(uv) >= 2 && identical(uv, as.numeric(seq_along(uv)))) "index" else NULL
+}
+
 #' 第 1 步的表 → kits_spec() 的 cohort、map、per_file、typed
 #'
 #' 每一欄（例如時間點）要嘛每個檔案都選檔案裡的欄，要嘛每個檔案都填一個值；
@@ -110,8 +130,8 @@ kits_step1_spec <- function(dfs, file_names, cells) {
   if (any(!nzchar(coh))) {
     # 原文：世代還沒填： | 、
     problems <- c(problems, paste0("\u4e16\u4ee3\u9084\u6c92\u586b\uff1a", paste(file_names[!nzchar(coh)], collapse = "\u3001"),
-                                   # 原文：（例如 M03；也可以選檔案裡的世代直欄）。
-                                   "\uff08\u4f8b\u5982 M03\uff1b\u4e5f\u53ef\u4ee5\u9078\u6a94\u6848\u88e1\u7684\u4e16\u4ee3\u76f4\u6b04\uff09\u3002"))
+                                   # 原文：。 | 也可以選檔案裡的世代直欄。
+                                   "\u3002", KITS_COHORT_HELP, "\u4e5f\u53ef\u4ee5\u9078\u6a94\u6848\u88e1\u7684\u4e16\u4ee3\u76f4\u6b04\u3002"))
   }
 
   map <- stats::setNames(as.list(rep("", nrow(KITS_MAP_ROWS))), KITS_MAP_ROWS$field)
@@ -280,8 +300,13 @@ kits_step3_checks <- function(settings, side_cells = 0, na_applied = FALSE, ack 
       # 原文：沒有看起來像遺漏值代碼的值
       "\u6c92\u6709\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u503c")
   } else if (identical(ack$codes, n_cells)) {
-    # 原文： 直欄的  |  照原樣當成分數（你選的）
-    out$codes <- row("codes", "ok", paste0(n_cols, " \u76f4\u6b04\u7684 ", val_txt, " \u7167\u539f\u6a23\u7576\u6210\u5206\u6578\uff08\u4f60\u9078\u7684\uff09"))
+    # 選了照原樣：不是「沒問題」，用提醒（note），說清楚後果
+    out$codes <- row(
+      # 原文：你選了照原樣： |  直欄的  |  當成分數
+      "codes", "note", paste0("\u4f60\u9078\u4e86\u7167\u539f\u6a23\uff1a", n_cols, " \u76f4\u6b04\u7684 ", val_txt, " \u7576\u6210\u5206\u6578"),
+      # 原文：kits 會把它們當成真的分數。如果其實是遺漏，按「改回來」，再到「遺漏值處理」改掉。
+      "kits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002"
+    )
   } else {
     out$codes <- row(
       "codes", "todo",
@@ -308,8 +333,13 @@ kits_step3_checks <- function(settings, side_cells = 0, na_applied = FALSE, ack 
              kits_id_text(max(tops, na.rm = TRUE) - m), "\u3002")
     )
   } else if (!is.null(m)) {
-    # 原文：分數從  |  開始，不改（你選的）
-    out$shift <- row("shift", "ok", paste0("\u5206\u6578\u5f9e ", kits_id_text(m), " \u958b\u59cb\uff0c\u4e0d\u6539\uff08\u4f60\u9078\u7684\uff09"))
+    # 選了不改：不是「沒問題」，用提醒（note），說清楚後果
+    out$shift <- row(
+      # 原文：分數從  |  開始，你選了不改
+      "shift", "note", paste0("\u5206\u6578\u5f9e ", kits_id_text(m), " \u958b\u59cb\uff0c\u4f60\u9078\u4e86\u4e0d\u6539"),
+      # 原文：這樣  |  直欄沒有 0 分。kits 只用這份資料估題目參數時，沒有 0 分的題估不出來。
+      paste0("\u9019\u6a23 ", nrow(inc), " \u76f4\u6b04\u6c92\u6709 0 \u5206\u3002kits \u53ea\u7528\u9019\u4efd\u8cc7\u6599\u4f30\u984c\u76ee\u53c3\u6578\u6642\uff0c\u6c92\u6709 0 \u5206\u7684\u984c\u4f30\u4e0d\u51fa\u4f86\u3002")
+    )
   } else if ((ack$shifted %||% 0) != 0) {
     # 原文：分數全部減了 
     out$shift <- row("shift", "ok", paste0("\u5206\u6578\u5168\u90e8\u6e1b\u4e86 ", kits_id_text(ack$shifted),

@@ -123,7 +123,7 @@ test_that("6 位數以上的數字 ID 轉文字不會變成科學記號（A5）"
   expect_equal(nrow(out$result), 3)
   expect_equal(out$result$id, c("100000", "200000", "1234567"))
   att <- build_attrition(a, b, "id")
-  expect_equal(att$result$attrition, c(0L, 0L, 0L))
+  expect_equal(as.vector(unclass(att$result$attrition)), c(0L, 0L, 0L))
   expect_equal(key_strings(a, "id"), c("100000", "200000", "1234567"))
 })
 
@@ -133,20 +133,21 @@ test_that("文字 ID 前後空白一律去掉，只有空白的 ID 不配對", {
   out <- join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "id", "inner_join")
   expect_equal(out$result$id, c("1", "2"))
   att <- build_attrition(a, b, "id")
-  expect_equal(att$result$attrition, c(0L, 0L, NA))
+  expect_equal(as.vector(unclass(att$result$attrition)), c(0L, 0L, NA))
 })
 
 test_that("多對多會暴增時先停下，確認後才執行；太大直接拒絕（A3）", {
-  a <- tibble::tibble(birth = rep(1:3, each = 20), x = 1:60)
-  b <- tibble::tibble(birth = rep(1:3, each = 20), y = 1:60)
-  expect_equal(join_size_estimate(list(a, b), "birth", "left_join"), 1200)
+  # 第 1 個檔案的 ID 大多不重複（否則直接停下，見 test-medium_b.R），後面的檔案大量重複
+  a <- tibble::tibble(birth = c(rep(1, 20), 2:41), x = 1:60)
+  b <- tibble::tibble(birth = rep(1, 60), y = 1:60)
+  expect_equal(join_size_estimate(list(a, b), "birth", "left_join"), 1240)
   expect_error(
     join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "birth"),
-    "1,200 橫列",
+    "1,240 橫列",
     class = "kit_join_too_large"
   )
   out <- join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "birth", confirm_large = TRUE)
-  expect_equal(nrow(out$result), 1200)
+  expect_equal(nrow(out$result), 1240)
 
   # 預估：left 保留左邊沒配到的與空白 ID；full 兩邊都保留
   l <- tibble::tibble(id = c(1, 1, 2, NA))
@@ -159,9 +160,10 @@ test_that("多對多會暴增時先停下，確認後才執行；太大直接拒
   w2_dup <- dplyr::bind_rows(w2, tibble::tibble(release_id = 2L, score = 99))
   expect_no_error(join_waves(list(w1, w2_dup), c("a", "b"), c("t1", "t2"), "release_id"))
 
+  big1 <- tibble::tibble(k = c(rep(1, 1e4), 2:10001), x = 1)
   big <- tibble::tibble(k = rep(1, 2e4), x = 1)
   expect_error(
-    join_waves(list(big, big), c("a", "b"), c("t1", "t2"), "k", confirm_large = TRUE),
+    join_waves(list(big1, big), c("a", "b"), c("t1", "t2"), "k", confirm_large = TRUE),
     "太大",
     class = "kit_user_error"
   )

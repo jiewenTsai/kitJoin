@@ -132,7 +132,9 @@ test_that("摘要、列數、預覽、檔案大小估計和舊做法相同", {
   expect_equal(new$n_items, dplyr::n_distinct(old$long$item_id))
   expect_equal(new$preview, utils::head(old$long, nrow(new$preview)))
   expect_equal(new$csv_mb, kits_csv_mb_old(old$long))
-  expect_equal(new$notes[!grepl("^計分對照", new$notes)], old$notes)
+  # 第一行（列次編號）改成舉例，不再講組成規則；其餘和舊做法相同
+  expect_match(new$notes[1], "會長這樣", fixed = TRUE)
+  expect_equal(new$notes[-1][!grepl("^計分對照", new$notes[-1])], old$notes[-1])
 })
 
 test_that("在寬資料上檢查：擋下的情況和舊做法相同", {

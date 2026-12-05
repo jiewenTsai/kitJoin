@@ -127,7 +127,7 @@ test_that("流失欄帶上後期的波次名稱", {
   out <- build_attrition(tibble::tibble(id = 1:3), tibble::tibble(id = 1:2), "id",
                          flag_name = "attrition_t2")
   expect_identical(out$flag_col, "attrition_t2")
-  expect_identical(out$result$attrition_t2, c(0L, 0L, 1L))
+  expect_equal(as.vector(unclass(out$result$attrition_t2)), c(0L, 0L, 1L))
   clash <- build_attrition(tibble::tibble(id = 1:3, attrition_t2 = 0), tibble::tibble(id = 1:2), "id",
                            flag_name = "attrition_t2")
   expect_identical(clash$flag_col, "kit_attrition_t2")
@@ -155,4 +155,21 @@ test_that("ID 多選的提醒不看點選順序；流失欄沒有撞名時不說
   clash <- build_attrition(tibble::tibble(id = 1:3, attrition_t2 = 0), tibble::tibble(id = 1:2), "id",
                            flag_name = "attrition_t2")
   expect_true(any(grepl("已經有 attrition_t2", clash$warnings)))
+})
+
+test_that("處理過遺漏值但沒勾往後傳：串接、疊加、流失、轉換都說「沒有勾選」，不說「請先處理」", {
+  dir <- withr::local_tempdir()
+  paths <- write_emo_waves(dir)
+  shiny::testServer(kit_server, {
+    session$setInputs(`upload-files` = up_df(paths))
+    session$setInputs(`missing-na_mode` = "labels",
+                      `missing-keywords` = kit_na_label_keywords_default(),
+                      `missing-use_downstream` = FALSE)
+    session$setInputs(`missing-run` = 1)
+    for (page in c("join", "stack", "attrition", "reshape", "filter")) {
+      html <- output[[paste0(page, "-source_note")]]$html
+      expect_match(html, "沒有勾選", info = page)
+      expect_no_match(html, "請先", info = page)
+    }
+  })
 })

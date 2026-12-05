@@ -83,7 +83,8 @@ mod_reshape_ui <- function(id) {
     shiny::conditionalPanel(is_wider, ns = ns, wider_controls_ui(ns)),
     shiny::conditionalPanel(
       "input.direction == 'longer'", ns = ns,
-      mod_pivot_longer_ui(ns("longer"))
+      mod_pivot_longer_ui(ns("longer")),
+      shiny::uiOutput(ns("longer_id_note"))
     ),
     result = shiny::uiOutput(ns("blocked"))
   )
@@ -252,10 +253,16 @@ mod_reshape_server <- function(id, files, working, goto) {
     blocked <- shiny::reactiveVal(NULL)
     watch_goto_links(input, goto)
 
+    # 像遺漏值代碼的格數：只算選的那一個檔案（working$code_cells() 是所有上傳檔案加起來）
+    picked_code_cells <- shiny::reactive({
+      if (identical(working$source(), "na")) return(0L)
+      reshape_code_cells(src())
+    })
     output$source_note <- shiny::renderUI({
       reshape_source_note_ui(
-        length(files$keys()), working$source(), working$code_cells(), ns,
-        filter = kit_filter_state(working)
+        length(files$keys()), working$source(), picked_code_cells(), ns,
+        filter = kit_filter_state(working),
+        processed = kit_processed_not_used(working)
       )
     })
 
@@ -383,9 +390,16 @@ mod_reshape_server <- function(id, files, working, goto) {
       if (!is.null(to)) shiny::updateRadioButtons(session, "direction", selected = to)
     })
 
+    output$longer_id_note <- shiny::renderUI({
+      df <- src()
+      if (is.null(df) || !identical(input$direction, "longer")) return(NULL)
+      reshape_longer_id_note(df, longer())
+    })
     output$id_note <- shiny::renderUI({
       df <- src()
       if (is.null(df)) return(NULL)
+      # 寬轉長時不列（那時辨認同一個人的是留下來的直欄，見 longer_id_note）
+      if (identical(input$direction, "longer")) return(NULL)
       ids <- wider_id_cols(df, wider())
       shiny::tags$small(
         class = "kit-hint",
@@ -609,7 +623,7 @@ mod_reshape_server <- function(id, files, working, goto) {
       },
       # 原文：執行轉換
       run_label = "\u57f7\u884c\u8f49\u63db",
-      code_cells = leftover_code_cells(working)
+      code_cells = function() picked_code_cells()
     )
 
     output$empty_table <- shiny::renderTable(
@@ -641,6 +655,25 @@ mod_reshape_server <- function(id, files, working, goto) {
   })
 }
 
+# 寬轉長時，辨認同一個人的是留下來（不轉）的直欄：和「會轉 N 直欄、保留 M 直欄」對得起來
+reshape_longer_id_note <- function(df, args) {
+  args <- utils::modifyList(PIVOT_LONGER_DEFAULTS, args %||% list())
+  conv <- pivot_longer_cols(df, args)
+  if (length(conv) == 0) return(NULL)
+  ids <- setdiff(names(df), conv)
+  shiny::tags$small(
+    class = "kit-hint",
+    paste0(
+      # 原文：辨認同一個橫列的直欄是留下來的  |  直欄： | 、
+      "\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u662f\u7559\u4e0b\u4f86\u7684 ", kit_num(length(ids)), " \u76f4\u6b04\uff1a", paste(utils::head(ids, 12), collapse = "\u3001"),
+      # 原文： … | 。
+      if (length(ids) > 12) " \u2026" else "", "\u3002",
+      # 原文：轉換後，這些直欄的每一組值會有好幾個橫列（轉的每一個直欄一個）。
+      "\u8f49\u63db\u5f8c\uff0c\u9019\u4e9b\u76f4\u6b04\u7684\u6bcf\u4e00\u7d44\u503c\u6703\u6709\u597d\u5e7e\u500b\u6a6b\u5217\uff08\u8f49\u7684\u6bcf\u4e00\u500b\u76f4\u6b04\u4e00\u500b\uff09\u3002"
+    )
+  )
+}
+
 # 執行長轉寬；id × names_from 重複時把重複列存進 blocked 再停下
 run_wider <- function(df, args, blocked) {
   if (length(args$names_from) == 1 && length(args$values_from) > 0) {
@@ -651,11 +684,17 @@ run_wider <- function(df, args, blocked) {
   reshape_wider(df, args)
 }
 
+# 一個檔案裡像遺漏值代碼的格數（預設代碼與數值標籤的關鍵字）；沒有資料時 0
+reshape_code_cells <- function(df) {
+  if (is.null(df)) return(0L)
+  count_code_cells(list(df), keywords = parse_na_keywords(kit_na_label_keywords_default()))
+}
+
 # 目前使用哪一份資料；只要 1 個檔案就能用
-reshape_source_note_ui <- function(n_files, source, code_cells, ns, filter = "off") {
+reshape_source_note_ui <- function(n_files, source, code_cells, ns, filter = "off", processed = FALSE) {
   # 還沒有檔案時不另開提示框：主要按鈕上面一行「還差」已經說了
   if (n_files == 0) return(NULL)
-  kit_source_note_ui(max(n_files, 2L), source, code_cells, ns, filter = filter)
+  kit_source_note_ui(max(n_files, 2L), source, code_cells, ns, filter = filter, processed = processed)
 }
 
 # 頁首的圖解：長轉寬（預設的方向）

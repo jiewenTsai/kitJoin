@@ -7,8 +7,12 @@ mod_join_ui <- function(id) {
     # 原文：執行串接
     id, "\u57f7\u884c\u4e32\u63a5",
     guide = kit_tab_guide(
-      # 原文：把各波資料左右並排：每個人一個橫列，各波的變項加上波次名稱（例如 score_t1、score_t2）。
-      goal = "\u628a\u5404\u6ce2\u8cc7\u6599\u5de6\u53f3\u4e26\u6392\uff1a\u6bcf\u500b\u4eba\u4e00\u500b\u6a6b\u5217\uff0c\u5404\u6ce2\u7684\u8b8a\u9805\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff08\u4f8b\u5982 score_t1\u3001score_t2\uff09\u3002",
+      goal = paste0(
+        # 原文：把各波資料左右並排：每個人一個橫列，各波的變項加上波次名稱（例如 score_t1、score_t2）。
+        "\u628a\u5404\u6ce2\u8cc7\u6599\u5de6\u53f3\u4e26\u6392\uff1a\u6bcf\u500b\u4eba\u4e00\u500b\u6a6b\u5217\uff0c\u5404\u6ce2\u7684\u8b8a\u9805\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff08\u4f8b\u5982 score_t1\u3001score_t2\uff09\u3002",
+        # 原文：寬格式（每人一個橫列、各波並排）適合重複量數變異數分析、成對 t 檢定，或在 SPSS 分析。
+        "\u5bec\u683c\u5f0f\uff08\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\u3001\u5404\u6ce2\u4e26\u6392\uff09\u9069\u5408\u91cd\u8907\u91cf\u6578\u8b8a\u7570\u6578\u5206\u6790\u3001\u6210\u5c0d t \u6aa2\u5b9a\uff0c\u6216\u5728 SPSS \u5206\u6790\u3002"
+      ),
       steps = kit_steps(
         # 原文：選擇用來辨識同一個人的 ID 直欄（各檔直欄名稱不同時，可以分別指定）
         "\u9078\u64c7\u7528\u4f86\u8fa8\u8b58\u540c\u4e00\u500b\u4eba\u7684 ID \u76f4\u6b04\uff08\u5404\u6a94\u76f4\u6b04\u540d\u7a31\u4e0d\u540c\u6642\uff0c\u53ef\u4ee5\u5206\u5225\u6307\u5b9a\uff09",
@@ -119,7 +123,8 @@ mod_join_server <- function(id, files, working, goto) {
         working$source(),
         working$code_cells(),
         ns,
-        filter = kit_filter_state(working)
+        filter = kit_filter_state(working),
+        processed = kit_processed_not_used(working)
       )
     })
 
@@ -213,17 +218,35 @@ mod_join_server <- function(id, files, working, goto) {
       if (!all(ok)) return(NULL)
       names_shown <- file_display_name(files$labels(), files$names())
       tbl <- id_check_table(dfs, names_shown, by_vars, id_cols)
+      # 原文：重複的ID數
+      has_dup <- any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)
+      # ID 選了好幾欄（例如 id＋sex），但多加的欄在各波不一樣：執行前就提醒（和完成後的提醒同一句）
+      extra <- if (length(by_vars) >= 2) {
+        id_only <- purrr::map(seq_along(dfs), function(i) {
+          d <- dfs[[i]][id_cols[[i]]]
+          names(d) <- by_vars
+          d
+        })
+        tryCatch(extra_key_warning(clean_keys(id_only, by_vars), by_vars), error = function(e) NULL)
+      }
       shiny::tags$details(
         class = "kit-example",
-        # 原文：重複的ID數
-        open = if (any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)) NA,
+        open = if (has_dup || length(extra) > 0) NA,
         shiny::tags$summary(
-          # 原文：重複的ID數 | ⚠ ID 檢查：有檔案的 ID 重複 | ID 檢查：各檔的 ID 都不重複
-          if (any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)) "\u26a0 ID \u6aa2\u67e5\uff1a\u6709\u6a94\u6848\u7684 ID \u91cd\u8907" else "ID \u6aa2\u67e5\uff1a\u5404\u6a94\u7684 ID \u90fd\u4e0d\u91cd\u8907"
+          if (has_dup) {
+            # 原文：⚠ ID 檢查：有檔案的 ID 重複
+            "\u26a0 ID \u6aa2\u67e5\uff1a\u6709\u6a94\u6848\u7684 ID \u91cd\u8907"
+          } else if (length(extra) > 0) {
+            # 原文：⚠ ID 檢查：ID 多選了直欄，有人會配不起來
+            "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u6709\u4eba\u6703\u914d\u4e0d\u8d77\u4f86"
+          } else {
+            # 原文：ID 檢查：各檔的 ID 都不重複
+            "ID \u6aa2\u67e5\uff1a\u5404\u6a94\u7684 ID \u90fd\u4e0d\u91cd\u8907"
+          }
         ),
+        if (length(extra) > 0) shiny::tags$p(class = "kit-hint", extra),
         shiny::tags$div(class = "kit-table-scroll", kit_static_table(tbl)),
-        # 原文：重複的ID數
-        if (any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)) {
+        if (has_dup) {
           shiny::tags$small(
             class = "kit-hint",
             # 原文：ID 重複時，同一個人在結果中會佔多橫列；重複很多時結果會暴增。

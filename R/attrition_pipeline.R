@@ -14,10 +14,15 @@ KIT_ID_MIN_UNIQUE <- 0.5
 #' @param follow_id_vars 後期對應的 ID 欄位（依序對應 id_vars）；欄名相同時不用給
 #' @param flag_name 流失欄的名稱（attrition_flag_name()：帶上後期的波次，例如 attrition_t3，
 #'   三波跑兩次時才分得出是哪一波）；原檔已有同名欄時前面加 kit_
-#' @return list(result, flag_col, summary, warnings, notes)
+#' @param wave_labels 前期、後期的波次名稱（例如 c("t1", "t2")），用在流失欄的變項標籤
+#'   「t1 到 t2 是否流失」；沒有時用「前期到後期是否流失」
+#' @param order_reversed 後期的檔案在上傳順序裡排在前期前面時為 TRUE（提醒可能選反了）
+#' @return list(result, flag_col, summary, warnings, notes)。流失欄是 haven 的 labelled
+#'   數字（0、1）：有變項標籤，數值標籤 0 = 留存、1 = 流失（匯出 SAV 與 codebook 都看得到）
 #' @noRd
 build_attrition <- function(baseline_df, followup_df, id_vars,
-                            follow_id_vars = id_vars, flag_name = "attrition") {
+                            follow_id_vars = id_vars, flag_name = "attrition",
+                            wave_labels = NULL, order_reversed = FALSE) {
   if (length(id_vars) == 0) {
     # 原文：請先選擇用來辨識同一個人的 ID 直欄。
     kit_abort("\u8acb\u5148\u9078\u64c7\u7528\u4f86\u8fa8\u8b58\u540c\u4e00\u500b\u4eba\u7684 ID \u76f4\u6b04\u3002")
@@ -97,7 +102,18 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     ifelse(base_keys %in% follow_keys, 0L, 1L)
   )
   result <- baseline_df
-  result[[flag_col]] <- flag
+  # 用 double：labelled 整數欄寫 CSV 時 readr 會加上引號（"0"），Excel、SPSS 會當成文字
+  result[[flag_col]] <- haven::labelled(
+    as.numeric(flag),
+    # 原文：留存 | 流失
+    labels = stats::setNames(c(0, 1), c("\u7559\u5b58", "\u6d41\u5931")),
+    label = attrition_var_label(wave_labels)
+  )
+  n_lost <- sum(flag == 1L, na.rm = TRUE)
+  n_follow_unique <- length(unique(follow_keys))
+  # 後期比前期多出不少人、卻沒有人流失：多半是前期、後期選反了
+  more_later <- length(base_ok) > 0 && n_lost == 0 &&
+    n_follow_unique - n_base_unique >= max(1, 0.05 * n_base_unique)
 
   n_na <- sum(is.na(flag))
   n_follow_dup <- sum(duplicated(follow_keys))
@@ -165,6 +181,26 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
         # 原文：前期有  |  橫列的 ID 是空白，無法判斷是否流失， |  直欄留空。
         paste0("\u524d\u671f\u6709 ", kit_num(n_na), " \u6a6b\u5217\u7684 ID \u662f\u7a7a\u767d\uff0c\u7121\u6cd5\u5224\u65b7\u662f\u5426\u6d41\u5931\uff0c", flag_col, " \u76f4\u6b04\u7559\u7a7a\u3002")
       },
+      if (isTRUE(order_reversed) || more_later) {
+        paste0(
+          # 原文：前期和後期是不是選反了？
+          "\u524d\u671f\u548c\u5f8c\u671f\u662f\u4e0d\u662f\u9078\u53cd\u4e86\uff1f",
+          if (isTRUE(order_reversed)) {
+            # 原文：後期樣本的檔案在上傳順序裡排在前期樣本前面。
+            "\u5f8c\u671f\u6a23\u672c\u7684\u6a94\u6848\u5728\u4e0a\u50b3\u9806\u5e8f\u88e1\u6392\u5728\u524d\u671f\u6a23\u672c\u524d\u9762\u3002"
+          },
+          if (more_later) {
+            paste0(
+              # 原文：後期有  |  個不重複 ID，比前期的 
+              "\u5f8c\u671f\u6709 ", kit_num(n_follow_unique), " \u500b\u4e0d\u91cd\u8907 ID\uff0c\u6bd4\u524d\u671f\u7684 ",
+              # 原文： 個多，卻沒有人流失。
+              kit_num(n_base_unique), " \u500b\u591a\uff0c\u537b\u6c92\u6709\u4eba\u6d41\u5931\u3002"
+            )
+          },
+          # 原文：流失是看前期的人在後期還在不在：前期請選較早的那一波（例如 t1），後期選較晚的那一波（例如 t2）。
+          "\u6d41\u5931\u662f\u770b\u524d\u671f\u7684\u4eba\u5728\u5f8c\u671f\u9084\u5728\u4e0d\u5728\uff1a\u524d\u671f\u8acb\u9078\u8f03\u65e9\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t1\uff09\uff0c\u5f8c\u671f\u9078\u8f03\u665a\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t2\uff09\u3002"
+        )
+      },
       if (flag_col != flag_name) {
         # 原文：前期檔案已經有  |  直欄，為了不覆蓋原資料，結果放在新的  |  直欄。
         paste0("\u524d\u671f\u6a94\u6848\u5df2\u7d93\u6709 ", flag_name, " \u76f4\u6b04\uff0c\u70ba\u4e86\u4e0d\u8986\u84cb\u539f\u8cc7\u6599\uff0c\u7d50\u679c\u653e\u5728\u65b0\u7684 ", flag_col, " \u76f4\u6b04\u3002")
@@ -178,6 +214,18 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
       }
     )
   )
+}
+
+#' 流失欄的變項標籤：「t1 到 t2 是否流失」；沒有波次名稱時「前期到後期是否流失」
+#' @noRd
+attrition_var_label <- function(wave_labels) {
+  w <- trimws(as.character(wave_labels %||% character(0)))
+  if (length(w) == 2 && !anyNA(w) && all(nzchar(w))) {
+    # 原文： 到  |  是否流失
+    return(paste0(w[1], " \u5230 ", w[2], " \u662f\u5426\u6d41\u5931"))
+  }
+  # 原文：前期到後期是否流失
+  "\u524d\u671f\u5230\u5f8c\u671f\u662f\u5426\u6d41\u5931"
 }
 
 #' 流失欄的名稱：attrition_ 加上後期的波次名稱（例如 attrition_t3）

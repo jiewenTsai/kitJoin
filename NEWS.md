@@ -34,6 +34,34 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
 * 「長/寬格式轉換」 says that several wave files become one long file (one row per person per wave)
   through 「直向波次疊加」, not this page.
 
+## Second round: medium issues
+
+* Upload, missing values and filter
+  * The upload page and 「篩選與摘要」 end with a next step; other uses sit in a collapsible
+    「其他用途」.
+  * A missing colon in the code list is a format error, not a silent skip; codes still left after a
+    run give a yellow warning that names them.
+  * Pages after 「遺漏值處理」 say 「已處理，但沒有勾選」 (with a link back to tick the box) when the
+    data were processed but the box is unticked, instead of 「請先處理」.
+  * Summary: n alone only when no statistic is ticked; non-numeric columns are skipped with a note.
+    A filter error clears when the settings change.
+* Join, stack and attrition
+  * Join stops when the ID columns identify too few rows; the constant-columns message gives example
+    IDs; the pre-run ID check uses the several-ID-columns warning.
+  * Attrition: warns when the follow-up wave looks earlier than the base wave; the button is
+    「標記流失（加一個流失直欄）」; the flag column has a variable label and value labels
+    (0 留存, 1 流失). Stacked `wave` and suffixed join columns carry labels too.
+* kits 作答檔
+  * Explains 世代 and the difference between kits and kitsUI; a 1..k wave column defaults to
+    波次序號; the visit_id note shows an example; 「不用改」 and 「它們是真的分數」 are notes, not a
+    green tick.
+* 長/寬格式轉換
+  * Split fields ask for column names (item, wave); wide-to-long warns about kept columns that still
+    carry wave suffixes and points to stacking; the wrong-direction message says so; the missing-code
+    count covers only the selected file.
+* 檔案格式轉換
+  * The variables file is optional and explained in a collapsible block.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

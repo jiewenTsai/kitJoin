@@ -101,11 +101,24 @@ mod_convert_server <- function(id) {
             shiny::tags$small(
               class = "kit-hint",
               # 原文：不勾選時資料檔寫出代碼（1、2…）；SPSS 自訂遺漏值會變成空白。
-              "\u4e0d\u52fe\u9078\u6642\u8cc7\u6599\u6a94\u5beb\u51fa\u4ee3\u78bc\uff081\u30012\u2026\uff09\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u6703\u8b8a\u6210\u7a7a\u767d\u3002",
-              # 原文：另外會輸出一個變項檔（_variables.csv，labelled::generate_dictionary() 的格式），
-              "\u53e6\u5916\u6703\u8f38\u51fa\u4e00\u500b\u8b8a\u9805\u6a94\uff08_variables.csv\uff0clabelled::generate_dictionary() \u7684\u683c\u5f0f\uff09\uff0c",
-              # 原文：記下變項標籤、數值標籤與自訂遺漏值；之後要轉回 SAV，把它和資料檔一起上傳就能貼回去。
-              "\u8a18\u4e0b\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\uff1b\u4e4b\u5f8c\u8981\u8f49\u56de SAV\uff0c\u628a\u5b83\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u5c31\u80fd\u8cbc\u56de\u53bb\u3002"
+              "\u4e0d\u52fe\u9078\u6642\u8cc7\u6599\u6a94\u5beb\u51fa\u4ee3\u78bc\uff081\u30012\u2026\uff09\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u6703\u8b8a\u6210\u7a7a\u767d\u3002"
+            ),
+            # 先一句白話，細節收起來
+            shiny::tags$p(
+              class = "kit-hint kit-dict-lead",
+              # 原文：另外會多一個變項檔（_variables.csv）：可以不理；之後要轉回 SAV，把它和資料檔一起上傳。
+              "\u53e6\u5916\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\uff08_variables.csv\uff09\uff1a\u53ef\u4ee5\u4e0d\u7406\uff1b\u4e4b\u5f8c\u8981\u8f49\u56de SAV\uff0c\u628a\u5b83\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u3002"
+            ),
+            kit_detail(
+              # 原文：變項檔是什麼？
+              "\u8b8a\u9805\u6a94\u662f\u4ec0\u9ebc\uff1f",
+              shiny::tags$small(
+                class = "kit-hint",
+                # 原文：變項檔是 labelled::generate_dictionary() 的格式，記下變項標籤、數值標籤與自訂遺漏值；
+                "\u8b8a\u9805\u6a94\u662f labelled::generate_dictionary() \u7684\u683c\u5f0f\uff0c\u8a18\u4e0b\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\uff1b",
+                # 原文：和資料檔一起上傳轉回 SAV 時，會依直欄名稱貼回去。
+                "\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u8f49\u56de SAV \u6642\uff0c\u6703\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u53bb\u3002"
+              )
             )
           )
         }
@@ -117,6 +130,11 @@ mod_convert_server <- function(id) {
     output$dict_ui <- shiny::renderUI({
       if (!to_sav()) return(NULL)
       kit_callout(
+        shiny::tags$p(
+          class = "kit-dict-lead",
+          # 原文：變項檔可以不理；有 _variables.csv 就一起上傳，SAV 會有標籤。
+          "\u8b8a\u9805\u6a94\u53ef\u4ee5\u4e0d\u7406\uff1b\u6709 _variables.csv \u5c31\u4e00\u8d77\u4e0a\u50b3\uff0cSAV \u6703\u6709\u6a19\u7c64\u3002"
+        ),
         shiny::fileInput(
           ns("dict"),
           # 原文：變項檔（選填）
@@ -128,30 +146,34 @@ mod_convert_server <- function(id) {
           placeholder = "\u6c92\u6709\uff1a\u5beb\u51fa\u7684 SAV \u6c92\u6709\u6a19\u7c64",
           width = "100%"
         ),
-        shiny::tags$small(
-          class = "kit-hint",
-          # 原文：SAV 轉 CSV 時輸出的 _variables.csv，或其他分頁下載的 codebook，依直欄名稱貼回標籤。
-          "SAV \u8f49 CSV \u6642\u8f38\u51fa\u7684 _variables.csv\uff0c\u6216\u5176\u4ed6\u5206\u9801\u4e0b\u8f09\u7684 codebook\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002",
-          # 原文：沒有的話可以下載空白變項檔照著填：variable 已填好這個檔案的直欄名稱，
-          "\u6c92\u6709\u7684\u8a71\u53ef\u4ee5\u4e0b\u8f09\u7a7a\u767d\u8b8a\u9805\u6a94\u7167\u8457\u586b\uff1avariable \u5df2\u586b\u597d\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u540d\u7a31\uff0c",
-          # 原文：其他直欄不用的留空。label 填變項標籤；value_labels 填數值標籤，寫成「[1] 男; [2] 女」
-          "\u5176\u4ed6\u76f4\u6b04\u4e0d\u7528\u7684\u7559\u7a7a\u3002label \u586b\u8b8a\u9805\u6a19\u7c64\uff1bvalue_labels \u586b\u6578\u503c\u6a19\u7c64\uff0c\u5beb\u6210\u300c[1] \u7537; [2] \u5973\u300d",
-          # 原文：或「1 = 男；2 = 女」；na_values 填自訂遺漏值，例如「97; 98」；na_range 填遺漏值範圍，
-          "\u6216\u300c1 = \u7537\uff1b2 = \u5973\u300d\uff1bna_values \u586b\u81ea\u8a02\u907a\u6f0f\u503c\uff0c\u4f8b\u5982\u300c97; 98\u300d\uff1bna_range \u586b\u907a\u6f0f\u503c\u7bc4\u570d\uff0c",
-          # 原文：例如「90; 99」。直欄名稱寫中文（欄位、變項標籤、數值標籤、使用者自訂遺漏值、測量水準）也可以。
-          "\u4f8b\u5982\u300c90; 99\u300d\u3002\u76f4\u6b04\u540d\u7a31\u5beb\u4e2d\u6587\uff08\u6b04\u4f4d\u3001\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u3001\u4f7f\u7528\u8005\u81ea\u8a02\u907a\u6f0f\u503c\u3001\u6e2c\u91cf\u6c34\u6e96\uff09\u4e5f\u53ef\u4ee5\u3002"
-        ),
-        shiny::tags$div(
-          class = "kit-downloads",
-          kit_download_button(
-            # 原文：下載空白變項檔
-            session, "download_template", "\u4e0b\u8f09\u7a7a\u767d\u8b8a\u9805\u6a94",
-            convert_dict_name(input$file$name),
-            function(file) {
-              cols <- csv_header_names(shiny::isolate(input$file$datapath), shiny::isolate(kind()))
-              write_kit_csv(variables_template(cols), file)
-            },
-            class = kit_btn_class("secondary")
+        kit_detail(
+          # 原文：變項檔怎麼填？沒有的話怎麼辦？
+          "\u8b8a\u9805\u6a94\u600e\u9ebc\u586b\uff1f\u6c92\u6709\u7684\u8a71\u600e\u9ebc\u8fa6\uff1f",
+          shiny::tags$small(
+            class = "kit-hint",
+            # 原文：SAV 轉 CSV 時輸出的 _variables.csv，或其他分頁下載的 codebook，依直欄名稱貼回標籤。
+            "SAV \u8f49 CSV \u6642\u8f38\u51fa\u7684 _variables.csv\uff0c\u6216\u5176\u4ed6\u5206\u9801\u4e0b\u8f09\u7684 codebook\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002",
+            # 原文：沒有的話可以下載空白變項檔照著填：variable 已填好這個檔案的直欄名稱，
+            "\u6c92\u6709\u7684\u8a71\u53ef\u4ee5\u4e0b\u8f09\u7a7a\u767d\u8b8a\u9805\u6a94\u7167\u8457\u586b\uff1avariable \u5df2\u586b\u597d\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u540d\u7a31\uff0c",
+            # 原文：其他直欄不用的留空。label 填變項標籤；value_labels 填數值標籤，寫成「[1] 男; [2] 女」
+            "\u5176\u4ed6\u76f4\u6b04\u4e0d\u7528\u7684\u7559\u7a7a\u3002label \u586b\u8b8a\u9805\u6a19\u7c64\uff1bvalue_labels \u586b\u6578\u503c\u6a19\u7c64\uff0c\u5beb\u6210\u300c[1] \u7537; [2] \u5973\u300d",
+            # 原文：或「1 = 男；2 = 女」；na_values 填自訂遺漏值，例如「97; 98」；na_range 填遺漏值範圍，
+            "\u6216\u300c1 = \u7537\uff1b2 = \u5973\u300d\uff1bna_values \u586b\u81ea\u8a02\u907a\u6f0f\u503c\uff0c\u4f8b\u5982\u300c97; 98\u300d\uff1bna_range \u586b\u907a\u6f0f\u503c\u7bc4\u570d\uff0c",
+            # 原文：例如「90; 99」。直欄名稱寫中文（欄位、變項標籤、數值標籤、使用者自訂遺漏值、測量水準）也可以。
+            "\u4f8b\u5982\u300c90; 99\u300d\u3002\u76f4\u6b04\u540d\u7a31\u5beb\u4e2d\u6587\uff08\u6b04\u4f4d\u3001\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u3001\u4f7f\u7528\u8005\u81ea\u8a02\u907a\u6f0f\u503c\u3001\u6e2c\u91cf\u6c34\u6e96\uff09\u4e5f\u53ef\u4ee5\u3002"
+          ),
+          shiny::tags$div(
+            class = "kit-downloads",
+            kit_download_button(
+              # 原文：下載空白變項檔
+              session, "download_template", "\u4e0b\u8f09\u7a7a\u767d\u8b8a\u9805\u6a94",
+              convert_dict_name(input$file$name),
+              function(file) {
+                cols <- csv_header_names(shiny::isolate(input$file$datapath), shiny::isolate(kind()))
+                write_kit_csv(variables_template(cols), file)
+              },
+              class = kit_btn_class("secondary")
+            )
           )
         )
       )

@@ -180,9 +180,22 @@ pivot_name_split <- function(middles, split) {
 }
 
 #' 每一段預設的欄名：文字的段叫 name、數字的段叫 number（同一種有好幾段時加編號）
+#'
+#' 給了 parts（pivot_name_split() 的 parts）時，看起來是波次的段（w1、t2、wave3）叫 wave，
+#' 這時其他文字的段叫 item（emo1_w1 → item、wave）。
 #' @noRd
-pivot_part_default_names <- function(digit) {
+pivot_part_default_names <- function(digit, parts = NULL) {
   base <- ifelse(digit, "number", "name")
+  if (length(parts) > 0) {
+    wave <- purrr::map_lgl(seq_along(base), function(i) {
+      v <- purrr::map_chr(parts, function(p) p[i] %||% "")
+      !digit[i] && all(grepl("^(w|t|wave|time)[0-9]{1,3}$", v, ignore.case = TRUE))
+    })
+    if (any(wave) && !all(wave)) {
+      base[wave] <- "wave"
+      base[base == "name"] <- "item"
+    }
+  }
   purrr::map_chr(seq_along(base), function(i) {
     same <- which(base == base[i])
     if (length(same) > 1) paste0(base[i], match(i, same)) else base[i]

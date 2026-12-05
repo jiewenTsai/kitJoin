@@ -212,7 +212,7 @@ test_that("模組：選欄後列出可以去掉的開頭、結尾；點了就有
     session$setInputs(name_start = "score_")
     expect_match(output$names_split$html, "文字和數字分開")
     session$setInputs(name_split = "digits")
-    expect_match(output$names_parts$html, "第 2 段放到哪一個直欄")
+    expect_match(output$names_parts$html, "第 2 段（像 1）放到哪一個直欄")
     session$setInputs(part_1 = "letter", part_2 = "wave")
     args <- session$returned()
     expect_equal(args$names_to, c("letter", "wave"))

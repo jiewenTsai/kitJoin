@@ -176,8 +176,9 @@ test_that("④ 下載的 SAV 讀得回來，即使原檔有 SPSS 存不了的文
 
 test_that("③ 結果會暴增時跳出確認，按「仍要執行」才串接（A3）", {
   dir <- withr::local_tempdir()
-  w1 <- write_wave(dir, "w1.csv", data.frame(id = 1:60, birth = rep(1:3, 20)))
-  w2 <- write_wave(dir, "w2.csv", data.frame(id = 1:60, birth = rep(1:3, 20)))
+  # 第 1 個檔案的 birth 大多不重複（否則直接停下），第 2 個檔案全是同一個值
+  w1 <- write_wave(dir, "w1.csv", data.frame(id = 1:60, birth = c(rep(1, 20), 2:41)))
+  w2 <- write_wave(dir, "w2.csv", data.frame(id = 1:60, birth = rep(1, 60)))
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = upload_df(c(w1, w2)))
     session$setInputs(

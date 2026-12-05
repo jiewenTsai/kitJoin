@@ -335,7 +335,7 @@ test_that("C1：波次標籤也可以各檔各選一欄", {
                    wave_m = c("w1_mon", "w2_mon", "w3_mon"))
   spec <- kg_three_spec(dfs, per_file)
   out <- kits_build(dfs, c("a", "b", "c"), spec)
-  expect_match(out$notes[1], "各檔選的波次標籤直欄")
+  expect_match(out$notes[1], "會長這樣：B85_", fixed = TRUE)
   long <- kits_long_of(out)
   expect_true(all(c("B85_100000_W1", "B85_3_W3") %in% long$visit_id))
   expect_false(any(c("lab1", "lab2") %in% long$item_id))

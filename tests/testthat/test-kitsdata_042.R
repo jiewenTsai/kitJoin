@@ -36,7 +36,7 @@ test_that("沒有波次欄的兩個檔案：每個檔案自己填波次標籤與
   spec <- typed_spec(dfs, typed)
   out <- kits_build(dfs, c("w18.csv", "w24.csv"), spec)
   expect_length(out$problems, 0)
-  expect_match(out$notes[1], "自己填的波次標籤")
+  expect_match(out$notes[1], "會長這樣：M03_K1_m018（世代_孩子編號_波次標籤）", fixed = TRUE)
   path <- withr::local_tempfile(fileext = ".csv.gz")
   write_kits_long_gz(prep = out$prep, file = path)
   long <- read_long(path)

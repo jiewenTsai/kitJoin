@@ -116,7 +116,7 @@ kit_when_visible <- function(visible, trigger, handler, ignoreNULL = FALSE) {
 #' @param filter 「篩選與摘要」：「on」（用篩選後的資料）、「stale」（篩選結果已清除、
 #'   等待重新執行）或「off」（kit_filter_state()）
 #' @noRd
-kit_source_note_ui <- function(n_files, source, code_cells, ns, filter = "off") {
+kit_source_note_ui <- function(n_files, source, code_cells, ns, filter = "off", processed = FALSE) {
   # 檔案不夠時不另開提示框：主要按鈕停用，上面一行「還差」（kit_run_gate()）已經說了
   if (n_files < 2) return(NULL)
   on <- identical(filter, "on")
@@ -147,13 +147,19 @@ kit_source_note_ui <- function(n_files, source, code_cells, ns, filter = "off") 
       "\uff1b\u5728\u90a3\u4e4b\u524d\uff0c\u9019\u88e1\u7528\u7684\u662f\u6c92\u6709\u7be9\u9078\u7684\u8cc7\u6599\u3002"
     )
   }
-  note <- kit_source_note_missing(source, code_cells, ns)
+  note <- kit_source_note_missing(source, code_cells, ns, processed = processed)
   if (is.null(extra)) note else shiny::tagList(note, extra)
+}
+
+# 「遺漏值處理」有處理好的結果，但沒有勾選往後傳（working 沒有 processed 時當成 FALSE）
+kit_processed_not_used <- function(working) {
+  is.function(working$processed) && isTRUE(working$processed()) &&
+    !identical(working$source(), "na")
 }
 
 #' 目前使用哪一份資料：原始 / 遺漏值處理後（kit_source_note_ui() 用）
 #' @noRd
-kit_source_note_missing <- function(source, code_cells, ns) {
+kit_source_note_missing <- function(source, code_cells, ns, processed = FALSE) {
   if (identical(source, "na")) {
     return(shiny::tags$p(
       class = "kit-source-note",
@@ -170,6 +176,18 @@ kit_source_note_missing <- function(source, code_cells, ns) {
       shiny::actionLink(ns("goto_missing"), "\u8acb\u56de\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u91cd\u65b0\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d"),
       # 原文：；在那之前，這裡用的是還沒轉換的原始資料。
       "\uff1b\u5728\u90a3\u4e4b\u524d\uff0c\u9019\u88e1\u7528\u7684\u662f\u9084\u6c92\u8f49\u63db\u7684\u539f\u59cb\u8cc7\u6599\u3002"
+    ))
+  }
+  # 「遺漏值處理」已處理、但沒有勾選往後傳：不要說「請先處理」，說沒有勾選
+  if (isTRUE(processed)) {
+    return(kit_callout(
+      warn = TRUE,
+      # 原文：目前使用：原始資料。「遺漏值處理」已處理，但沒有勾選「後面的分頁使用處理後的資料」，所以這裡還是原始資料。要用處理後的資料，請
+      "\u76ee\u524d\u4f7f\u7528\uff1a\u539f\u59cb\u8cc7\u6599\u3002\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u6240\u4ee5\u9019\u88e1\u9084\u662f\u539f\u59cb\u8cc7\u6599\u3002\u8981\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\uff0c\u8acb",
+      # 原文：回「遺漏值處理」勾選那個選項
+      shiny::actionLink(ns("goto_missing"), "\u56de\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u52fe\u9078\u90a3\u500b\u9078\u9805"),
+      # 原文：（不用重新執行）。
+      "\uff08\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff09\u3002"
     ))
   }
   if (code_cells > 0) {

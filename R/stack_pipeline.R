@@ -39,6 +39,9 @@ stack_waves <- function(dfs, file_names, wave_labels) {
     }
   )
   result <- restore_var_labels(result, dfs)
+  # 波次直欄的變項標籤（SPSS、codebook 看得到）
+  # 原文：波次
+  attr(result[[wave_col]], "label") <- "\u6ce2\u6b21"
   # 測量水準（SPSS 的名義、次序、尺度）：bind_rows 會丟掉，依欄名補回；各波不同時用第一個檔案的
   measures <- restore_measures(result, dfs, setdiff(names(result), wave_col))
   result <- measures$df

@@ -14,8 +14,12 @@ mod_kitsdata_ui <- function(id) {
   open_is <- function(k) paste0("output.open == '", k, "'")
   shiny::tagList(
     kit_tab_guide(
-      # 原文：把各波次的資料轉成 kitsUI 要的作答檔。
-      goal = "\u628a\u5404\u6ce2\u6b21\u7684\u8cc7\u6599\u8f49\u6210 kitsUI \u8981\u7684\u4f5c\u7b54\u6a94\u3002",
+      goal = paste0(
+        # 原文：把各波次的資料轉成 kitsUI 要的作答檔。
+        "\u628a\u5404\u6ce2\u6b21\u7684\u8cc7\u6599\u8f49\u6210 kitsUI \u8981\u7684\u4f5c\u7b54\u6a94\u3002",
+        # 原文：kitsUI 是估題目參數的網頁工具（在自己電腦上用 kitsUI::run_kitsui() 開），kits 是它背後的 R 套件。
+        "kitsUI \u662f\u4f30\u984c\u76ee\u53c3\u6578\u7684\u7db2\u9801\u5de5\u5177\uff08\u5728\u81ea\u5df1\u96fb\u8166\u4e0a\u7528 kitsUI::run_kitsui() \u958b\uff09\uff0ckits \u662f\u5b83\u80cc\u5f8c\u7684 R \u5957\u4ef6\u3002"
+      ),
       steps = kit_steps(
         # 原文：說清楚每個檔案是哪個世代、哪個波次
         "\u8aaa\u6e05\u695a\u6bcf\u500b\u6a94\u6848\u662f\u54ea\u500b\u4e16\u4ee3\u3001\u54ea\u500b\u6ce2\u6b21",
@@ -73,6 +77,7 @@ mod_kitsdata_ui <- function(id) {
                         # 原文：每一格可以選檔案裡的一個直欄，也可以直接打字填一個值（例如 2009）。
                         "\u6bcf\u4e00\u683c\u53ef\u4ee5\u9078\u6a94\u6848\u88e1\u7684\u4e00\u500b\u76f4\u6b04\uff0c\u4e5f\u53ef\u4ee5\u76f4\u63a5\u6253\u5b57\u586b\u4e00\u500b\u503c\uff08\u4f8b\u5982 2009\uff09\u3002"),
           shiny::uiOutput(ns("files_table")),
+          shiny::tags$small(class = "kit-hint kit-cohort-help", KITS_COHORT_HELP),
           shiny::uiOutput(ns("single_note")),
           # 原文：第一個橫列的世代套用到每一個橫列
           shiny::actionLink(ns("fill_cohort"), "\u7b2c\u4e00\u500b\u6a6b\u5217\u7684\u4e16\u4ee3\u5957\u7528\u5230\u6bcf\u4e00\u500b\u6a6b\u5217"),
@@ -562,8 +567,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
           create = TRUE, createOnBlur = TRUE, persist = FALSE,
           # 選單掛在整頁上：表格外框會左右捲動（overflow），選單放在裡面會被切掉
           dropdownParent = "body",
-          # 原文：例如 M03 | 選一個直欄或打字
-          placeholder = if (field == "cohort") "\u4f8b\u5982 M03" else "\u9078\u4e00\u500b\u76f4\u6b04\u6216\u6253\u5b57",
+          # 原文：例如 S1 | 選一個直欄或打字
+          placeholder = if (field == "cohort") "\u4f8b\u5982 S1" else "\u9078\u4e00\u500b\u76f4\u6b04\u6216\u6253\u5b57",
           # 表格裡的選單沒有看得到的標籤：給螢幕閱讀器「檔名 的 世代」
           onInitialize = I(sprintf("function() { this.$control_input.attr('aria-label', %s); }",
                                    # 原文： 的
@@ -628,7 +633,12 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       )
     })
 
-    wave_unit <- shiny::reactive(input$wave_unit %||% "month")
+    # 猜到的時間點只是 1、2、3（波次序號）時，單位預設改成「波次序號」，不寫成「1、2、3（月）」
+    unit_default <- shiny::reactive(kits_guess_wave_unit(guess(), dfs()) %||% "month")
+    shiny::observeEvent(unit_default(), {
+      if (identical(unit_default(), "index")) shiny::updateSelectInput(session, "wave_unit", selected = "index")
+    })
+    wave_unit <- shiny::reactive(input$wave_unit %||% unit_default())
     output$wave_unit_note <- shiny::renderUI({
       if (identical(wave_unit(), "month")) return(NULL)
       shiny::tags$small(

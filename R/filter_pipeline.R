@@ -562,8 +562,9 @@ summary_problem <- function(df, groups, vars) {
   miss <- setdiff(c(groups, vars), names(df))
   # 原文：資料裡沒有這些直欄： | 、 | 。
   if (length(miss) > 0) return(paste0("\u8cc7\u6599\u88e1\u6c92\u6709\u9019\u4e9b\u76f4\u6b04\uff1a", paste(miss, collapse = "\u3001"), "\u3002"))
-  not_num <- vars[!purrr::map_lgl(df[vars], is.numeric)]
-  if (length(not_num) > 0) {
+  not_num <- summary_not_numeric(df, vars)
+  # 有一些不是數字（例如 id）：summary_table() 略過它們、另外說明；全部都不是數字才停下
+  if (length(not_num) == length(vars)) {
     # 原文：這些直欄不是數字，不能算平均數： | 、 | 。
     return(paste0("\u9019\u4e9b\u76f4\u6b04\u4e0d\u662f\u6578\u5b57\uff0c\u4e0d\u80fd\u7b97\u5e73\u5747\u6578\uff1a", paste(not_num, collapse = "\u3001"), "\u3002"))
   }
@@ -596,6 +597,8 @@ summary_table <- function(df, groups = character(0), vars, stats = SUMMARY_STATS
   problem <- summary_problem(df, groups, vars)
   if (!is.null(problem)) kit_abort(problem)
   stats <- intersect(names(SUMMARY_STATS), stats)
+  skipped <- summary_not_numeric(df, vars)
+  vars <- setdiff(vars, skipped)
   keys <- paste0(".kit_v", seq_along(vars))
   work <- tibble::as_tibble(c(
     purrr::map(df[groups], summary_group_col),
@@ -618,15 +621,20 @@ summary_table <- function(df, groups = character(0), vars, stats = SUMMARY_STATS
     mean = guard(mean), sd = guard(stats::sd), median = guard(stats::median),
     min = guard(min), max = guard(max)
   )[stats]
-  wide <- dplyr::summarise(
-    grouped,
-    n = dplyr::n(),
-    dplyr::across(dplyr::all_of(keys), fns, .names = "{.col}.{.fn}"),
-    .groups = "drop"
-  )
+  # 統計量全部沒勾：只算人數 n
+  wide <- if (length(stats) == 0) {
+    dplyr::summarise(grouped, n = dplyr::n(), .groups = "drop")
+  } else {
+    dplyr::summarise(
+      grouped,
+      n = dplyr::n(),
+      dplyr::across(dplyr::all_of(keys), fns, .names = "{.col}.{.fn}"),
+      .groups = "drop"
+    )
+  }
   if (nrow(df) == 0) wide <- wide[0, ]
   long <- purrr::map(seq_along(vars), function(i) {
-    cols <- wide[paste0(keys[i], ".", stats)]
+    cols <- wide[if (length(stats) > 0) paste0(keys[i], ".", stats) else character(0)]
     names(cols) <- stats
     tibble::tibble(wide[groups], variable = vars[i], n = wide$n, cols, .row = seq_len(nrow(wide)),
                    .var = i)
@@ -635,7 +643,16 @@ summary_table <- function(df, groups = character(0), vars, stats = SUMMARY_STATS
   long <- long[order(long$.row, long$.var), , drop = FALSE]
   long$.row <- NULL
   long$.var <- NULL
+  # 略過的非數字直欄：畫面上另外說明
+  attr(long, "skipped") <- skipped
   long
+}
+
+#' 要摘要的變項裡不是數字的直欄（例如文字的 id）
+#' @noRd
+summary_not_numeric <- function(df, vars) {
+  vars <- intersect(vars, names(df))
+  vars[!purrr::map_lgl(df[vars], is.numeric)]
 }
 
 #' 摘要的程式碼（tidyverse）：轉成長格式後 group_by() + summarise()

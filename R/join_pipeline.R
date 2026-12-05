@@ -69,6 +69,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     notes <- c(notes, paste0(conflict, "\u5df2\u81ea\u52d5\u628a ID \u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\u3002"))
   }
 
+  check_join_id_unique(dfs[[1]], by_vars, names_shown[1])
   check_join_size(dfs, by_vars, method, names_shown, confirm_large)
 
   suffixed <- purrr::map2(dfs, wave_labels, function(df, w) {
@@ -105,6 +106,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     notes <- c(notes, merged$note)
     warnings <- c(warnings, merged$warnings)
   }
+  result <- label_wave_suffix(result, dfs, wave_labels, by_vars)
   list(
     result = result,
     audit = join_audit_tables(stats, steps, names_shown, method),
@@ -113,6 +115,47 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     warnings = c(extra_key_warning(dfs, by_vars), dup_key_warnings(stats, names_shown), warnings),
     notes = notes
   )
+}
+
+#' 第 1 個檔案的 ID 要能辨識每一個人：不重複的比例低於 KIT_ID_MIN_UNIQUE 時停下
+#'
+#' 例如選到出生月齡：200 橫列只有 11 種值，結果沒有意義（和流失樣本的檢查一樣）。
+#' @noRd
+check_join_id_unique <- function(df, by_vars, name_shown) {
+  keys <- key_strings(df, by_vars)
+  ok <- keys[!is.na(keys)]
+  n_unique <- length(unique(ok))
+  if (length(ok) == 0 || n_unique / length(ok) >= KIT_ID_MIN_UNIQUE) return(invisible(TRUE))
+  kit_abort(
+    # 原文：的  | ＋ |  有  |  橫列，卻只有 
+    name_shown, "\u7684 ", paste(by_vars, collapse = "\uff0b"), " \u6709 ", kit_num(length(ok)), " \u6a6b\u5217\uff0c\u537b\u53ea\u6709 ", kit_num(n_unique),
+    # 原文： 種值，看起來不是用來辨識每個人的 ID（例如出生年、權數）。
+    " \u7a2e\u503c\uff0c\u770b\u8d77\u4f86\u4e0d\u662f\u7528\u4f86\u8fa8\u8b58\u6bcf\u500b\u4eba\u7684 ID\uff08\u4f8b\u5982\u51fa\u751f\u5e74\u3001\u6b0a\u6578\uff09\u3002",
+    # 原文：請改選每個人都不同的編號直欄。
+    "\u8acb\u6539\u9078\u6bcf\u500b\u4eba\u90fd\u4e0d\u540c\u7684\u7de8\u865f\u76f4\u6b04\u3002"
+  )
+}
+
+#' 加了波次後綴的直欄，變項標籤也加上波次：「情緒題1」→「情緒題1（t2）」
+#'
+#' 不然 emo1_t1、emo1_t2、emo1_t3 在 SPSS 裡的標籤都一樣，分不出是哪一波。
+#' 不分波次的直欄（已合成一欄、沒有後綴）不動。
+#' @noRd
+label_wave_suffix <- function(result, dfs, wave_labels, by_vars) {
+  suffixes <- join_suffix(wave_labels)
+  waves <- sub("^_", "", trimws(wave_labels))
+  for (i in seq_along(dfs)) {
+    if (!nzchar(suffixes[i]) || !nzchar(waves[i])) next
+    cols <- setdiff(names(dfs[[i]]), by_vars)
+    new <- paste0(cols, suffixes[i])
+    for (col in intersect(new, names(result))) {
+      label <- attr(result[[col]], "label", exact = TRUE)
+      if (is.null(label) || length(label) != 1 || is.na(label) || !nzchar(label)) next
+      # 原文：（ | ）
+      attr(result[[col]], "label") <- paste0(label, "\uff08", waves[i], "\uff09")
+    }
+  }
+  result
 }
 
 #' One join step without copying the left table, when the right keys are unique
@@ -237,9 +280,19 @@ merge_constant_cols <- function(df, cols, suffixes, by_vars) {
     if (is.null(dim(txt))) txt <- matrix(txt, nrow = nrow(df))
     differ <- apply(txt, 1, function(r) length(unique(r[!is.na(r)])) > 1)
     if (any(differ)) {
+      # 最多 5 個例子（ID 值；多個 ID 直欄時用「＋」連起來）
+      ids <- key_strings(df[utils::head(which(differ), 5), , drop = FALSE], intersect(by_vars, names(df)))
+      # 原文：＋
+      ids <- gsub("\r", "\uff0b", ids[!is.na(ids)], fixed = TRUE)
       warnings <- c(warnings, paste0(
-        # 原文：：有  |  人各波的值不一樣，結果取最早有值的那一波。
-        col, "\uff1a\u6709 ", kit_num(sum(differ)), " \u4eba\u5404\u6ce2\u7684\u503c\u4e0d\u4e00\u6a23\uff0c\u7d50\u679c\u53d6\u6700\u65e9\u6709\u503c\u7684\u90a3\u4e00\u6ce2\u3002"
+        # 原文：：有  |  人各波的值不一樣
+        col, "\uff1a\u6709 ", kit_num(sum(differ)), " \u4eba\u5404\u6ce2\u7684\u503c\u4e0d\u4e00\u6a23",
+        if (length(ids) > 0) {
+          # 原文：（例如  | 、 | … | ）
+          paste0("\uff08\u4f8b\u5982 ", paste(ids, collapse = "\u3001"), if (sum(differ) > length(ids)) "\u2026", "\uff09")
+        },
+        # 原文：，結果取最早有值的那一波。
+        "\uff0c\u7d50\u679c\u53d6\u6700\u65e9\u6709\u503c\u7684\u90a3\u4e00\u6ce2\u3002"
       ))
     }
     first <- vals[[1]]
@@ -708,8 +761,11 @@ join_plain_summary <- function(stats, names_shown, method, result) {
       later <- unique(unlist(sets[-1]))
       extra <- sum(!later %in% sets[[1]])
       paste0(
-        # 原文：以  | 的  |  人為準，其中 
-        "\u4ee5 ", first, "\u7684 ", n(length(sets[[1]])), " \u4eba\u70ba\u6e96\uff0c\u5176\u4e2d ", n(stats$n_in_all),
+        # 原文：以  | 的  |  | 個不重複 ID  | 人 | 為準，其中 
+        "\u4ee5 ", first, "\u7684 ", n(length(sets[[1]])), " ",
+        # 第 1 個檔案的 ID 有重複時，數到的是不重複的 ID，不是人數
+        if (stats$n_dup[1] > 0) "\u500b\u4e0d\u91cd\u8907 ID " else "\u4eba",
+        "\u70ba\u6e96\uff0c\u5176\u4e2d ", n(stats$n_in_all),
         # 原文： 人每個檔案都有資料；在某一波沒有資料的人，那一波的直欄是空白
         " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\u8cc7\u6599\uff1b\u5728\u67d0\u4e00\u6ce2\u6c92\u6709\u8cc7\u6599\u7684\u4eba\uff0c\u90a3\u4e00\u6ce2\u7684\u76f4\u6b04\u662f\u7a7a\u767d",
         # 原文：。另有  |  人不在  | ，依「向後追蹤樣本」沒有納入

@@ -7,8 +7,12 @@ mod_stack_ui <- function(id) {
     # 原文：執行疊加
     id, "\u57f7\u884c\u758a\u52a0",
     guide = kit_tab_guide(
-      # 原文：把各波資料上下疊起來：每個人在每一波各佔一個橫列，並用 wave 直欄標示是哪一波。
-      goal = "\u628a\u5404\u6ce2\u8cc7\u6599\u4e0a\u4e0b\u758a\u8d77\u4f86\uff1a\u6bcf\u500b\u4eba\u5728\u6bcf\u4e00\u6ce2\u5404\u4f54\u4e00\u500b\u6a6b\u5217\uff0c\u4e26\u7528 wave \u76f4\u6b04\u6a19\u793a\u662f\u54ea\u4e00\u6ce2\u3002",
+      goal = paste0(
+        # 原文：把各波資料上下疊起來：每個人在每一波各佔一個橫列，並用 wave 直欄標示是哪一波。
+        "\u628a\u5404\u6ce2\u8cc7\u6599\u4e0a\u4e0b\u758a\u8d77\u4f86\uff1a\u6bcf\u500b\u4eba\u5728\u6bcf\u4e00\u6ce2\u5404\u4f54\u4e00\u500b\u6a6b\u5217\uff0c\u4e26\u7528 wave \u76f4\u6b04\u6a19\u793a\u662f\u54ea\u4e00\u6ce2\u3002",
+        # 原文：長格式（每人每波一個橫列）適合成長模型、混合模型（HLM）。
+        "\u9577\u683c\u5f0f\uff08\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\uff09\u9069\u5408\u6210\u9577\u6a21\u578b\u3001\u6df7\u5408\u6a21\u578b\uff08HLM\uff09\u3002"
+      ),
       steps = kit_steps(
         # 原文：確認「檔案上傳」中每個檔案的波次名稱（會填進 wave 直欄）
         "\u78ba\u8a8d\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u4e2d\u6bcf\u500b\u6a94\u6848\u7684\u6ce2\u6b21\u540d\u7a31\uff08\u6703\u586b\u9032 wave \u76f4\u6b04\uff09",
@@ -43,7 +47,8 @@ mod_stack_server <- function(id, files, working, goto) {
         working$source(),
         working$code_cells(),
         ns,
-        filter = kit_filter_state(working)
+        filter = kit_filter_state(working),
+        processed = kit_processed_not_used(working)
       )
     })
 

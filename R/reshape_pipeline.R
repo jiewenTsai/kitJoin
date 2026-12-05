@@ -336,6 +336,9 @@ wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
   c(
     if (!id_check$ok) {
       paste0(
+        # 先講白話：這個組合不像長資料，方向可能選錯了
+        # 原文：選的組合看起來不像長資料：同一個  |  被拆成好幾個橫列，方向可能選錯了（這個檔案也許要「寬轉長」）。
+        "\u9078\u7684\u7d44\u5408\u770b\u8d77\u4f86\u4e0d\u50cf\u9577\u8cc7\u6599\uff1a\u540c\u4e00\u500b ", check_id, " \u88ab\u62c6\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff0c\u65b9\u5411\u53ef\u80fd\u9078\u932f\u4e86\uff08\u9019\u500b\u6a94\u6848\u4e5f\u8a31\u8981\u300c\u5bec\u8f49\u9577\u300d\uff09\u3002",
         # 原文：辨認同一個橫列的直欄裡， | 、 |  在同一個 
         "\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u88e1\uff0c", paste(id_check$cols, collapse = "\u3001"), " \u5728\u540c\u4e00\u500b ",
         # 原文： 內不只一個值，有  |  個 
@@ -419,16 +422,43 @@ reshape_longer <- function(data, args) {
         }
       ),
       # 原文：要轉的直欄變項標籤不一樣，值直欄不放變項標籤。
-      if (labels$zap_var) "\u8981\u8f49\u7684\u76f4\u6b04\u8b8a\u9805\u6a19\u7c64\u4e0d\u4e00\u6a23\uff0c\u503c\u76f4\u6b04\u4e0d\u653e\u8b8a\u9805\u6a19\u7c64\u3002"
+      if (labels$zap_var) "\u8981\u8f49\u7684\u76f4\u6b04\u8b8a\u9805\u6a19\u7c64\u4e0d\u4e00\u6a23\uff0c\u503c\u76f4\u6b04\u4e0d\u653e\u8b8a\u9805\u6a19\u7c64\u3002",
+      # 原文：如果手上是好幾個波次的檔案，要變成每人每波一個橫列，請用「直向波次疊加」。
+      "\u5982\u679c\u624b\u4e0a\u662f\u597d\u5e7e\u500b\u6ce2\u6b21\u7684\u6a94\u6848\uff0c\u8981\u8b8a\u6210\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\uff0c\u8acb\u7528\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\u3002"
     ),
     warnings = c(
       labels$warning,
+      reshape_kept_wave_note(setdiff(names(data), cols)),
       if (length(tidyr_warn) > 0) {
         # 原文：R（tidyr）的提醒： | ；
         paste0("R\uff08tidyr\uff09\u7684\u63d0\u9192\uff1a", paste(utils::head(tidyr_warn, 3), collapse = "\uff1b"))
       }
     ),
     labels = labels[c("conflict", "zap_var", "cols")]
+  )
+}
+
+
+#' 寬轉長後，留下來的直欄裡還有各波一個直欄的（sex_w1、sex_w2…）：提醒一句
+#'
+#' 同一個開頭、結尾是 _w1、_t2、.wave3 這類、至少兩個波次的直欄才算。
+#' @param kept 留下來（不轉）的直欄名稱
+#' @return 一句提醒；沒有時 NULL
+#' @noRd
+reshape_kept_wave_note <- function(kept) {
+  pattern <- "^(.+)[_.]((w|t|wave|time)[0-9]{1,3})$"
+  hit <- kept[grepl(pattern, kept, ignore.case = TRUE)]
+  if (length(hit) < 2) return(NULL)
+  stems <- sub(pattern, "\\1", hit, ignore.case = TRUE)
+  n_waves <- tapply(hit, stems, length)
+  wide <- hit[stems %in% names(n_waves)[n_waves >= 2]]
+  if (length(wide) == 0) return(NULL)
+  paste0(
+    # 原文：留下來的直欄裡有  |  直欄還是各波一個直欄（ | 、 | …），轉換後每一個橫列都帶著它們。
+    "\u7559\u4e0b\u4f86\u7684\u76f4\u6b04\u88e1\u6709 ", kit_num(length(wide)), " \u76f4\u6b04\u9084\u662f\u5404\u6ce2\u4e00\u500b\u76f4\u6b04\uff08", paste(utils::head(wide, 4), collapse = "\u3001"),
+    if (length(wide) > 4) "\u2026", "\uff09\uff0c\u8f49\u63db\u5f8c\u6bcf\u4e00\u500b\u6a6b\u5217\u90fd\u5e36\u8457\u5b83\u5011\u3002",
+    # 原文：要每人每波一個橫列，請把它們也一起轉，或改用「直向波次疊加」。
+    "\u8981\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\uff0c\u8acb\u628a\u5b83\u5011\u4e5f\u4e00\u8d77\u8f49\uff0c\u6216\u6539\u7528\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\u3002"
   )
 }
 

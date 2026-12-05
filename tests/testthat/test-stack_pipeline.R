@@ -12,7 +12,7 @@ test_that("原檔已有 wave 欄時不覆蓋，改用 kit_wave", {
   out <- stack_waves(list(a, b), c("a", "b"), c("t1", "t2"))
   expect_equal(out$wave_col, "kit_wave")
   expect_equal(out$result$wave, c("orig", "orig"))
-  expect_equal(out$result$kit_wave, c("t1", "t2"))
+  expect_equal(out$result$kit_wave, c("t1", "t2"), ignore_attr = TRUE)
   expect_match(out$warnings, "kit_wave")
 })
 
@@ -51,7 +51,7 @@ test_that("資料裡有名為 w 的欄（例如權數）時，wave 欄仍是波�
   a <- tibble::tibble(id = 1:2, w = c(0.8, 1.2))
   b <- tibble::tibble(id = 3:4, w = c(1.1, 0.9))
   out <- stack_waves(list(a, b), c("a", "b"), c("t1", "t2"))
-  expect_equal(out$result$wave, c("t1", "t1", "t2", "t2"))
+  expect_equal(out$result$wave, c("t1", "t1", "t2", "t2"), ignore_attr = TRUE)
   expect_equal(out$result$w, c(0.8, 1.2, 1.1, 0.9))
   expect_length(out$warnings, 0)
 
@@ -59,7 +59,7 @@ test_that("資料裡有名為 w 的欄（例如權數）時，wave 欄仍是波�
   c1 <- tibble::tibble(id = 1, label = "x", w = 2)
   c2 <- tibble::tibble(id = 2)
   out2 <- stack_waves(list(c1, c2), c("a", "b"), c("t1", "t2"))
-  expect_equal(out2$result$wave, c("t1", "t2"))
+  expect_equal(out2$result$wave, c("t1", "t2"), ignore_attr = TRUE)
   expect_equal(out2$audit$checks$核對, c("符合", "符合", "符合"))
 })
 

@@ -96,7 +96,7 @@ mod_filter_ui <- function(id) {
         # 原文：後面的分頁使用篩選後的資料
         ns("use_downstream"), "\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599", value = TRUE, width = "100%"
       ),
-      result = TRUE
+      result = TRUE, next_step = TRUE
     ),
     filter_summary_ui(ns)
   )
@@ -151,8 +151,10 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     fid <- function(name, key) paste0(name, "_", key)
     cid <- function(n, name) paste0("c", n, "_", name)
 
+    processed_not_used <- shiny::reactive(kit_processed_not_used(working))
     output$source_note <- shiny::renderUI({
-      reshape_source_note_ui(length(files$keys()), working$source(), working$code_cells(), ns)
+      reshape_source_note_ui(length(files$keys()), working$source(), working$code_cells(), ns,
+                             processed = processed_not_used())
     })
 
     # 各檔資料，名稱是檔案代號
@@ -570,6 +572,47 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     result <- tab$result
     status <- tab$status
 
+    # 設定改了（例如補上數字、換了直欄）：舊的【停下來】已經不對了，清掉；還有問題時主要按鈕上面會說
+    shiny::observeEvent(specs(), {
+      if (identical(status()$state, "error")) status(kit_status())
+    }, ignoreInit = TRUE)
+
+    # 下一步：篩選是選用的，到橫向資料串接
+    output$next_step <- shiny::renderUI({
+      n <- length(files$keys())
+      if (n == 0) return(NULL)
+      res <- result()
+      text <- if (is.null(res)) {
+        # 原文：這一步是選用的：不需要篩選橫列或直欄，就直接到下一步。
+        "\u9019\u4e00\u6b65\u662f\u9078\u7528\u7684\uff1a\u4e0d\u9700\u8981\u7be9\u9078\u6a6b\u5217\u6216\u76f4\u6b04\uff0c\u5c31\u76f4\u63a5\u5230\u4e0b\u4e00\u6b65\u3002"
+      } else if (use_downstream()) {
+        # 原文：篩選好了，後面的分頁會用篩選後的資料。
+        "\u7be9\u9078\u597d\u4e86\uff0c\u5f8c\u9762\u7684\u5206\u9801\u6703\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002"
+      } else {
+        # 原文：篩選好了，但沒有勾選「後面的分頁使用篩選後的資料」，後面的分頁仍用篩選前的資料。
+        "\u7be9\u9078\u597d\u4e86\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u4ecd\u7528\u7be9\u9078\u524d\u7684\u8cc7\u6599\u3002"
+      }
+      if (n < 2) {
+        return(kit_next_step(shiny::tagList(
+          # 原文： 1 個檔案可以接著到 
+          text, " 1 \u500b\u6a94\u6848\u53ef\u4ee5\u63a5\u8457\u5230 ",
+          # 原文：kits 作答檔 |  或 
+          shiny::actionLink(ns("goto_kitsdata"), "kits \u4f5c\u7b54\u6a94"), " \u6216 ",
+          # 原文：長/寬格式轉換
+          shiny::actionLink(ns("goto_reshape"), "\u9577/\u5bec\u683c\u5f0f\u8f49\u63db"),
+          # 原文：；橫向資料串接要 2 個以上的檔案。
+          "\uff1b\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5\u8981 2 \u500b\u4ee5\u4e0a\u7684\u6a94\u6848\u3002"
+        )))
+      }
+      # 原文：下一步：橫向資料串接
+      kit_next_step(text, ns("go_next"), "\u4e0b\u4e00\u6b65\uff1a\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5")
+    })
+    if (!is.null(goto)) {
+      shiny::observeEvent(input$go_next, goto("join"))
+      shiny::observeEvent(input$goto_kitsdata, goto("kitsdata"))
+      shiny::observeEvent(input$goto_reshape, goto("reshape"))
+    }
+
     # 檔案全部移除：清掉結果與狀態
     shiny::observeEvent(files$keys(), {
       if (length(files$keys()) == 0 && !is.null(result())) {
@@ -633,28 +676,48 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       dims <- kit_dims(nrow(src$data), ncol(src$data))
       pending <- isTRUE(specs()[[src$key]]$active)
       n_codes <- leftover_code_cells(working)()
-      shiny::tagList(shiny::tags$p(
-        class = "kit-source-note",
-        if (src$filtered) {
-          # 原文：摘要用的是：上面篩選後的資料（ | ）。
-          paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u4e0a\u9762\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002")
-        } else if (pending) {
-          # 原文：摘要用的是：篩選前的資料（ | ）。這個檔案有篩選設定，按「執行篩選」後才會用篩選後的資料。
-          paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002\u9019\u500b\u6a94\u6848\u6709\u7be9\u9078\u8a2d\u5b9a\uff0c\u6309\u300c\u57f7\u884c\u7be9\u9078\u300d\u5f8c\u624d\u6703\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002")
-        } else {
-          # 原文：摘要用的是：篩選前的資料（ | ；這個檔案沒有篩選設定）。
-          paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff1b\u9019\u500b\u6a94\u6848\u6c92\u6709\u7be9\u9078\u8a2d\u5b9a\uff09\u3002")
-        }
-      ), if (n_codes > 0) {
-        kit_callout(
-          warn = TRUE,
-          # 原文：上傳的檔案裡有  |  格像遺漏值代碼（例如 9999），還沒處理。它們會被當成一般數字，算進平均數、標準差和最大值；請先
-          "\u4e0a\u50b3\u7684\u6a94\u6848\u88e1\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff09\uff0c\u9084\u6c92\u8655\u7406\u3002\u5b83\u5011\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\uff0c\u7b97\u9032\u5e73\u5747\u6578\u3001\u6a19\u6e96\u5dee\u548c\u6700\u5927\u503c\uff1b\u8acb\u5148",
-          # 原文：到「遺漏值處理」處理
-          shiny::actionLink(ns("goto_missing_2"), "\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u8655\u7406"),
-          # 原文：，再回來看摘要。
-          "\uff0c\u518d\u56de\u4f86\u770b\u6458\u8981\u3002"
+      head_text <- if (src$filtered) {
+        # 原文：摘要用的是：上面篩選後的資料（ | ）。
+        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u4e0a\u9762\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002")
+      } else if (pending) {
+        # 原文：摘要用的是：篩選前的資料（ | ）。這個檔案有篩選設定，按「執行篩選」後才會用篩選後的資料。
+        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff09\u3002\u9019\u500b\u6a94\u6848\u6709\u7be9\u9078\u8a2d\u5b9a\uff0c\u6309\u300c\u57f7\u884c\u7be9\u9078\u300d\u5f8c\u624d\u6703\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002")
+      } else {
+        # 原文：摘要用的是：篩選前的資料（ | ；這個檔案沒有篩選設定）。
+        paste0("\u6458\u8981\u7528\u7684\u662f\uff1a\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08", dims, "\uff1b\u9019\u500b\u6a94\u6848\u6c92\u6709\u7be9\u9078\u8a2d\u5b9a\uff09\u3002")
+      }
+      shiny::tagList(shiny::tags$p(class = "kit-source-note", head_text), if (n_codes > 0) {
+        found <- na_codes_found_text(
+          files$data(), keywords = parse_na_keywords(kit_na_label_keywords_default()),
+          hits = upload_code_hits(files)
         )
+        # 原文：（ | ） | （例如 9999）
+        what <- if (nzchar(found)) paste0("\uff08", found, "\uff09") else "\uff08\u4f8b\u5982 9999\uff09"
+        if (processed_not_used()) {
+          kit_callout(
+            warn = TRUE,
+            # 原文：這裡用的是原始資料，有  |  格像遺漏值代碼
+            "\u9019\u88e1\u7528\u7684\u662f\u539f\u59cb\u8cc7\u6599\uff0c\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc", what,
+            # 原文：，會被當成一般數字算進平均數。「遺漏值處理」已處理，但沒有勾選「後面的分頁使用處理後的資料」；請
+            "\uff0c\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\u7b97\u9032\u5e73\u5747\u6578\u3002\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff1b\u8acb",
+            # 原文：到「遺漏值處理」勾選
+            shiny::actionLink(ns("goto_missing_2"), "\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u52fe\u9078"),
+            # 原文：，再回來看摘要。
+            "\uff0c\u518d\u56de\u4f86\u770b\u6458\u8981\u3002"
+          )
+        } else {
+          kit_callout(
+            warn = TRUE,
+            # 原文：上傳的檔案裡有  |  格像遺漏值代碼
+            "\u4e0a\u50b3\u7684\u6a94\u6848\u88e1\u6709 ", kit_num(n_codes), " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc", what,
+            # 原文：，還沒處理。它們會被當成一般數字，算進平均數、標準差和最大值；請先
+            "\uff0c\u9084\u6c92\u8655\u7406\u3002\u5b83\u5011\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\uff0c\u7b97\u9032\u5e73\u5747\u6578\u3001\u6a19\u6e96\u5dee\u548c\u6700\u5927\u503c\uff1b\u8acb\u5148",
+            # 原文：到「遺漏值處理」處理
+            shiny::actionLink(ns("goto_missing_2"), "\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u8655\u7406"),
+            # 原文：，再回來看摘要。
+            "\uff0c\u518d\u56de\u4f86\u770b\u6458\u8981\u3002"
+          )
+        }
       })
     })
     sum_cols <- shiny::reactive(names(sum_src()$data) %||% character(0))
@@ -696,7 +759,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         tbl <- shiny::withProgress(message = "\u6b63\u5728\u8a08\u7b97\u6458\u8981\u2026", value = 0.3, {
           summary_table(src$data, groups, vars, input$sum_stats %||% character(0))
         })
-        list(table = tbl, filtered = src$filtered)
+        list(table = tbl, filtered = src$filtered, skipped = attr(tbl, "skipped"))
       }, error = function(e) e)
       if (inherits(out, "error")) {
         sum_res(NULL)
@@ -739,6 +802,10 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
             "\u756b\u9762\u4e0a\u56db\u6368\u4e94\u5165\u5230\u5c0f\u6578 3 \u4f4d\uff0c\u4e0b\u8f09\u7684\u6a94\u6848\u662f\u5b8c\u6574\u7684\u6578\u5b57\u3002"
           )
         ),
+        if (length(r$skipped) > 0) {
+          # 原文：這些直欄不是數字，沒有算： | 、 | 。
+          kit_callout(warn = TRUE, paste0("\u9019\u4e9b\u76f4\u6b04\u4e0d\u662f\u6578\u5b57\uff0c\u6c92\u6709\u7b97\uff1a", paste(r$skipped, collapse = "\u3001"), "\u3002"))
+        },
         shiny::tags$div(class = "kit-table-scroll", shiny::tableOutput(ns("sum_table"))),
         shiny::tags$div(
           class = "kit-downloads",
@@ -769,6 +836,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     summary_code_now <- function(f, in_place) {
       src <- sum_src()
       vars <- setdiff(input$sum_vars %||% character(0), input$sum_groups %||% character(0))
+      if (!is.null(src$data)) vars <- intersect(vars, summary_numeric_cols(src$data))
       if (is.null(src) || length(vars) == 0) return(NULL)
       pos <- match(src$key, files$keys())
       groups <- input$sum_groups %||% character(0)
@@ -793,6 +861,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       data = shiny::reactive(if (use_filtered()) result()$data else working$data()),
       source = working$source,
       code_cells = working$code_cells,
+      processed = working$processed,
       filtered = use_filtered,
       # "stale"：篩選的設定或資料改了、舊結果已清除（後面的分頁用沒篩選的資料並提醒）
       filter_state = shiny::reactive({

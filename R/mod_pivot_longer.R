@@ -291,14 +291,15 @@ mod_pivot_longer_server <- function(id, data, fixed = list()) {
         key <- paste(split(), info$n)
         keep <- identical(key, last_parts)
         last_parts <<- key
-        defaults <- pivot_part_default_names(info$digit)
+        defaults <- pivot_part_default_names(info$digit, info$parts)
         examples <- purrr::map_chr(seq_len(info$n), function(i) info$parts[[1]][i])
         boxes <- purrr::map(seq_len(info$n), function(i) {
           id <- paste0("part_", i)
           now <- if (keep) shiny::isolate(input[[id]])
           shiny::textInput(
-            # 原文：第  |  段放到哪一個直欄（例如  | ）
-            ns(id), paste0("\u7b2c ", i, " \u6bb5\u653e\u5230\u54ea\u4e00\u500b\u76f4\u6b04\uff08\u4f8b\u5982 ", examples[i], "\uff09"),
+            # 例子是這一段的值（emo1），要填的是直欄名稱（item、wave），兩個分開寫
+            # 原文：第  |  段（像  | ）放到哪一個直欄？填直欄名稱，例如 item、wave
+            ns(id), paste0("\u7b2c ", i, " \u6bb5\uff08\u50cf ", examples[i], "\uff09\u653e\u5230\u54ea\u4e00\u500b\u76f4\u6b04\uff1f\u586b\u76f4\u6b04\u540d\u7a31\uff0c\u4f8b\u5982 item\u3001wave"),
             value = now %||% defaults[i]
           )
         })
@@ -325,7 +326,7 @@ mod_pivot_longer_server <- function(id, data, fixed = list()) {
         names_to <- pivot_names_to_typed(typed("names_to"))
         numeric <- pivot_middles_numeric(m$middles)
       } else {
-        defaults <- pivot_part_default_names(info$digit)
+        defaults <- pivot_part_default_names(info$digit, info$parts)
         names_to <- purrr::map_chr(seq_len(info$n), function(i) {
           typed(paste0("part_", i)) %||% defaults[i]
         })

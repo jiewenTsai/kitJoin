@@ -339,8 +339,8 @@ mod_upload_server <- function(id, goto) {
     })
     output$status <- shiny::renderUI(kit_status_ui(status()))
 
-    # 最下面的「下一步」：資料裡有遺漏值代碼時建議先到 ②；2 個以上的檔案時到 ③；
-    # 下面列出每一頁適合做什麼
+    # 最下面的「下一步」：資料裡有遺漏值代碼、還沒處理時建議先到 ②；2 個以上的檔案時到 ③。
+    # 只列最可能用到的兩項，其他的收在「其他用途」裡
     has_codes <- shiny::reactive({
       count_code_cells(
         purrr::map(records(), "data"),
@@ -348,63 +348,73 @@ mod_upload_server <- function(id, goto) {
         hits = purrr::map(records(), "code_hits")
       ) > 0
     })
+    # ② 已處理、後面的分頁用處理後的資料：② 比這一頁晚建立，放在 session$userData（mod_missing_server()）
+    missing_done <- shiny::reactive({
+      src <- session$userData$kit_missing_source
+      is.function(src) && identical(src(), "na")
+    })
+    need_missing <- shiny::reactive(has_codes() && !missing_done())
     next_target <- shiny::reactive({
       n <- length(records())
-      if (n == 0) NULL else if (has_codes()) "missing" else if (n >= 2) "join"
+      if (n == 0) NULL else if (need_missing()) "missing" else if (n >= 2) "join"
     })
     output$next_step <- shiny::renderUI({
       n <- length(records())
       if (n == 0) return(NULL)
       link <- function(id, text) shiny::actionLink(ns(id), text)
-      uses <- if (n == 1) {
-        shiny::tagList(
-          # 原文：已加入 1 個檔案。可以用：
-          shiny::tags$strong("\u5df2\u52a0\u5165 1 \u500b\u6a94\u6848\u3002\u53ef\u4ee5\u7528\uff1a"),
-          shiny::tags$ul(
-            # 原文：只改遺漏值代碼 → 到  | 遺漏值處理
-            shiny::tags$li("\u53ea\u6539\u907a\u6f0f\u503c\u4ee3\u78bc \u2192 \u5230 ", link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"),
-                           # 原文：，處理後直接下載
-                           "\uff0c\u8655\u7406\u5f8c\u76f4\u63a5\u4e0b\u8f09"),
-            # 原文：要做 kits 或 kitsUI 的作答檔 → 到 
-            shiny::tags$li("\u8981\u505a kits \u6216 kitsUI \u7684\u4f5c\u7b54\u6a94 \u2192 \u5230 ",
-                           # 原文：kits 作答檔
-                           link("goto_kitsdata", "kits \u4f5c\u7b54\u6a94")),
-            # 原文：要長轉寬或寬轉長 → 到  | 長/寬格式轉換
-            shiny::tags$li("\u8981\u9577\u8f49\u5bec\u6216\u5bec\u8f49\u9577 \u2192 \u5230 ", link("goto_reshape", "\u9577/\u5bec\u683c\u5f0f\u8f49\u63db"))
-          ),
-          # 原文：橫向資料串接、直向波次疊加與流失樣本需要至少 2 個波次的檔案。
-          "\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5\u3001\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u8207\u6d41\u5931\u6a23\u672c\u9700\u8981\u81f3\u5c11 2 \u500b\u6ce2\u6b21\u7684\u6a94\u6848\u3002"
-        )
+      item <- list(
+        missing = if (need_missing()) shiny::tags$li(
+          # 原文：資料中有遺漏值代碼（ | ）→ 建議先到 
+          "\u8cc7\u6599\u4e2d\u6709\u907a\u6f0f\u503c\u4ee3\u78bc\uff08", found_codes_text(), "\uff09\u2192 \u5efa\u8b70\u5148\u5230 ",
+          # 原文：遺漏值處理 | ，不處理的話它們會被當成一般數字，算進平均數和下載的檔案
+          link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), "\uff0c\u4e0d\u8655\u7406\u7684\u8a71\u5b83\u5011\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\uff0c\u7b97\u9032\u5e73\u5747\u6578\u548c\u4e0b\u8f09\u7684\u6a94\u6848"
+        ),
+        missing_done = shiny::tags$li(
+          # 原文：遺漏值代碼已在  | 遺漏值處理 |  處理好，後面的分頁會用處理後的資料
+          "\u907a\u6f0f\u503c\u4ee3\u78bc\u5df2\u5728 ", link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), " \u8655\u7406\u597d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u6703\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599"
+        ),
+        missing_one = shiny::tags$li(
+          # 原文：只改遺漏值代碼 → 到  | 遺漏值處理 | ，處理後直接下載
+          "\u53ea\u6539\u907a\u6f0f\u503c\u4ee3\u78bc \u2192 \u5230 ", link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), "\uff0c\u8655\u7406\u5f8c\u76f4\u63a5\u4e0b\u8f09"
+        ),
+        # 原文：要「每人一個橫列、各波變項並排」→ 到  | 橫向資料串接
+        join = shiny::tags$li("\u8981\u300c\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\u3001\u5404\u6ce2\u8b8a\u9805\u4e26\u6392\u300d\u2192 \u5230 ", link("goto_join", "\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5")),
+        # 原文：要「每人每波一個橫列」→ 到  | 直向波次疊加
+        stack = shiny::tags$li("\u8981\u300c\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\u300d\u2192 \u5230 ", link("goto_stack", "\u76f4\u5411\u6ce2\u6b21\u758a\u52a0")),
+        # 原文：只要部分橫列或直欄、看各組平均數 → 到  | 篩選與摘要
+        filter = shiny::tags$li("\u53ea\u8981\u90e8\u5206\u6a6b\u5217\u6216\u76f4\u6b04\u3001\u770b\u5404\u7d44\u5e73\u5747\u6578 \u2192 \u5230 ", link("goto_filter", "\u7be9\u9078\u8207\u6458\u8981")),
+        # 原文：要標記誰在後期沒有繼續參加 → 到  | 流失樣本
+        attrition = shiny::tags$li("\u8981\u6a19\u8a18\u8ab0\u5728\u5f8c\u671f\u6c92\u6709\u7e7c\u7e8c\u53c3\u52a0 \u2192 \u5230 ", link("goto_attrition", "\u6d41\u5931\u6a23\u672c")),
+        # 原文：要做 kits 或 kitsUI 的作答檔 → 到  | kits 作答檔
+        kitsdata = shiny::tags$li("\u8981\u505a kits \u6216 kitsUI \u7684\u4f5c\u7b54\u6a94 \u2192 \u5230 ", link("goto_kitsdata", "kits \u4f5c\u7b54\u6a94")),
+        # 原文：要長轉寬或寬轉長 → 到  | 長/寬格式轉換
+        reshape = shiny::tags$li("\u8981\u9577\u8f49\u5bec\u6216\u5bec\u8f49\u9577 \u2192 \u5230 ", link("goto_reshape", "\u9577/\u5bec\u683c\u5f0f\u8f49\u63db"))
+      )
+      main <- if (n == 1) {
+        c(if (need_missing()) "missing" else if (missing_done()) "missing_done" else "missing_one",
+          "kitsdata")
       } else {
-        shiny::tagList(
-          # 原文：接下來可以：
-          shiny::tags$strong("\u63a5\u4e0b\u4f86\u53ef\u4ee5\uff1a"),
-          shiny::tags$ul(
-            if (has_codes()) {
-              shiny::tags$li(
-                # 原文：資料中有遺漏值代碼（例如 9999，或數值標籤寫著「遺漏值」的值）→ 建議先到 
-                "\u8cc7\u6599\u4e2d\u6709\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff0c\u6216\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u7684\u503c\uff09\u2192 \u5efa\u8b70\u5148\u5230 ",
-                # 原文：遺漏值處理 | ，不處理的話它們會被當成一般數字，算進平均數和下載的檔案
-                link("goto_missing", "\u907a\u6f0f\u503c\u8655\u7406"), "\uff0c\u4e0d\u8655\u7406\u7684\u8a71\u5b83\u5011\u6703\u88ab\u7576\u6210\u4e00\u822c\u6578\u5b57\uff0c\u7b97\u9032\u5e73\u5747\u6578\u548c\u4e0b\u8f09\u7684\u6a94\u6848"
-              )
-            },
-            # 原文：要「每人一個橫列、各波變項並排」→ 到  | 橫向資料串接
-            shiny::tags$li("\u8981\u300c\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\u3001\u5404\u6ce2\u8b8a\u9805\u4e26\u6392\u300d\u2192 \u5230 ", link("goto_join", "\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5")),
-            # 原文：要「每人每波一個橫列」→ 到  | 直向波次疊加
-            shiny::tags$li("\u8981\u300c\u6bcf\u4eba\u6bcf\u6ce2\u4e00\u500b\u6a6b\u5217\u300d\u2192 \u5230 ", link("goto_stack", "\u76f4\u5411\u6ce2\u6b21\u758a\u52a0")),
-            # 原文：要標記誰在後期沒有繼續參加 → 到  | 流失樣本
-            shiny::tags$li("\u8981\u6a19\u8a18\u8ab0\u5728\u5f8c\u671f\u6c92\u6709\u7e7c\u7e8c\u53c3\u52a0 \u2192 \u5230 ", link("goto_attrition", "\u6d41\u5931\u6a23\u672c")),
-            # 原文：要做 kits 或 kitsUI 的作答檔 → 到  | kits 作答檔
-            shiny::tags$li("\u8981\u505a kits \u6216 kitsUI \u7684\u4f5c\u7b54\u6a94 \u2192 \u5230 ", link("goto_kitsdata", "kits \u4f5c\u7b54\u6a94")),
-            # 原文：要長轉寬或寬轉長 → 到  | 長/寬格式轉換
-            shiny::tags$li("\u8981\u9577\u8f49\u5bec\u6216\u5bec\u8f49\u9577 \u2192 \u5230 ", link("goto_reshape", "\u9577/\u5bec\u683c\u5f0f\u8f49\u63db"))
-          )
-        )
+        c(if (need_missing()) "missing" else if (missing_done()) "missing_done", "join",
+          if (!need_missing() && !missing_done()) "stack")
       }
-      if (n == 1 && has_codes()) {
-        # 原文： 資料中有遺漏值代碼，建議先到「遺漏值處理」。
-        uses <- shiny::tagList(uses, " \u8cc7\u6599\u4e2d\u6709\u907a\u6f0f\u503c\u4ee3\u78bc\uff0c\u5efa\u8b70\u5148\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u3002")
+      others <- if (n == 1) {
+        c("reshape", "filter")
+      } else {
+        setdiff(c("stack", "filter", "attrition", "kitsdata", "reshape"), main)
       }
+      uses <- shiny::tagList(
+        # 原文：已加入 1 個檔案。可以用： | 接下來可以：
+        shiny::tags$strong(if (n == 1) "\u5df2\u52a0\u5165 1 \u500b\u6a94\u6848\u3002\u53ef\u4ee5\u7528\uff1a" else "\u63a5\u4e0b\u4f86\u53ef\u4ee5\uff1a"),
+        shiny::tags$ul(unname(item[main])),
+        shiny::tags$details(
+          class = "kit-example",
+          # 原文：其他用途
+          shiny::tags$summary("\u5176\u4ed6\u7528\u9014"),
+          shiny::tags$ul(unname(item[others]))
+        ),
+        # 原文：橫向資料串接、直向波次疊加與流失樣本需要至少 2 個波次的檔案。
+        if (n == 1) "\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5\u3001\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u8207\u6d41\u5931\u6a23\u672c\u9700\u8981\u81f3\u5c11 2 \u500b\u6ce2\u6b21\u7684\u6a94\u6848\u3002"
+      )
       target <- next_target()
       kit_next_step(
         text = uses,
@@ -415,11 +425,20 @@ mod_upload_server <- function(id, goto) {
                        join = "\u4e0b\u4e00\u6b65\uff1a\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5", NULL)
       )
     })
+    # 資料裡找到的遺漏值代碼（「8888 不適用、9999 未填答」）；找不到時用 9999 當例子
+    found_codes_text <- function() {
+      found <- na_codes_found_text(
+        purrr::map(records(), "data"),
+        hits = purrr::map(records(), "code_hits")
+      )
+      # 原文：例如  | 例如 9999，或數值標籤寫著「遺漏值」的值
+      if (nzchar(found)) paste0("\u4f8b\u5982 ", found) else "\u4f8b\u5982 9999\uff0c\u6216\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u7684\u503c"
+    }
     shiny::observeEvent(input$go_next, {
       target <- next_target()
       if (!is.null(target)) goto(target)
     })
-    for (tab in c("missing", "join", "stack", "attrition", "kitsdata", "reshape")) {
+    for (tab in c("missing", "filter", "join", "stack", "attrition", "kitsdata", "reshape")) {
       local({
         target <- tab
         shiny::observeEvent(input[[paste0("goto_", target)]], goto(target))

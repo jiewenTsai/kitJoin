@@ -233,6 +233,58 @@ count_code_cells <- function(
   }))
 }
 
+#' 資料裡找到的遺漏值代碼（不含 ID 欄）：「8888 不適用、9999 未填答」
+#'
+#' 預設代碼裡資料真的有的值，加上數值標籤標成遺漏的值（有標籤時附上標籤）。給提醒的文字用，
+#' 不用 7777、9999 這種固定的例子。
+#' @param hits code_hits_by_col() 的結果（dfs 是原始上傳的資料時才給）
+#' @param max 最多列幾個
+#' @return 文字；沒有找到時 ""
+#' @noRd
+na_codes_found_text <- function(
+    dfs,
+    keywords = parse_na_keywords(kit_na_label_keywords_default()),
+    hits = NULL,
+    max = 4L) {
+  codes <- parse_na_codes(kit_na_codes_default())$codes
+  use_hits <- !is.null(hits) && length(hits) == length(dfs)
+  found <- numeric(0)
+  labels <- character(0)
+  memo <- new.env(parent = emptyenv())
+  for (i in seq_along(dfs)) {
+    df <- dfs[[i]]
+    cols <- setdiff(names(df), guess_id_cols(names(df)))
+    pre <- if (use_hits) hits[[i]] else code_hits_by_col(df[cols], codes)
+    rows <- intersect(cols, rownames(pre$counts))
+    if (length(rows) > 0) {
+      n <- colSums(pre$counts[rows, , drop = FALSE])
+      found <- union(found, pre$codes[n > 0])
+    }
+    if (length(keywords) == 0) next
+    for (col in cols) {
+      lab <- attr(df[[col]], "labels", exact = TRUE)
+      if (length(lab) == 0) next
+      key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
+      if (exists(key, envir = memo, inherits = FALSE)) next
+      assign(key, TRUE, envir = memo)
+      by_label <- label_na_codes_of(df[[col]], keywords)
+      if (!is.numeric(by_label)) next
+      found <- union(found, unname(by_label))
+      new <- setdiff(as.character(unname(by_label)), names(labels))
+      labels[new] <- names(by_label)[match(new, as.character(unname(by_label)))]
+    }
+  }
+  if (length(found) == 0) return("")
+  found <- sort(found)
+  shown <- utils::head(found, max)
+  text <- vapply(shown, function(v) {
+    lab <- labels[as.character(v)]
+    if (is.na(lab)) num_to_text(v) else paste(num_to_text(v), trimws(lab))
+  }, character(1))
+  # 原文：、 | …
+  paste0(paste(text, collapse = "\u3001"), if (length(found) > max) "\u2026" else "")
+}
+
 #' 上傳頁讀檔時算好的遺漏值代碼格數；files 沒有提供時（測試用的假 files）NULL
 #' @noRd
 upload_code_hits <- function(files) {
@@ -343,6 +395,12 @@ parse_na_codes_by_col <- function(text, cols = NULL) {
   map <- list()
   invalid <- character(0)
   for (line in lines) {
+    # 沒有冒號（例如「emo1 9999」）：不能當成「直欄 emo1 9999 不處理」，算格式不對
+    # 原文：[:：=\t]
+    if (!grepl("[:\uff1a=\t]", line, perl = TRUE)) {
+      invalid <- c(invalid, line)
+      next
+    }
     # 原文：[:：=\t]
     parts <- strsplit(line, "[:\uff1a=\t]", perl = TRUE)[[1]]
     if (length(parts) < 1 || length(parts) > 2) {

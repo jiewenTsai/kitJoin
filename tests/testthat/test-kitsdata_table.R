@@ -169,8 +169,8 @@ test_that("第 3 步：遺漏值代碼要決定；「它們是真的分數」之
   # 性別、wave_m、age_m 的代碼也算格數
   expect_match(kits_step3_checks(s, side_cells = 2)$codes$title, "（共 3 格）")
   ch <- kits_step3_checks(s, ack = list(codes = 1))
-  expect_equal(kt_state(ch, "codes"), "ok")
-  expect_equal(ch$codes$title, "1 直欄的 9999 照原樣當成分數（你選的）")
+  expect_equal(kt_state(ch, "codes"), "note")
+  expect_equal(ch$codes$title, "你選了照原樣：1 直欄的 9999 當成分數")
   expect_equal(kt_state(kits_step3_checks(s, side_cells = 1, ack = list(codes = 1)), "codes"),
                "todo")
   # 沒有代碼；用過「遺漏值處理」
@@ -188,8 +188,8 @@ test_that("第 3 步：都從 1 開始時建議減 1；「不用改」「已經�
   expect_equal(ch$shift$title, "2 直欄的分數都從 1 開始")
   expect_equal(ch$shift$text, "kits 要從 0 開始。全部減 1 之後是 0–2。")
   ch <- kits_step3_checks(s, ack = list(shift = 1))
-  expect_equal(kt_state(ch, "shift"), "ok")
-  expect_equal(ch$shift$title, "分數從 1 開始，不改（你選的）")
+  expect_equal(kt_state(ch, "shift"), "note")
+  expect_equal(ch$shift$title, "分數從 1 開始，你選了不改")
   shifted <- kits_bulk_shift(s, s$column, -1)
   ch <- kits_step3_checks(shifted, ack = list(shifted = 1))
   expect_equal(kt_state(ch, "shift"), "ok")
@@ -245,7 +245,7 @@ test_that("第 3 步：反向題（用了題目表時才列）；收起來的一
 
   ch <- kits_step3_checks(kt_check_settings(), ack = list(codes = 1, shift = 1))
   expect_equal(kits_step3_summary(ch),
-               "1 直欄的 9999 照原樣當成分數（你選的） · 分數從 1 開始，不改（你選的） · 每一題都有領域")
+               "你選了照原樣：1 直欄的 9999 當成分數 · 分數從 1 開始，你選了不改 · 每一題都有領域")
   expect_equal(kits_step3_summary(kits_step3_checks(kt_check_settings())), "每一題都有領域")
   expect_equal(kits_step3_summary(list()), "都沒問題")
 })

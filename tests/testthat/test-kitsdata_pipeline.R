@@ -85,7 +85,7 @@ test_that("沒有波次標籤欄時，visit_id 改用 wave_m，並說明", {
   dfs <- purrr::map(sim_dfs(), function(df) dplyr::select(df, -"wave"))
   out <- kits_build(dfs, c("a.csv", "b.csv"), sim_spec(dfs))
   expect_true("M03_K1_3" %in% kits_long_of(out)$visit_id)
-  expect_match(out$notes[1], "wave_m")
+  expect_match(out$notes[1], "會長這樣：M03_K1_3（世代_孩子編號_時間點）", fixed = TRUE)
 })
 
 test_that("世代空白、欄位沒決定、沒對應 wave_m 時不轉換", {
