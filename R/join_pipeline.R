@@ -104,6 +104,18 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   # ID 組合對不上（id 相同、sex 不同）：「沒有納入」的人其實在第一個檔案，只是 ID 組合不一樣
   id_mismatch <- !is.null(extra)
   summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch)
+  # 全樣本：ID 組合對不上的同一個人（第一欄相同）會分成好幾個橫列，說出有幾人
+  n_split <- if (id_mismatch) extra_key_split_count(result, extra$first) else 0L
+  split_warning <- if (n_split > 0) {
+    paste0(
+      # 原文：有  |  人（同一個  | ）在結果中出現不只一個橫列：
+      "\u6709 ", kit_num(n_split), " \u4eba\uff08\u540c\u4e00\u500b ", extra$first, "\uff09\u5728\u7d50\u679c\u4e2d\u51fa\u73fe\u4e0d\u53ea\u4e00\u500b\u6a6b\u5217\uff1a",
+      # 原文：他們在各檔案的  | 、
+      "\u4ed6\u5011\u5728\u5404\u6a94\u6848\u7684 ", paste(setdiff(by_vars, extra$first), collapse = "\u3001"),
+      # 原文： 不一樣，被當成不同的人。請只選  |  當 ID 再執行一次。
+      " \u4e0d\u4e00\u6a23\uff0c\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u8acb\u53ea\u9078 ", extra$first, " \u7576 ID \u518d\u57f7\u884c\u4e00\u6b21\u3002"
+    )
+  }
   # 核對（逐步合併的欄數）照加後綴的結果算；不分波次的欄位最後才合成一欄
   if (length(constant_cols) > 0) {
     merged <- merge_constant_cols(result, constant_cols, join_suffix(wave_labels), by_vars)
@@ -117,7 +129,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     audit = join_audit_tables(stats, steps, names_shown, method),
     summary = summary,
     people = join_people_table(stats, names_shown, method, id_mismatch),
-    warnings = c(if (id_mismatch) extra_key_warning_text(extra), dup_key_warnings(stats, names_shown), warnings),
+    warnings = c(if (id_mismatch) extra_key_warning_text(extra), split_warning, dup_key_warnings(stats, names_shown), warnings),
     notes = notes
   )
 }
@@ -1012,17 +1024,30 @@ extra_key_warning <- function(dfs, by_vars) {
 extra_key_warning_text <- function(info) {
   # 原文：＋
   all_text <- paste(info$by_vars, collapse = "\uff0b")
+  rest <- setdiff(info$by_vars, info$first)
   # 原文：、
-  rest_text <- paste(setdiff(info$by_vars, info$first), collapse = "\u3001")
+  rest_text <- paste(rest, collapse = "\u3001")
   first <- info$first
+  # 只多選一欄時直接說欄名（sex）；多選好幾欄時說「這幾欄」
+  # 原文：這幾欄
+  keep_text <- if (length(rest) == 1) paste0(rest_text, " ") else "\u9019\u5e7e\u6b04"
   paste0(
-    # 原文：ID 選了  | 。只用  |  就能分辨每個人，但其他幾欄在各檔案的值不完全一樣：只用 
-    "ID \u9078\u4e86 ", all_text, "\u3002\u53ea\u7528 ", first, " \u5c31\u80fd\u5206\u8fa8\u6bcf\u500b\u4eba\uff0c\u4f46\u5176\u4ed6\u5e7e\u6b04\u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u5b8c\u5168\u4e00\u6a23\uff1a\u53ea\u7528 ", first,
-    # 原文： 時有  |  人每個檔案都有，加上其他欄後只剩 
-    " \u6642\u6709 ", kit_num(info$n_one), " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a\u5176\u4ed6\u6b04\u5f8c\u53ea\u5269 ", kit_num(info$n_all),
-    # 原文： 人，其他人會被當成不同的人。如果  |  不是 ID 的一部分，請只選  | ，把它們留在資料裡。
-    " \u4eba\uff0c\u5176\u4ed6\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c ", rest_text, " \u4e0d\u662f ID \u7684\u4e00\u90e8\u5206\uff0c\u8acb\u53ea\u9078 ", first, "\uff0c\u628a\u5b83\u5011\u7559\u5728\u8cc7\u6599\u88e1\u3002"
+    # 原文：ID 選了  | 。只用  |  就能分辨每個人，但  |  在各檔案的值不完全一樣：只用 
+    "ID \u9078\u4e86 ", all_text, "\u3002\u53ea\u7528 ", first, " \u5c31\u80fd\u5206\u8fa8\u6bcf\u500b\u4eba\uff0c\u4f46 ", rest_text, " \u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u5b8c\u5168\u4e00\u6a23\uff1a\u53ea\u7528 ", first,
+    # 原文： 時有  |  人每個檔案都有，加上  |  後只剩 
+    " \u6642\u6709 ", kit_num(info$n_one), " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a ", rest_text, " \u5f8c\u53ea\u5269 ", kit_num(info$n_all),
+    # 原文： 人，其他人會被當成不同的人。如果  |  不是 ID 的一部分，請只選  | ， | 會照樣留在資料裡。
+    " \u4eba\uff0c\u5176\u4ed6\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c ", rest_text, " \u4e0d\u662f ID \u7684\u4e00\u90e8\u5206\uff0c\u8acb\u53ea\u9078 ", first, "\uff0c", keep_text, "\u6703\u7167\u6a23\u7559\u5728\u8cc7\u6599\u88e1\u3002"
   )
+}
+
+#' ID 組合對不上時，全樣本結果裡同一個人（第一欄的值相同）分成好幾個橫列的人數
+#' @noRd
+extra_key_split_count <- function(result, first) {
+  if (is.null(first) || !first %in% names(result)) return(0L)
+  k <- key_strings(result, first)
+  k <- k[!is.na(k)]
+  as.integer(sum(table(k) > 1))
 }
 
 extra_key_stop_text <- function(info) {

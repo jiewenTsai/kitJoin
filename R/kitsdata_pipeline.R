@@ -23,8 +23,8 @@ KITS_COLUMNS <- tibble::tribble(
   "wave_m", "d", TRUE, "map",
   # 原文：時間點（波次）的數字，例如 1、2、3（波次序號）或 3、6、12（月齡）；單位在第 1 步選。
   "\u6642\u9593\u9ede\uff08\u6ce2\u6b21\uff09\u7684\u6578\u5b57\uff0c\u4f8b\u5982 1\u30012\u30013\uff08\u6ce2\u6b21\u5e8f\u865f\uff09\u6216 3\u30016\u300112\uff08\u6708\u9f61\uff09\uff1b\u55ae\u4f4d\u5728\u7b2c 1 \u6b65\u9078\u3002",
-  # 原文：實際月齡。題目表的通過年齡要用它。
-  "age_m", "d", FALSE, "map", "\u5be6\u969b\u6708\u9f61\u3002\u984c\u76ee\u8868\u7684\u901a\u904e\u5e74\u9f61\u8981\u7528\u5b83\u3002",
+  # 原文：實際月齡。算題目表的通過年齡（一半孩子會通過這一題的年齡）要用它。
+  "age_m", "d", FALSE, "map", "\u5be6\u969b\u6708\u9f61\u3002\u7b97\u984c\u76ee\u8868\u7684\u901a\u904e\u5e74\u9f61\uff08\u4e00\u534a\u5b69\u5b50\u6703\u901a\u904e\u9019\u4e00\u984c\u7684\u5e74\u9f61\uff09\u8981\u7528\u5b83\u3002",
   # 原文：題號，例如 lana01（題目直欄的直欄名稱）。
   "item_id", "c", TRUE, "items", "\u984c\u865f\uff0c\u4f8b\u5982 lana01\uff08\u984c\u76ee\u76f4\u6b04\u7684\u76f4\u6b04\u540d\u7a31\uff09\u3002",
   # 原文：得分：0、1、2…（題目直欄的值；沒有作答的題不放）。
@@ -1933,8 +1933,8 @@ kits_wide_checks <- function(prep, spec) {
     problems <- c(problems, paste0(
       # 原文：同一列次同一題有好幾橫列： |  橫列的寬資料的 visit_id 重複（例如 
       "\u540c\u4e00\u5217\u6b21\u540c\u4e00\u984c\u6709\u597d\u5e7e\u6a6b\u5217\uff1a", sum(twice), " \u6a6b\u5217\u7684\u5bec\u8cc7\u6599\u7684 visit_id \u91cd\u8907\uff08\u4f8b\u5982 ",
-      # 原文：）。原檔可能有重複的孩子，或 visit_id 沒有分開不同波次。
-      ok$visit_id[which(twice)[1]], "\uff09\u3002\u539f\u6a94\u53ef\u80fd\u6709\u91cd\u8907\u7684\u5b69\u5b50\uff0c\u6216 visit_id \u6c92\u6709\u5206\u958b\u4e0d\u540c\u6ce2\u6b21\u3002"
+      # 原文：）。常見原因：第 1 步的孩子編號選到不是編號的直欄（例如性別），或不同檔案填了同一個波次。請回第 1 步檢查孩子編號和波次。
+      ok$visit_id[which(twice)[1]], "\uff09\u3002\u5e38\u898b\u539f\u56e0\uff1a\u7b2c 1 \u6b65\u7684\u5b69\u5b50\u7de8\u865f\u9078\u5230\u4e0d\u662f\u7de8\u865f\u7684\u76f4\u6b04\uff08\u4f8b\u5982\u6027\u5225\uff09\uff0c\u6216\u4e0d\u540c\u6a94\u6848\u586b\u4e86\u540c\u4e00\u500b\u6ce2\u6b21\u3002\u8acb\u56de\u7b2c 1 \u6b65\u6aa2\u67e5\u5b69\u5b50\u7de8\u865f\u548c\u6ce2\u6b21\u3002"
     ))
     cross <- dplyr::distinct(ok, .data$visit_id, .data$cohort)
     dup_c <- unique(cross$visit_id[duplicated(cross$visit_id)])
@@ -1949,8 +1949,8 @@ kits_wide_checks <- function(prep, spec) {
       problems <- c(problems, paste0(
         # 原文：同一個列次（例如  | ）的孩子直欄（subj_id、sex、wave_m、age_m）不一致。
         "\u540c\u4e00\u500b\u5217\u6b21\uff08\u4f8b\u5982 ", v, "\uff09\u7684\u5b69\u5b50\u76f4\u6b04\uff08subj_id\u3001sex\u3001wave_m\u3001age_m\uff09\u4e0d\u4e00\u81f4\u3002",
-        # 原文：請確認原檔沒有重複的孩子。
-        "\u8acb\u78ba\u8a8d\u539f\u6a94\u6c92\u6709\u91cd\u8907\u7684\u5b69\u5b50\u3002"
+        # 原文：請回第 1 步檢查孩子編號和波次；都對的話，再確認原檔沒有重複的孩子。
+        "\u8acb\u56de\u7b2c 1 \u6b65\u6aa2\u67e5\u5b69\u5b50\u7de8\u865f\u548c\u6ce2\u6b21\uff1b\u90fd\u5c0d\u7684\u8a71\uff0c\u518d\u78ba\u8a8d\u539f\u6a94\u6c92\u6709\u91cd\u8907\u7684\u5b69\u5b50\u3002"
       ))
     }
   }
@@ -2087,8 +2087,8 @@ kits_score_warnings <- function(stats, persons, spec) {
   # age_m 有對應、只是部分缺：提醒；完全沒有 age_m（例如不是 KIT 的資料）不用提醒
   n_age <- length(unique(persons$visit_id[is.na(persons$age_m)]))
   if (n_age > 0 && any(!is.na(persons$age_m))) {
-    # 原文： 個列次沒有 age_m（題目表的通過年齡要用它）。
-    out <- c(out, paste0(n_age, " \u500b\u5217\u6b21\u6c92\u6709 age_m\uff08\u984c\u76ee\u8868\u7684\u901a\u904e\u5e74\u9f61\u8981\u7528\u5b83\uff09\u3002"))
+    # 原文： 個列次沒有 age_m（算題目表的通過年齡要用它，也就是一半孩子會通過這一題的年齡）。
+    out <- c(out, paste0(n_age, " \u500b\u5217\u6b21\u6c92\u6709 age_m\uff08\u7b97\u984c\u76ee\u8868\u7684\u901a\u904e\u5e74\u9f61\u8981\u7528\u5b83\uff0c\u4e5f\u5c31\u662f\u4e00\u534a\u5b69\u5b50\u6703\u901a\u904e\u9019\u4e00\u984c\u7684\u5e74\u9f61\uff09\u3002"))
   }
   out
 }

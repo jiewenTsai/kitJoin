@@ -110,6 +110,13 @@ kit_server <- function(input, output, session) {
     "\u6d41\u5931\u6a23\u672c" = attrition, "kits \u4f5c\u7b54\u6a94" = kitsdata, "\u9577/\u5bec\u683c\u5f0f\u8f49\u63db" = reshape
   ))
 
+  # 各頁的狀態：下載區沒有結果時，上次執行停下來了要說「停下來了」（kit_download_server()）
+  session$userData$kit_tab_state_fns <- list(
+    missing = working$state, filter = prepared$state, join = join$state,
+    stack = stack$state, attrition = attrition$state, kitsdata = kitsdata$state,
+    reshape = reshape$state, convert = convert$state
+  )
+
   tab_states <- shiny::reactive(kitjoin_tab_states(
     n_files = length(files$keys()),
     states = list(

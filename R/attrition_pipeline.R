@@ -115,6 +115,15 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   more_later <- length(base_ok) > 0 && n_lost == 0 &&
     n_follow_unique - n_base_unique >= max(1, 0.05 * n_base_unique)
 
+  # ID 多選了直欄（id＋sex）：流失的人裡，只用第一欄（id）其實配得上的人數
+  n_lost_id_only <- if (!is.null(extra)) {
+    lost <- !is.na(flag) & flag == 1L
+    base_first <- key_strings(baseline_df, extra$first)[lost]
+    follow_first <- key_strings(followup_df, extra$first)
+    sum(!is.na(base_first) & base_first %in% follow_first[!is.na(follow_first)])
+  } else {
+    0L
+  }
   n_na <- sum(is.na(flag))
   n_follow_dup <- sum(duplicated(follow_keys))
   summary_tbl <- tibble::tibble(
@@ -128,6 +137,8 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
       paste0("\u7559\u5b58\uff08", flag_col, " = 0\uff09"),
       # 原文：流失（ |  = 1）
       paste0("\u6d41\u5931\uff08", flag_col, " = 1\uff09"),
+      # 原文：流失中只用  |  就配得上（可能不是真的流失）
+      if (n_lost_id_only > 0) paste0("\u6d41\u5931\u4e2d\u53ea\u7528 ", extra$first, " \u5c31\u914d\u5f97\u4e0a\uff08\u53ef\u80fd\u4e0d\u662f\u771f\u7684\u6d41\u5931\uff09"),
       # 原文：ID 空白無法比對（ |  空白）
       paste0("ID \u7a7a\u767d\u7121\u6cd5\u6bd4\u5c0d\uff08", flag_col, " \u7a7a\u767d\uff09"),
       # 原文：輸出直欄數（前期全部直欄 +  | ）
@@ -139,6 +150,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
       length(unique(follow_keys)),
       sum(flag == 0L, na.rm = TRUE),
       sum(flag == 1L, na.rm = TRUE),
+      if (n_lost_id_only > 0) n_lost_id_only,
       n_na,
       ncol(result)
     )
@@ -148,6 +160,8 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     result = result,
     flag_col = flag_col,
     summary = summary_tbl,
+    n_lost_id_only = n_lost_id_only,
+    id_only_text = if (n_lost_id_only > 0) attrition_id_only_text(n_lost_id_only, extra$first),
     warnings = c(
       if (!is.null(extra)) extra_key_warning_text(extra),
       if (n_base_dup > 0) {
@@ -195,7 +209,8 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
               # 原文： 個多，卻沒有人流失。
               kit_num(n_base_unique), " \u500b\u591a\uff0c\u537b\u6c92\u6709\u4eba\u6d41\u5931\u3002"
             )
-          }
+          },
+          example = attrition_reversed_example(wave_labels)
         )
       },
       if (flag_col != flag_name) {
@@ -236,24 +251,52 @@ attrition_flag_name <- function(follow_label) {
 }
 
 #' 「前期和後期是不是選反了？」整句：理由（attrition_reversed_reason()）、人數的線索，再說怎麼選
+#' @param example 例子裡的波次名稱 c(較早, 較晚)（例如 c("w1", "w3")）；沒有或是空白時用 t1、t2
 #' @noRd
-attrition_reversed_text <- function(reason = NULL, evidence = NULL) {
+attrition_reversed_text <- function(reason = NULL, evidence = NULL, example = NULL) {
+  ex <- trimws(as.character(example %||% character(0)))
+  if (length(ex) != 2 || anyNA(ex) || !all(nzchar(ex)) || ex[1] == ex[2]) ex <- c("t1", "t2")
   paste0(
     # 原文：前期和後期是不是選反了？
     "\u524d\u671f\u548c\u5f8c\u671f\u662f\u4e0d\u662f\u9078\u53cd\u4e86\uff1f",
     reason, evidence,
-    # 原文：流失是看前期的人在後期還在不在：前期請選較早的那一波（例如 t1），後期選較晚的那一波（例如 t2）。
-    "\u6d41\u5931\u662f\u770b\u524d\u671f\u7684\u4eba\u5728\u5f8c\u671f\u9084\u5728\u4e0d\u5728\uff1a\u524d\u671f\u8acb\u9078\u8f03\u65e9\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t1\uff09\uff0c\u5f8c\u671f\u9078\u8f03\u665a\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 t2\uff09\u3002"
+    # 原文：流失是看前期的人在後期還在不在：前期請選較早的那一波（例如 
+    "\u6d41\u5931\u662f\u770b\u524d\u671f\u7684\u4eba\u5728\u5f8c\u671f\u9084\u5728\u4e0d\u5728\uff1a\u524d\u671f\u8acb\u9078\u8f03\u65e9\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 ", ex[1],
+    # 原文：），後期選較晚的那一波（例如  | ）。
+    "\uff09\uff0c\u5f8c\u671f\u9078\u8f03\u665a\u7684\u90a3\u4e00\u6ce2\uff08\u4f8b\u5982 ", ex[2], "\uff09\u3002"
   )
 }
 
-#' 波次名稱看得出先後時的編號：t1、t2、t3 → 1、2、3；w1、w2；2019、2020
+#' 選反時例子用的波次 c(較早, 較晚)：名稱看得出先後時照名稱排，不然把前期、後期對調
+#' @param labels 目前選的前期、後期的波次名稱
+#' @noRd
+attrition_reversed_example <- function(labels) {
+  labels <- as.character(labels %||% character(0))
+  if (length(labels) != 2) return(NULL)
+  nums <- wave_label_numbers(labels)
+  if (!is.null(nums)) labels[order(nums)] else rev(labels)
+}
+
+#' 流失裡有人只用 ID 第一欄就配得上：狀態框的一句話
+#' @noRd
+attrition_id_only_text <- function(n, first) {
+  paste0(
+    # 原文：其中  |  人只用  |  配得上，可能不是真的流失。
+    "\u5176\u4e2d ", kit_num(n), " \u4eba\u53ea\u7528 ", first, " \u914d\u5f97\u4e0a\uff0c\u53ef\u80fd\u4e0d\u662f\u771f\u7684\u6d41\u5931\u3002",
+    # 原文：建議 ID 只選  |  再執行一次。
+    "\u5efa\u8b70 ID \u53ea\u9078 ", first, " \u518d\u57f7\u884c\u4e00\u6b21\u3002"
+  )
+}
+
+#' 波次名稱看得出先後時的編號：t1、t2、t3 → 1、2、3；w1、w2；2019、2020；
+#' 第一波、第二波（中文數字先轉成阿拉伯數字）
 #'
 #' 每個名稱都要是「同樣的前後文字 + 一個數字」，而且數字不重複；看不出先後時 NULL。
 #' @noRd
 wave_label_numbers <- function(labels) {
   labels <- trimws(as.character(labels %||% character(0)))
   if (length(labels) < 2 || anyNA(labels)) return(NULL)
+  labels <- chinese_numerals_to_digits(labels)
   pattern <- "^([^0-9]*?)([0-9]+(?:\\.[0-9]+)?)([^0-9]*)$"
   if (!all(grepl(pattern, labels, perl = TRUE))) return(NULL)
   prefix <- tolower(sub(pattern, "\\1", labels, perl = TRUE))
@@ -261,6 +304,34 @@ wave_label_numbers <- function(labels) {
   nums <- as.numeric(sub(pattern, "\\2", labels, perl = TRUE))
   if (length(unique(prefix)) != 1 || length(unique(suffix)) != 1 || anyDuplicated(nums)) return(NULL)
   nums
+}
+
+#' 名稱裡的中文數字改成阿拉伯數字：第一波 → 第1波、十二 → 12、二〇一九 → 2019
+#' @noRd
+chinese_numerals_to_digits <- function(x) {
+  # 原文：〇 | 零 | 一 | 二 | 三 | 四
+  digits <- c("\u3007" = 0, "\u96f6" = 0, "\u4e00" = 1, "\u4e8c" = 2, "\u4e09" = 3, "\u56db" = 4,
+              # 原文：五 | 六 | 七 | 八 | 九
+              "\u4e94" = 5, "\u516d" = 6, "\u4e03" = 7, "\u516b" = 8, "\u4e5d" = 9)
+  # 原文：十
+  ten <- "\u5341"
+  to_number <- function(run) {
+    chars <- strsplit(run, "", fixed = TRUE)[[1]]
+    if (ten %in% chars) {
+      # 只處理「十」「十二」「二十」「二十三」這種兩位數
+      at <- which(chars == ten)
+      if (length(at) != 1 || at > 2 || length(chars) - at > 1) return(run)
+      tens <- if (at == 1) 1 else digits[[chars[1]]]
+      ones <- if (at == length(chars)) 0 else digits[[chars[at + 1]]]
+      return(as.character(tens * 10 + ones))
+    }
+    paste(digits[chars], collapse = "")
+  }
+  # 原文：[〇零一二三四五六七八九十]+
+  pattern <- "[\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]+"
+  m <- gregexpr(pattern, x, perl = TRUE)
+  regmatches(x, m) <- lapply(regmatches(x, m), function(runs) vapply(runs, to_number, character(1), USE.NAMES = FALSE))
+  x
 }
 
 #' 前期、後期是不是選反了：波次名稱看得出先後（t1 < t2）時看名稱，不然看上傳順序

@@ -626,8 +626,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       shiny::tagList(
         file_table(KITS_STEP1_MORE),
         shiny::tags$small(class = "kit-hint",
-          # 原文：實際月齡：kitsUI 的題目表通過年齡要用它。波次標籤（例如 m108g03）不會輸出，
-          "\u5be6\u969b\u6708\u9f61\uff1akitsUI \u7684\u984c\u76ee\u8868\u901a\u904e\u5e74\u9f61\u8981\u7528\u5b83\u3002\u6ce2\u6b21\u6a19\u7c64\uff08\u4f8b\u5982 m108g03\uff09\u4e0d\u6703\u8f38\u51fa\uff0c",
+          # 原文：實際月齡：kitsUI 算題目表的通過年齡（一半孩子會通過這一題的年齡）要用它。波次標籤（例如 m108g03）不會輸出，
+          "\u5be6\u969b\u6708\u9f61\uff1akitsUI \u7b97\u984c\u76ee\u8868\u7684\u901a\u904e\u5e74\u9f61\uff08\u4e00\u534a\u5b69\u5b50\u6703\u901a\u904e\u9019\u4e00\u984c\u7684\u5e74\u9f61\uff09\u8981\u7528\u5b83\u3002\u6ce2\u6b21\u6a19\u7c64\uff08\u4f8b\u5982 m108g03\uff09\u4e0d\u6703\u8f38\u51fa\uff0c",
           # 原文：只用來組列次編號；列次編號通常讓它自動組成。
           "\u53ea\u7528\u4f86\u7d44\u5217\u6b21\u7de8\u865f\uff1b\u5217\u6b21\u7de8\u865f\u901a\u5e38\u8b93\u5b83\u81ea\u52d5\u7d44\u6210\u3002")
       )
@@ -691,7 +691,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     output$step1_problems <- shiny::renderUI({
       msg <- step1_msg()
       # 同一個孩子在不同檔案的世代不一樣：一直提醒（不擋「對，下一步」）
-      notes <- if (has_files()) step1()$notes
+      # 單位選「波次序號」、值卻像月齡：也在這裡提醒
+      notes <- if (has_files()) c(step1()$notes, kits_step1_unit_note(dfs(), step1(), wave_unit()))
       shiny::tagList(
         # 原文：還差：
         if (length(msg) > 0) kit_problems(msg, head = "\u9084\u5dee\uff1a"),
@@ -699,6 +700,13 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       )
     })
     shiny::observeEvent(cells(), step1_msg(NULL), ignoreInit = TRUE)
+    # 第 1 步按過「對，下一步」之後又改出問題（例如孩子編號改成 sex）：拿掉打勾，要再確認一次
+    shiny::observeEvent(step1(), {
+      if (isTRUE(ok$s1) && length(step1()$problems) > 0) {
+        ok$s1 <- FALSE
+        open(1L)
+      }
+    }, ignoreInit = TRUE)
     shiny::observeEvent(input$ok1, {
       p <- step1()$problems
       if (length(p) > 0) {
@@ -1403,7 +1411,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
           ),
           # 第 3 步已經按了「它們是真的分數」：逐題的提醒拿掉，改成一句總的提醒（仍是黃色），
           # 免得趕時間按錯的人以為沒事
-          warnings = if (!is.null(ack$codes)) {
+          # 同一個孩子在不同檔案的世代不一樣：第 1 步提醒過，完成時再說一次（放在最後）
+          warnings = c(if (!is.null(ack$codes)) {
             c(
               # 原文：題有疑似遺漏值代碼
               out$warnings[!grepl("\u984c\u6709\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc", out$warnings, fixed = TRUE)],
@@ -1412,7 +1421,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
                 paste0("\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 8888\u30019999\uff09\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002")
               }
             )
-          } else out$warnings,
+          } else out$warnings, step1()$split_note),
           notes = out$notes
         )
       },

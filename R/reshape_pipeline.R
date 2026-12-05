@@ -396,25 +396,25 @@ wider_choice_warnings <- function(data, args) {
 #' @noRd
 wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
   n_na_name <- sum(is.na(data[[args$names_from]]))
+  # 最有用的先講：方向可能選錯了（不像長資料），再講直欄選錯；畫面只先列前兩點
+  few <- function(x) paste0(paste(utils::head(x, 4), collapse = "\u3001"), if (length(x) > 4) "\u2026")
   c(
-    wider_choice_warnings(data, args),
     if (!id_check$ok) {
       paste0(
         # 先講白話：這個組合不像長資料，方向可能選錯了
         # 原文：選的組合看起來不像長資料：同一個  |  被拆成好幾個橫列，方向可能選錯了（這個檔案也許要「寬轉長」）。
         "\u9078\u7684\u7d44\u5408\u770b\u8d77\u4f86\u4e0d\u50cf\u9577\u8cc7\u6599\uff1a\u540c\u4e00\u500b ", check_id, " \u88ab\u62c6\u6210\u597d\u5e7e\u500b\u6a6b\u5217\uff0c\u65b9\u5411\u53ef\u80fd\u9078\u932f\u4e86\uff08\u9019\u500b\u6a94\u6848\u4e5f\u8a31\u8981\u300c\u5bec\u8f49\u9577\u300d\uff09\u3002",
-        # 原文：辨認同一個橫列的直欄裡， | 、 |  在同一個 
-        "\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u88e1\uff0c", paste(id_check$cols, collapse = "\u3001"), " \u5728\u540c\u4e00\u500b ",
-        # 原文： 內不只一個值，有  |  個 
-        check_id, " \u5167\u4e0d\u53ea\u4e00\u500b\u503c\uff0c\u6709 ", kit_num(id_check$n_ids), " \u500b ", check_id,
-        # 原文： 被拆成好幾橫列（見下方「辨認同一個橫列的直欄不一致的橫列」）。
-        " \u88ab\u62c6\u6210\u597d\u5e7e\u6a6b\u5217\uff08\u898b\u4e0b\u65b9\u300c\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u4e0d\u4e00\u81f4\u7684\u6a6b\u5217\u300d\uff09\u3002",
-        # 原文：建議把  | 、
-        "\u5efa\u8b70\u628a ", paste(id_check$cols, collapse = "\u3001"),
+        # 原文：原因： |  在同一個  |  裡不只一個值，所以 
+        "\u539f\u56e0\uff1a", few(id_check$cols), " \u5728\u540c\u4e00\u500b ", check_id, " \u88e1\u4e0d\u53ea\u4e00\u500b\u503c\uff0c\u6240\u4ee5 ",
+        # 原文： 個  |  各被拆成好幾橫列（例子在下方「被拆開的橫列」）。
+        kit_num(id_check$n_ids), " \u500b ", check_id, " \u5404\u88ab\u62c6\u6210\u597d\u5e7e\u6a6b\u5217\uff08\u4f8b\u5b50\u5728\u4e0b\u65b9\u300c\u88ab\u62c6\u958b\u7684\u6a6b\u5217\u300d\uff09\u3002",
+        # 原文：可以把 
+        "\u53ef\u4ee5\u628a ", few(id_check$cols),
         # 原文： 移到「要填進新直欄的值」，或從「辨認同一個橫列的直欄」拿掉。
         " \u79fb\u5230\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\uff0c\u6216\u5f9e\u300c\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u62ff\u6389\u3002"
       )
     },
+    wider_choice_warnings(data, args),
     if (n_na_name > 0) {
       paste0(
         # 原文： 有  |  橫列是空白，
@@ -659,15 +659,46 @@ reshape_guess_text <- function(g) {
   if (identical(g$format, "wide")) {
     # 原文： 開頭  |  直欄
     shown <- paste0(utils::head(g$groups$prefix, 3), " \u958b\u982d ", big(utils::head(g$groups$n, 3)), " \u76f4\u6b04")
+    # 欄名結尾像波次（w1、t2、wave3…）才說「分波次」；emo1…emo8 這種是題號，只說「同一開頭」
+    wave <- reshape_groups_wave_like(g$groups)
+    # 原文：組分波次的直欄 | 組同一開頭的直欄
+    kind <- if (all(wave)) "\u7d44\u5206\u6ce2\u6b21\u7684\u76f4\u6b04" else "\u7d44\u540c\u4e00\u958b\u982d\u7684\u76f4\u6b04"
+    # 原文：；其中  |  組像分波次
+    part <- if (any(wave) && !all(wave)) paste0("\uff1b\u5176\u4e2d ", sum(wave), " \u7d44\u50cf\u5206\u6ce2\u6b21")
     return(paste0(
       # 原文：目前看起來是寬格式：每個  |  一個橫列（ |  個），
       "\u76ee\u524d\u770b\u8d77\u4f86\u662f\u5bec\u683c\u5f0f\uff1a\u6bcf\u500b ", g$id_col, " \u4e00\u500b\u6a6b\u5217\uff08", big(g$n_ids), " \u500b\uff09\uff0c",
-      # 原文：有  |  組分波次的直欄（ | 、
-      "\u6709 ", nrow(g$groups), " \u7d44\u5206\u6ce2\u6b21\u7684\u76f4\u6b04\uff08", paste(shown, collapse = "\u3001"),
+      # 原文：有  | （
+      "\u6709 ", nrow(g$groups), " ", kind, "\uff08", paste(shown, collapse = "\u3001"),
       # 原文：… | ）。通常要選「寬轉長」。
-      if (nrow(g$groups) > 3) "\u2026", "\uff09\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
+      if (nrow(g$groups) > 3) "\u2026", part, "\uff09\u3002\u901a\u5e38\u8981\u9078\u300c\u5bec\u8f49\u9577\u300d\u3002"
     ))
   }
   # 原文：看不出是長格式還是寬格式： | 。可以換一個直欄當 ID 再看看。
   paste0("\u770b\u4e0d\u51fa\u662f\u9577\u683c\u5f0f\u9084\u662f\u5bec\u683c\u5f0f\uff1a", g$reason, "\u3002\u53ef\u4ee5\u63db\u4e00\u500b\u76f4\u6b04\u7576 ID \u518d\u770b\u770b\u3002")
+}
+
+#' 每一組直欄的欄名看起來是不是分波次（不是題號）
+#'
+#' 算分波次：欄名有 w1、t2、wave3、time1、m12 這種波次記號（在結尾，或在開頭後面接 _）；
+#' 或欄名結尾是「數字_數字」（emo1_1、emo1_2：題號_波次）；
+#' 或開頭後面只接 _1、_2…（2 到 6 欄），而且至少兩組的結尾一樣（emo_1…3、anx_1…3：同幾波量了好幾份量表）。
+#' emo1…emo8 這種開頭後面直接接數字的，當成題號。
+#' @param groups pivot_name_groups() 的結果
+#' @return 每一組一個 TRUE/FALSE
+#' @noRd
+reshape_groups_wave_like <- function(groups) {
+  if (nrow(groups) == 0) return(logical(0))
+  mark <- "(?i)((^|[_.]|[0-9])(w|t|wave|time|m)[0-9]{1,3}$|^(w|t|wave|time)_?[0-9]{1,3}[_.])"
+  tails <- purrr::map2(groups$cols, groups$prefix, function(cols, p) substring(cols, nchar(p) + 1))
+  sep_num <- purrr::map2_lgl(tails, groups$prefix, function(t, p) {
+    (endsWith(p, "_") && all(grepl("^[0-9]{1,2}$", t)) || all(grepl("^_[0-9]{1,2}$", t))) &&
+      length(t) >= 2 && length(t) <= 6
+  })
+  key <- vapply(tails, function(t) paste(sort(sub("^_", "", t)), collapse = ","), character(1))
+  shared <- sep_num & key %in% key[sep_num][duplicated(key[sep_num])]
+  purrr::map_lgl(seq_len(nrow(groups)), function(i) {
+    cols <- groups$cols[[i]]
+    all(grepl(mark, cols, perl = TRUE)) || all(grepl("[0-9][_.][0-9]{1,2}$", cols)) || shared[i]
+  })
 }

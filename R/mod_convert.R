@@ -129,7 +129,7 @@ mod_convert_server <- function(id) {
     to_sav <- shiny::reactive(isTRUE(kind() %in% c("csv", "csv.gz")) && identical(input$target, "sav"))
     output$dict_ui <- shiny::renderUI({
       if (!to_sav()) return(NULL)
-      kit_callout(
+      shiny::tagList(kit_callout(
         shiny::tags$p(
           class = "kit-dict-lead",
           # 原文：變項檔可以不理；有 _variables.csv 就一起上傳，SAV 會有標籤。
@@ -176,7 +176,10 @@ mod_convert_server <- function(id) {
             )
           )
         )
-      )
+      ),
+      # 轉成 SAV 的人常常也要 codebook：這一頁不做，指去哪裡下載
+      # 原文：要 codebook？在串接、疊加或長/寬的分頁下載。
+      shiny::tags$p(class = "kit-hint", "\u8981 codebook\uff1f\u5728\u4e32\u63a5\u3001\u758a\u52a0\u6216\u9577/\u5bec\u7684\u5206\u9801\u4e0b\u8f09\u3002"))
     })
     use_dict <- function() {
       if (!to_sav() || is.null(input$dict)) return(NULL)

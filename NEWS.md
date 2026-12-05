@@ -90,6 +90,27 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   * Warns when a file has no data rows or one column; the done message is one line, details are
     collapsible; says how the variables file relates to a codebook.
 
+## Fourth round
+
+* Upload: wave labels default from numbers in file names (emo_w3 → t3); when the upload order disagrees
+  with the file names a yellow warning with 「照檔名排順序」 shows.
+* Filter: the status follows the 「後面的分頁使用篩選後的資料」 box; 「套用到所有檔案」 names files whose
+  settings were replaced and says conditions are checked in each wave separately; files where nothing
+  was excluded are named; value labels show next to the number box; a grouping column picked as a
+  variable is explained; 「設定改了，請再按執行篩選」 after changes.
+* Missing values: 「KIT 資料庫」 codes are now 「常用代碼」.
+* Download areas say the last run stopped instead of 「先按執行」.
+* Join and attrition with several ID columns: attrition names people lost only through the ID
+  combination; 全樣本 names people split across rows; Chinese wave labels (第一波…) are ordered; the
+  warning names the extra column; reversed-wave examples use the real labels.
+* Stack: the row-count check shows each wave's numbers.
+* kits: step 1 stops when the child-id column looks like sex or a group, warns when files of one cohort
+  share a wave and children, and when wave values look like months under 波次序號; the cohort-split
+  note is repeated at the end; 通過年齡 is explained; final errors point back to step 1.
+* 長/寬: item groups without wave suffixes are 「同一開頭的直欄」; long-to-wide shows at most two warnings
+  with plainer wording.
+* 檔案格式轉換: points to the codebook downloads; notes when a SAV has no labels.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

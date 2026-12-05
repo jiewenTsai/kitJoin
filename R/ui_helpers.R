@@ -281,12 +281,24 @@ watch_combine_links <- function(input, goto) {
 #' @param run_label 產生結果的按鈕名稱（給提示用）
 #' @param code_cells 傳回結果裡還有幾格像遺漏值代碼的函式（沒經過「遺漏值處理」時用
 #'   原始資料的格數，處理過時傳回 0）；NULL 時不提醒
+#' @param state_fn 傳回這一頁狀態（"error" 是上次執行停下來了）的函式；NULL 時用
+#'   kit_server() 登記在 session$userData$kit_tab_state_fns 的那一頁（模組 id）
 #' @noRd
 kit_download_server <- function(session, output, data_fn, filename_fn, run_label,
-                                code_cells = NULL) {
+                                code_cells = NULL, state_fn = NULL) {
+  tab_state <- function() {
+    f <- state_fn
+    if (is.null(f)) {
+      fns <- session$userData$kit_tab_state_fns
+      id <- tryCatch(session$ns(NULL), error = function(e) NULL)
+      if (is.list(fns) && is.character(id) && length(id) == 1) f <- fns[[id]]
+    }
+    if (is.function(f)) tryCatch(f(), error = function(e) NULL)
+  }
   output$downloads <- shiny::renderUI({
     df <- data_fn()
     if (is.null(df)) {
+      stopped <- identical(tab_state(), "error")
       disabled <- function(label) {
         shiny::tags$button(
           type = "button",
@@ -304,8 +316,13 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         disabled("\u4e0b\u8f09 DTA\uff08Stata\uff09"), disabled("\u4e0b\u8f09 codebook"),
         shiny::tags$small(
           class = "kit-hint",
-          # 原文：先按上方「 | 」，才能下載結果。
-          paste0("\u5148\u6309\u4e0a\u65b9\u300c", run_label, "\u300d\uff0c\u624d\u80fd\u4e0b\u8f09\u7d50\u679c\u3002")
+          if (stopped) {
+            # 原文：上次執行停下來了，照上面的說明改好後再按「 | 」。
+            paste0("\u4e0a\u6b21\u57f7\u884c\u505c\u4e0b\u4f86\u4e86\uff0c\u7167\u4e0a\u9762\u7684\u8aaa\u660e\u6539\u597d\u5f8c\u518d\u6309\u300c", run_label, "\u300d\u3002")
+          } else {
+            # 原文：先按上方「 | 」，才能下載結果。
+            paste0("\u5148\u6309\u4e0a\u65b9\u300c", run_label, "\u300d\uff0c\u624d\u80fd\u4e0b\u8f09\u7d50\u679c\u3002")
+          }
         )
       ))
     }

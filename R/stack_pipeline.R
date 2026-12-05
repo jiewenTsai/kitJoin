@@ -262,13 +262,16 @@ stack_audit_tables <- function(stats, names_shown) {
     # 原文：結果中該波橫列數
     "\u7d50\u679c\u4e2d\u8a72\u6ce2\u6a6b\u5217\u6578" = stats$n_by_wave
   )
+  # 原文：、
+  per_wave <- function(n) paste(kit_num(n), collapse = "\u3001")
   checks <- tibble::tibble(
-    # 原文：檢查項目 | 橫列數（各檔橫列數相加） | 直欄數（各檔直欄聯集 + 波次直欄） | 各波橫列數
-    "\u6aa2\u67e5\u9805\u76ee" = c("\u6a6b\u5217\u6578\uff08\u5404\u6a94\u6a6b\u5217\u6578\u76f8\u52a0\uff09", "\u76f4\u6b04\u6578\uff08\u5404\u6a94\u76f4\u6b04\u806f\u96c6 + \u6ce2\u6b21\u76f4\u6b04\uff09", "\u5404\u6ce2\u6a6b\u5217\u6578"),
+    # 原文：檢查項目 | 橫列數（各檔橫列數相加） | 直欄數（各檔直欄聯集 + 波次直欄） | 各波橫列數（依檔案順序）
+    "\u6aa2\u67e5\u9805\u76ee" = c("\u6a6b\u5217\u6578\uff08\u5404\u6a94\u6a6b\u5217\u6578\u76f8\u52a0\uff09", "\u76f4\u6b04\u6578\uff08\u5404\u6a94\u76f4\u6b04\u806f\u96c6 + \u6ce2\u6b21\u76f4\u6b04\uff09", "\u5404\u6ce2\u6a6b\u5217\u6578\uff08\u4f9d\u6a94\u6848\u9806\u5e8f\uff09"),
     # 原文：結果
-    "\u7d50\u679c" = c(stats$nrow_out, stats$ncol_out, NA),
+    # 各波橫列數列出每一波的數字（例如 200、169、150），整欄改成文字
+    "\u7d50\u679c" = c(kit_num(stats$nrow_out), kit_num(stats$ncol_out), per_wave(stats$n_by_wave)),
     # 原文：預期
-    "\u9810\u671f" = c(stats$nrow_expected, stats$ncol_expected, NA),
+    "\u9810\u671f" = c(kit_num(stats$nrow_expected), kit_num(stats$ncol_expected), per_wave(stats$n_rows)),
     # 原文：核對
     "\u6838\u5c0d" = yes_no(c(
       stats$nrow_out == stats$nrow_expected,

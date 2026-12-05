@@ -97,7 +97,7 @@ test_that("round 在同一個 visit 內不同：提醒並列出不一致的列",
     session$setInputs(run = 1)
     expect_match(output$status$html, "完成，但請注意")
     expect_match(output$status$html, "round")
-    expect_match(output$result_details$html, "辨認同一個橫列的直欄不一致的橫列")
+    expect_match(output$result_details$html, "被拆開的橫列")
     expect_match(output$id_rows, "M03_001_12")
   })
 })

@@ -323,7 +323,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           num = val(cid(n, "num")), lo = val(cid(n, "lo")), hi = val(cid(n, "hi")),
           values = val(cid(n, "values")), text = val(cid(n, "text"))
         ))
-        filter_value_ui(function(name) ns(cid(n, name)), op, filter_value_choices(x), now)
+        filter_value_ui(function(name) ns(cid(n, name)), op, filter_value_choices(x), now,
+                        labels = filter_value_labels_text(x))
       })
       shiny::observeEvent(input[[cid(n, "rm")]], {
         ids <- cond_ids()
@@ -491,7 +492,9 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         shiny::tags$small(
           class = "kit-hint d-block",
           # 原文：把這個檔案的保留直欄、條件和排序照樣設到其他檔案；別的檔案沒有的直欄就跳過。
-          "\u628a\u9019\u500b\u6a94\u6848\u7684\u4fdd\u7559\u76f4\u6b04\u3001\u689d\u4ef6\u548c\u6392\u5e8f\u7167\u6a23\u8a2d\u5230\u5176\u4ed6\u6a94\u6848\uff1b\u5225\u7684\u6a94\u6848\u6c92\u6709\u7684\u76f4\u6b04\u5c31\u8df3\u904e\u3002"
+          "\u628a\u9019\u500b\u6a94\u6848\u7684\u4fdd\u7559\u76f4\u6b04\u3001\u689d\u4ef6\u548c\u6392\u5e8f\u7167\u6a23\u8a2d\u5230\u5176\u4ed6\u6a94\u6848\uff1b\u5225\u7684\u6a94\u6848\u6c92\u6709\u7684\u76f4\u6b04\u5c31\u8df3\u904e\u3002",
+          # 原文：其他檔案原來的設定會被取代。
+          "\u5176\u4ed6\u6a94\u6848\u539f\u4f86\u7684\u8a2d\u5b9a\u6703\u88ab\u53d6\u4ee3\u3002"
         ),
         if (!is.null(msg)) {
           if (isTRUE(msg$warn)) kit_callout(warn = TRUE, msg$text) else shiny::tags$p(class = "kit-source-note", msg$text)
@@ -517,6 +520,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       ids <- cond_ids()
       notes <- character(0)
       targets <- setdiff(keys, key)
+      # 原來就有自己設定的檔案：套用後會被取代，訊息裡要說
+      replaced <- targets[purrr::map_lgl(targets, function(k) isTRUE(specs_now()[[k]]$active))]
       for (k in targets) {
         cols <- cols_rv()[[k]] %||% character(0)
         mode <- src$keep_mode %||% "include"
@@ -553,6 +558,19 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       }
       cond_ids(ids)
       preset_tick(preset_tick() + 1L)
+      if (length(replaced) > 0) {
+        notes <- c(notes, paste0(
+          # 原文：、 | 原來的設定已被取代。
+          paste(shown_of(replaced), collapse = "\u3001"), "\u539f\u4f86\u7684\u8a2d\u5b9a\u5df2\u88ab\u53d6\u4ee3\u3002"
+        ))
+      }
+      if (length(src$conds) > 0) {
+        # 條件是每個檔案各自判斷（例如 age_m 大於 36 在 t1 排除了一些人，在 t2、t3 可能全部留下）
+        notes <- c(notes, paste0(
+          # 原文：注意：條件是在每個檔案各自檢查，不是照同一個人跨波次檢查；同一個人可能在一波被排除、在另一波留下。
+          "\u6ce8\u610f\uff1a\u689d\u4ef6\u662f\u5728\u6bcf\u500b\u6a94\u6848\u5404\u81ea\u6aa2\u67e5\uff0c\u4e0d\u662f\u7167\u540c\u4e00\u500b\u4eba\u8de8\u6ce2\u6b21\u6aa2\u67e5\uff1b\u540c\u4e00\u500b\u4eba\u53ef\u80fd\u5728\u4e00\u6ce2\u88ab\u6392\u9664\u3001\u5728\u53e6\u4e00\u6ce2\u7559\u4e0b\u3002"
+        ))
+      }
       apply_msg(list(
         warn = length(notes) > 0,
         # 原文：已套用到： | 、 | 。
@@ -616,14 +634,9 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
             # 原文：篩選完成： |  個檔案有設定，共保留  |  橫列。
             "\u7be9\u9078\u5b8c\u6210\uff1a", kit_num(sum(res$active)), " \u500b\u6a94\u6848\u6709\u8a2d\u5b9a\uff0c\u5171\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\u3002"
           ),
-          warnings = res$warnings, points = res$points,
-          notes = if (use_downstream()) {
-            # 原文：後面的分頁會使用篩選後的資料。
-            "\u5f8c\u9762\u7684\u5206\u9801\u6703\u4f7f\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002"
-          } else {
-            # 原文：後面的分頁仍使用篩選前的資料（上方選項沒有勾選）。
-            "\u5f8c\u9762\u7684\u5206\u9801\u4ecd\u4f7f\u7528\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08\u4e0a\u65b9\u9078\u9805\u6c92\u6709\u52fe\u9078\uff09\u3002"
-          }
+          warnings = c(res$warnings, filter_none_excluded_note(res)),
+          points = res$points,
+          notes = filter_downstream_note(use_downstream())
         )
       },
       # 原文：篩選
@@ -682,8 +695,12 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     status <- tab$status
 
     # 設定改了（例如補上數字、換了直欄）：舊的【停下來】已經不對了，清掉；還有問題時主要按鈕上面會說
+    # 狀態框不留白：說設定改了，要再按一次
     shiny::observeEvent(specs(), {
-      if (identical(status()$state, "error")) status(kit_status())
+      if (identical(status()$state, "error")) {
+        # 原文：設定改了，請再按「執行篩選」。
+        status(kit_status("stale", "\u8a2d\u5b9a\u6539\u4e86\uff0c\u8acb\u518d\u6309\u300c\u57f7\u884c\u7be9\u9078\u300d\u3002"))
+      }
     }, ignoreInit = TRUE)
 
     # 下一步：篩選是選用的；2 個以上的檔案時，「並排」（橫向資料串接）和「疊起來」（直向波次疊加）一樣列出來
@@ -730,6 +747,14 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     }, ignoreInit = TRUE)
 
     use_downstream <- shiny::reactive(!identical(input$use_downstream, FALSE))
+    # 執行後才勾或取消「後面的分頁使用篩選後的資料」：狀態框最後一句跟著改
+    shiny::observeEvent(use_downstream(), {
+      st <- status()
+      if (!is.null(result()) && isTRUE(st$state %in% c("success", "warning"))) {
+        st$notes <- filter_downstream_note(use_downstream())
+        status(st)
+      }
+    }, ignoreInit = TRUE)
 
     output$report <- shiny::renderTable(
       result()$report, digits = 0, format.args = list(big.mark = ",")
@@ -862,6 +887,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         if (is.null(src$data)) kit_abort("\u8acb\u5148\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\u3002")
         groups <- input$sum_groups %||% character(0)
         vars <- setdiff(input$sum_vars %||% character(0), groups)
+        # 同時選成分組直欄和變項的直欄：不摘要，下面說一聲
+        in_groups <- intersect(input$sum_vars %||% character(0), groups)
         # 大資料（幾十萬列、幾百個變項）要幾秒鐘：顯示進度
         # 原文：正在計算摘要…
         tbl <- shiny::withProgress(message = "\u6b63\u5728\u8a08\u7b97\u6458\u8981\u2026", value = 0.3, {
@@ -877,7 +904,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           labs <- setdiff(unname(attr(x, "labels", exact = TRUE)), label_na_codes_of(x, na_kw))
           length(labs) <= 3
         })]
-        list(table = tbl, filtered = src$filtered, skipped = attr(tbl, "skipped"), labelled = labelled)
+        list(table = tbl, filtered = src$filtered, skipped = attr(tbl, "skipped"), labelled = labelled,
+             in_groups = in_groups)
       }, error = function(e) e)
       if (inherits(out, "error")) {
         sum_res(NULL)
@@ -932,6 +960,13 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
             # 原文：。它們可能是類別（例如 1 男、2 女），平均數不一定有意義；要看各類別的人數，把它選成分組直欄。量表分數（例如 1 從不到 5 總是）算平均數沒問題。
             "\u3002\u5b83\u5011\u53ef\u80fd\u662f\u985e\u5225\uff08\u4f8b\u5982 1 \u7537\u30012 \u5973\uff09\uff0c\u5e73\u5747\u6578\u4e0d\u4e00\u5b9a\u6709\u610f\u7fa9\uff1b\u8981\u770b\u5404\u985e\u5225\u7684\u4eba\u6578\uff0c\u628a\u5b83\u9078\u6210\u5206\u7d44\u76f4\u6b04\u3002\u91cf\u8868\u5206\u6578\uff08\u4f8b\u5982 1 \u5f9e\u4e0d\u5230 5 \u7e3d\u662f\uff09\u7b97\u5e73\u5747\u6578\u6c92\u554f\u984c\u3002"
           ))
+        },
+        if (length(r$in_groups) > 0) {
+          shiny::tags$p(
+            class = "kit-source-note",
+            # 原文：、 | ：分組直欄不會再摘要。
+            paste0(paste(r$in_groups, collapse = "\u3001"), "\uff1a\u5206\u7d44\u76f4\u6b04\u4e0d\u6703\u518d\u6458\u8981\u3002")
+          )
         },
         if (length(r$skipped) > 0) {
           # 原文：這些直欄不是數字，沒有算： | 、 | 。
@@ -1014,13 +1049,21 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
 #' @param id function(name) 回傳輸入的完整 id
 #' @param choices filter_value_choices() 的結果（NULL：值太多，自己輸入）
 #' @param now 目前的值（換欄、換比較方式時保留）
+#' @param labels 數值標籤的說明（「1 男、2 女」，filter_value_labels_text()）；NULL 時不顯示
 #' @noRd
-filter_value_ui <- function(id, op, choices, now) {
+filter_value_ui <- function(id, op, choices, now, labels = NULL) {
   num <- function(name) {
     shiny::numericInput(id(name), NULL, value = now[[name]] %||% NA, width = "9rem")
   }
   hint <- function(text) shiny::tags$small(class = "kit-hint d-block", text)
-  if (op %in% c("eq", "ne", "gt", "ge", "lt", "le")) return(num("num"))
+  if (op %in% c("eq", "ne", "gt", "ge", "lt", "le")) {
+    if (is.null(labels)) return(num("num"))
+    # 數字框旁邊列出數值標籤（sex：1 男、2 女），不用回 SPSS 查
+    return(shiny::tags$div(
+      class = "d-flex gap-2 align-items-start",
+      num("num"), shiny::tags$small(class = "kit-hint pt-2", labels)
+    ))
+  }
   if (op == "between") {
     return(shiny::tags$div(
       class = "d-flex gap-2 align-items-start",

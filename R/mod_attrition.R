@@ -198,7 +198,10 @@ mod_attrition_server <- function(id, files, working, goto) {
     output$order_check <- shiny::renderUI({
       reason <- reversed_reason()
       if (is.null(reason)) return(NULL)
-      kit_callout(warn = TRUE, attrition_reversed_text(reason))
+      kit_callout(warn = TRUE, attrition_reversed_text(
+        reason,
+        example = attrition_reversed_example(files$labels()[picked()$pos])
+      ))
     })
 
     # 選好 ID 後，先看前期、後期的 ID（和串接同一張表）
@@ -296,7 +299,9 @@ mod_attrition_server <- function(id, files, working, goto) {
             "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff1a\u524d\u671f ", kit_num(nrow(out$result)), " \u4eba\u4e2d\uff0c\u7559\u5b58 ",
             kit_num(sum(flag == 0L, na.rm = TRUE)),
             # 原文： 人、流失  |  人。
-            " \u4eba\u3001\u6d41\u5931 ", kit_num(sum(flag == 1L, na.rm = TRUE)), " \u4eba\u3002"
+            " \u4eba\u3001\u6d41\u5931 ", kit_num(sum(flag == 1L, na.rm = TRUE)), " \u4eba\u3002",
+            # ID 多選了直欄：流失的人裡有幾人只用第一欄就配得上
+            out$id_only_text
           ),
           warnings = out$warnings, notes = out$notes
         )

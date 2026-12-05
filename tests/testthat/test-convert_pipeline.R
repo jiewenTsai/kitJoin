@@ -176,7 +176,7 @@ test_that("CSV 轉 SAV：不合法的欄名自動改名並說明", {
   path <- file.path(dir, "w1.csv")
   readr::write_csv(tibble::tibble(`1st` = 1:2, `a b` = c("x", "y")), path)
   res <- convert_file(path, "w1.csv", "sav", dir)
-  expect_match(res$notes, "1st → v_1st")
+  expect_match(res$notes, "1st → v_1st", all = FALSE)
   expect_equal(names(haven::read_sav(res$out_path)), c("v_1st", "a_b"))
 })
 

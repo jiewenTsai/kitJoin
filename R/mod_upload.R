@@ -219,7 +219,13 @@ mod_upload_server <- function(id, goto) {
         taken <- purrr::map_chr(recs, function(r) {
           shiny::isolate(labels[[r$key]]) %||% ""
         })
-        labels[[key]] <- next_label(taken)
+        # 檔名有波次編號（emo_w3.sav）時照檔名取名（t3），不照上傳的順序
+        num <- wave_number_from_name(name)
+        labels[[key]] <- if (!is.na(num) && !paste0("t", num) %in% taken) {
+          paste0("t", num)
+        } else {
+          next_label(taken)
+        }
         # 預設遺漏值代碼的格數：上傳頁、② 都要用，讀檔時算一次（count_code_cells(hits =)）
         read$code_hits <- code_hits_by_col(read$data)
         recs[[length(recs) + 1L]] <- c(list(key = key, name = name), read)
@@ -305,6 +311,35 @@ mod_upload_server <- function(id, goto) {
       )
     })
 
+    # 檔名的波次編號和順序、波次名稱對不上（例如依序加入 w3、w2、w1）：一鍵照檔名排好
+    order_warns <- shiny::reactive({
+      wave_order_problems(purrr::map_chr(records(), "name"), current_labels())
+    })
+    sort_button <- function() {
+      # 原文：照檔名排順序
+      kit_button(ns("sort_by_name"), "\u7167\u6a94\u540d\u6392\u9806\u5e8f", class = "btn-sm")
+    }
+    shiny::observeEvent(input$sort_by_name, {
+      recs <- records()
+      if (length(recs) < 2) return()
+      nums <- wave_number_from_name(purrr::map_chr(recs, "name"))
+      recs <- recs[order(nums, na.last = TRUE)]
+      nums <- wave_number_from_name(purrr::map_chr(recs, "name"))
+      ks <- purrr::map_chr(recs, "key")
+      now <- purrr::map_chr(ks, function(k) labels[[k]] %||% "")
+      # 「t + 數字」的名稱照檔名的編號改；改了會重複時就不改名稱，只排順序
+      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now)
+      new <- now
+      new[fix] <- paste0("t", nums[fix])
+      if (!anyDuplicated(new[nzchar(new)])) {
+        for (i in which(new != now)) {
+          labels[[ks[i]]] <- new[i]
+          shiny::updateTextInput(session, paste0("label_", ks[i]), value = new[i])
+        }
+      }
+      records(recs)
+    })
+
     # 狀態框：加入了幾個檔案；讀不了的檔案、亂碼、格式異常要注意；波次名稱有問題時停下來
     status <- shiny::reactive({
       recs <- records()
@@ -314,10 +349,12 @@ mod_upload_server <- function(id, goto) {
         # 原文：沒有加入任何檔案：檔案讀不了。
         return(kit_status("error", "\u6c92\u6709\u52a0\u5165\u4efb\u4f55\u6a94\u6848\uff1a\u6a94\u6848\u8b80\u4e0d\u4e86\u3002", warnings = bad))
       }
+      order_problem <- order_warns()
+      action <- if (length(order_problem) > 0) sort_button()
       problem <- check_wave_labels(current_labels(), purrr::map_chr(recs, "name"))
       if (!is.null(problem)) {
         # 原文：波次名稱要修改，改好以後才能串接或疊加。
-        return(kit_status("error", "\u6ce2\u6b21\u540d\u7a31\u8981\u4fee\u6539\uff0c\u6539\u597d\u4ee5\u5f8c\u624d\u80fd\u4e32\u63a5\u6216\u758a\u52a0\u3002", warnings = problem))
+        return(kit_status("error", "\u6ce2\u6b21\u540d\u7a31\u8981\u4fee\u6539\uff0c\u6539\u597d\u4ee5\u5f8c\u624d\u80fd\u4e32\u63a5\u6216\u758a\u52a0\u3002", warnings = c(problem, order_problem), action = action))
       }
       n_rows <- sum(purrr::map_int(recs, function(r) nrow(r$data)))
       warns <- c(
@@ -331,11 +368,12 @@ mod_upload_server <- function(id, goto) {
           paste0(r$name, "\uff1a\u6709 ", kit_num(r$n_problems), " \u8655\u8cc7\u6599\u683c\u5f0f\u7570\u5e38\uff08\u4f8b\u5982\u76f4\u6b04\u6578\u4e0d\u5c0d\uff09\u3002")
         })
       )
-      kit_done_status(
-        # 原文：已加入  |  個檔案，共  |  橫列。
-        paste0("\u5df2\u52a0\u5165 ", length(recs), " \u500b\u6a94\u6848\uff0c\u5171 ", kit_num(n_rows), " \u6a6b\u5217\u3002"),
-        warnings = warns
-      )
+      # 原文：已加入  |  個檔案，共  |  橫列。
+      msg <- paste0("\u5df2\u52a0\u5165 ", length(recs), " \u500b\u6a94\u6848\uff0c\u5171 ", kit_num(n_rows), " \u6a6b\u5217\u3002")
+      if (length(order_problem) > 0) {
+        return(kit_status("warning", msg, warnings = c(order_problem, warns), action = action))
+      }
+      kit_done_status(msg, warnings = warns)
     })
     output$status <- shiny::renderUI(kit_status_ui(status()))
 
@@ -567,4 +605,64 @@ file_read_notes <- function(record) {
       )
     }
   )
+}
+
+#' 檔名裡的波次編號：emo_w1.sav → 1、wave2 → 2、T3 → 3、第2波 → 2、data_2.csv → 2
+#'
+#' 只認 1–2 位數，年份（2023）不算。
+#' @param name 檔名（可以是好幾個）
+#' @return 整數；找不到時 NA
+#' @noRd
+wave_number_from_name <- function(name) {
+  pats <- c(
+    # 原文：第 2 波
+    "\u7b2c\\s*([0-9]{1,2})\\s*\u6ce2",
+    "(?:^|[^a-z])(?:wave|time|w|t)[ _.-]?([0-9]{1,2})(?![0-9])",
+    "[_ .-]([0-9]{1,2})$"
+  )
+  one <- function(x) {
+    base <- tolower(tools::file_path_sans_ext(sub("\\.gz$", "", basename(x), ignore.case = TRUE)))
+    for (p in pats) {
+      m <- regmatches(base, regexec(p, base, perl = TRUE))[[1]]
+      if (length(m) >= 2) {
+        n <- suppressWarnings(as.integer(m[2]))
+        if (!is.na(n) && n >= 1) return(n)
+      }
+    }
+    NA_integer_
+  }
+  vapply(as.character(name), one, integer(1), USE.NAMES = FALSE)
+}
+
+#' 檔名的波次編號和順序、波次名稱對不上的地方
+#'
+#' 有 2 個以上的檔名有編號、但編號沒有由小到大：順序可能顛倒了。
+#' 波次名稱是「t + 數字」、但數字和檔名的編號不同：名稱可能填錯了。
+#' 檔名都沒有編號時回傳 character(0)（不提醒）。
+#' @param names 依目前順序的檔名
+#' @param labels 依目前順序的波次名稱
+#' @return 要提醒的句子
+#' @noRd
+wave_order_problems <- function(names, labels) {
+  if (length(names) == 0) return(character(0))
+  nums <- wave_number_from_name(names)
+  has <- !is.na(nums)
+  out <- character(0)
+  if (sum(has) >= 2 && is.unsorted(nums[has])) {
+    out <- c(out, paste0(
+      # 原文：檔名的波次和順序不一樣：目前的順序是  | 、 | 。第一個檔案是串接與流失樣本的基準，請按「照檔名排順序」或用 ↑ ↓ 調整。
+      "\u6a94\u540d\u7684\u6ce2\u6b21\u548c\u9806\u5e8f\u4e0d\u4e00\u6a23\uff1a\u76ee\u524d\u7684\u9806\u5e8f\u662f ", paste(names, collapse = "\u3001"),
+      "\u3002\u7b2c\u4e00\u500b\u6a94\u6848\u662f\u4e32\u63a5\u8207\u6d41\u5931\u6a23\u672c\u7684\u57fa\u6e96\uff0c\u8acb\u6309\u300c\u7167\u6a94\u540d\u6392\u9806\u5e8f\u300d\u6216\u7528 \u2191 \u2193 \u8abf\u6574\u3002"
+    ))
+  }
+  labels <- labels %||% rep("", length(names))
+  lab_num <- suppressWarnings(as.integer(sub("^[tT]", "", labels)))
+  bad <- has & grepl("^[tT][0-9]+$", labels) & !is.na(lab_num) & lab_num != nums
+  for (i in which(bad)) {
+    out <- c(out, paste0(
+      # 原文： 的波次名稱是  | ，但檔名是第  |  波。
+      names[i], " \u7684\u6ce2\u6b21\u540d\u7a31\u662f ", labels[i], "\uff0c\u4f46\u6a94\u540d\u662f\u7b2c ", nums[i], " \u6ce2\u3002"
+    ))
+  }
+  out
 }

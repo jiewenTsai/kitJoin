@@ -181,9 +181,133 @@ kits_step1_spec <- function(dfs, file_names, cells) {
     }
   }
   problems <- c(problems, kits_typed_problems(file_names, typed))
-  notes <- if (length(problems) == 0) kits_cohort_split_note(dfs, file_names, cohort, map, per_file)
+  # 孩子編號像不像孩子編號、不同檔案是不是填了同一個波次（第 1 步就說，不等到最後轉換）
+  chk <- kits_step1_id_checks(dfs, file_names, cohort, map, per_file, typed)
+  problems <- c(problems, chk$problems)
+  split_note <- if (length(problems) == 0) kits_cohort_split_note(dfs, file_names, cohort, map, per_file)
+  notes <- if (length(problems) == 0) c(chk$warnings, split_note)
   list(cohort = cohort, map = map, per_file = per_file, typed = typed, problems = unique(problems),
-       notes = notes)
+       notes = notes, split_note = split_note)
+}
+
+#' 每個檔案的（孩子編號、世代、波次）表：孩子編號沒有對應到直欄的檔案是 NULL
+#'
+#' 波次是直欄時用那一欄的值，自己填的時用填的值（typed$wave_m）。
+#' @noRd
+kits_step1_rows <- function(dfs, cohort, map, per_file, typed = list()) {
+  purrr::pmap(list(dfs, cohort, seq_along(dfs)), function(df, coh, i) {
+    fm <- kits_file_map(map, per_file, i)
+    id_col <- fm$subj_id %||% ""
+    if (!nzchar(id_col) || !id_col %in% names(df)) return(NULL)
+    coh_val <- if (identical(coh$type, "column") && coh$value %in% names(df)) {
+      kits_id_text(df[[coh$value]])
+    } else rep(coh$value %||% "", nrow(df))
+    w_col <- fm$wave_m %||% ""
+    wave <- if (nzchar(w_col) && w_col %in% names(df)) kits_id_text(df[[w_col]]) else
+      rep(as.character(typed$wave_m[i] %||% NA_character_), nrow(df))
+    data.frame(id = kits_id_text(df[[id_col]]), cohort = as.character(coh_val),
+               wave = as.character(wave), file = rep(i, nrow(df)), col = rep(id_col, nrow(df)),
+               stringsAsFactors = FALSE)
+  })
+}
+
+#' 第 1 步的孩子編號檢查
+#'
+#' 1. 孩子編號只有幾種值（例如選到性別）：擋下來（problems）。只有幾種值、橫列是值的 3 倍以上，
+#'    而且同一個值出現的次數比這個檔案的波次數還多，才算（長格式一個孩子好幾波不算）。
+#' 2. 同一個檔案、同一個波次，同一個孩子有好幾橫列：提醒（warnings）。
+#' 3. 不同檔案的世代和波次都一樣，又有同樣的孩子（例如三個檔案都填波次 1）：提醒（warnings）。
+#' 這幾種情況最後轉換都會停下來，在第 1 步先說。
+#' @return list(problems, warnings)
+#' @noRd
+kits_step1_id_checks <- function(dfs, file_names, cohort, map, per_file, typed = list()) {
+  rows <- kits_step1_rows(dfs, cohort, map, per_file, typed)
+  problems <- character(0)
+  warnings <- character(0)
+  few <- list()
+  for (i in seq_along(rows)) {
+    r <- rows[[i]]
+    if (is.null(r)) next
+    r <- r[!is.na(r$id) & nzchar(r$id), , drop = FALSE]
+    if (nrow(r) == 0) next
+    k <- length(unique(r$id))
+    n_wave <- max(1L, length(unique(r$wave[!is.na(r$wave)])))
+    if (k <= 10 && nrow(r) >= 3 * k && max(table(r$id)) > n_wave) {
+      few[[length(few) + 1]] <- list(col = r$col[1], k = k, file = file_names[i])
+      next
+    }
+    key <- paste(r$id, r$wave, sep = "\r")
+    dup <- unique(r$id[duplicated(key)])
+    if (length(dup) > 0) {
+      warnings <- c(warnings, paste0(
+        # 原文：孩子編號： |  有  |  個孩子編號出現不只一次（例如 
+        "\u5b69\u5b50\u7de8\u865f\uff1a", file_names[i], " \u6709 ", length(dup), " \u500b\u5b69\u5b50\u7de8\u865f\u51fa\u73fe\u4e0d\u53ea\u4e00\u6b21\uff08\u4f8b\u5982 ", dup[1],
+        # 原文：）。同一個檔案、同一個波次，每個孩子只能有一個橫列；不改的話，最後轉換會停下來。
+        "\uff09\u3002\u540c\u4e00\u500b\u6a94\u6848\u3001\u540c\u4e00\u500b\u6ce2\u6b21\uff0c\u6bcf\u500b\u5b69\u5b50\u53ea\u80fd\u6709\u4e00\u500b\u6a6b\u5217\uff1b\u4e0d\u6539\u7684\u8a71\uff0c\u6700\u5f8c\u8f49\u63db\u6703\u505c\u4e0b\u4f86\u3002"
+      ))
+    }
+  }
+  if (length(few) > 0) {
+    cols <- vapply(few, function(x) x$col, character(1))
+    for (col in unique(cols)) {
+      hit <- few[cols == col]
+      ks <- unique(vapply(hit, function(x) x$k, integer(1)))
+      problems <- c(problems, paste0(
+        # 原文：孩子編號： |  這一欄只有 
+        "\u5b69\u5b50\u7de8\u865f\uff1a", col, " \u9019\u4e00\u6b04\u53ea\u6709 ", paste(ks, collapse = "\u3001"),
+        # 原文： 種值，像性別或分組，不像孩子編號（
+        " \u7a2e\u503c\uff0c\u50cf\u6027\u5225\u6216\u5206\u7d44\uff0c\u4e0d\u50cf\u5b69\u5b50\u7de8\u865f\uff08", paste(vapply(hit, function(x) x$file, character(1)), collapse = "\u3001"),
+        # 原文：）。請選每個孩子都不一樣的直欄，例如 id。
+        "\uff09\u3002\u8acb\u9078\u6bcf\u500b\u5b69\u5b50\u90fd\u4e0d\u4e00\u6a23\u7684\u76f4\u6b04\uff0c\u4f8b\u5982 id\u3002"
+      ))
+    }
+    return(list(problems = problems, warnings = warnings))
+  }
+  # 不同檔案：世代、波次、孩子都一樣
+  ok <- rows[!vapply(rows, is.null, logical(1))]
+  if (length(ok) < 2) return(list(problems = problems, warnings = warnings))
+  all <- do.call(rbind, ok)
+  all <- all[!is.na(all$id) & nzchar(all$id) & !is.na(all$wave) & nzchar(all$wave), , drop = FALSE]
+  all$key <- paste(all$cohort, all$id, all$wave, sep = "\r")
+  all <- all[!duplicated(all[c("key", "file")]), , drop = FALSE]
+  same <- all[all$key %in% all$key[duplicated(all$key)], , drop = FALSE]
+  if (nrow(same) > 0) {
+    first <- same[same$key == same$key[1], , drop = FALSE]
+    files <- sort(unique(first$file))[1:2]
+    n_kids <- length(unique(same$key))
+    waves <- unique(same$wave[same$file %in% files])
+    warnings <- c(warnings, paste0(
+      # 原文： 和  |  的世代和波次都一樣（世代 
+      file_names[files[1]], " \u548c ", file_names[files[2]], " \u7684\u4e16\u4ee3\u548c\u6ce2\u6b21\u90fd\u4e00\u6a23\uff08\u4e16\u4ee3 ", first$cohort[1],
+      # 原文：、波次  | ），又有同樣的孩子（共  |  個，例如 
+      "\u3001\u6ce2\u6b21 ", paste(utils::head(waves, 3), collapse = "\u3001"), "\uff09\uff0c\u53c8\u6709\u540c\u6a23\u7684\u5b69\u5b50\uff08\u5171 ", n_kids, " \u500b\uff0c\u4f8b\u5982 ", first$id[1],
+      # 原文：）。不同檔案是不同波次的話，波次要填不一樣的，例如 1、2、3；不改的話，最後轉換會停下來。
+      "\uff09\u3002\u4e0d\u540c\u6a94\u6848\u662f\u4e0d\u540c\u6ce2\u6b21\u7684\u8a71\uff0c\u6ce2\u6b21\u8981\u586b\u4e0d\u4e00\u6a23\u7684\uff0c\u4f8b\u5982 1\u30012\u30013\uff1b\u4e0d\u6539\u7684\u8a71\uff0c\u6700\u5f8c\u8f49\u63db\u6703\u505c\u4e0b\u4f86\u3002"
+    ))
+  }
+  list(problems = problems, warnings = warnings)
+}
+
+#' 單位選「波次序號」，時間點的值卻很大（例如選了 age_m，值是 30 到 60）：提醒
+#' @param s kits_step1_spec() 的結果
+#' @return 一句提醒，或 character(0)
+#' @noRd
+kits_step1_unit_note <- function(dfs, s, unit) {
+  if (!identical(unit, "index")) return(character(0))
+  vals <- unlist(purrr::map(seq_along(dfs), function(i) {
+    col <- kits_file_map(s$map, s$per_file, i)$wave_m %||% ""
+    if (nzchar(col) && col %in% names(dfs[[i]])) {
+      suppressWarnings(as.numeric(unclass(dfs[[i]][[col]])))
+    } else suppressWarnings(as.numeric(s$typed$wave_m[i] %||% NA))
+  }))
+  vals <- vals[is.finite(vals)]
+  if (length(vals) == 0 || max(vals) <= 20) return(character(0))
+  paste0(
+    # 原文：時間點的值有  |  到 
+    "\u6642\u9593\u9ede\u7684\u503c\u6709 ", kits_id_text(min(vals)), " \u5230 ", kits_id_text(max(vals)),
+    # 原文：，單位選的是「波次序號」。這些值看起來像月齡，單位要不要改成月？
+    "\uff0c\u55ae\u4f4d\u9078\u7684\u662f\u300c\u6ce2\u6b21\u5e8f\u865f\u300d\u3002\u9019\u4e9b\u503c\u770b\u8d77\u4f86\u50cf\u6708\u9f61\uff0c\u55ae\u4f4d\u8981\u4e0d\u8981\u6539\u6210\u6708\uff1f"
+  )
 }
 
 #' 同一個孩子在不同檔案的世代不一樣（例如三波各填 S1、S2、S1）：提醒，不擋

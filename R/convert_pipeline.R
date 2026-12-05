@@ -244,6 +244,11 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
       "\u6a19\u7c64\u5b58\u5728\u8b8a\u9805\u6a94 ", basename(dict_out), "\uff0c\u8f49\u56de SAV \u6642\u548c\u8cc7\u6599\u6a94\u4e00\u8d77\u4e0a\u50b3\u5c31\u80fd\u8cbc\u56de\u53bb\u3002"
     ))
   }
+  # CSV 轉 SAV、沒有附變項檔：寫出的 SAV 沒有標籤，說一聲
+  if (target == "sav" && kind != "sav" && is.null(dict)) {
+    # 原文：這個 SAV 沒有標籤（變項標籤、數值標籤）。要標籤的話，把 _variables.csv 或 codebook 和 CSV 一起上傳，再轉一次。
+    notes <- c(notes, "\u9019\u500b SAV \u6c92\u6709\u6a19\u7c64\uff08\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\uff09\u3002\u8981\u6a19\u7c64\u7684\u8a71\uff0c\u628a _variables.csv \u6216 codebook \u548c CSV \u4e00\u8d77\u4e0a\u50b3\uff0c\u518d\u8f49\u4e00\u6b21\u3002")
+  }
   if (target == "sav") {
     renamed <- sav_renamed_cols(names(data))
     if (length(renamed) > 0) {

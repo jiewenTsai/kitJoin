@@ -92,6 +92,54 @@ filter_value_choices <- function(x, max = FILTER_MAX_CHOICES) {
   stats::setNames(text, shown)
 }
 
+#' 數值標籤的說明，放在「等於」「大於」的數字框旁邊（sex：「1 男、2 女」）
+#' @param x 一個直欄
+#' @param max 最多列幾個（多的用「…」）
+#' @return 一個字串；沒有數值標籤時 NULL
+#' @noRd
+filter_value_labels_text <- function(x, max = 8L) {
+  labs <- attr(x, "labels", exact = TRUE)
+  if (is.null(labs) || length(labs) == 0 || !is.numeric(labs)) return(NULL)
+  shown <- paste(num_to_text(unname(labs)), names(labs))
+  # 原文：、 | …
+  paste0(paste(utils::head(shown, max), collapse = "\u3001"), if (length(shown) > max) "\u2026")
+}
+
+#' 篩選完成時狀態框的最後一句：跟著「後面的分頁使用篩選後的資料」
+#' @noRd
+filter_downstream_note <- function(on) {
+  if (isTRUE(on)) {
+    # 原文：後面的分頁會使用篩選後的資料。
+    "\u5f8c\u9762\u7684\u5206\u9801\u6703\u4f7f\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599\u3002"
+  } else {
+    # 原文：後面的分頁仍使用篩選前的資料（上方選項沒有勾選）。
+    "\u5f8c\u9762\u7684\u5206\u9801\u4ecd\u4f7f\u7528\u7be9\u9078\u524d\u7684\u8cc7\u6599\uff08\u4e0a\u65b9\u9078\u9805\u6c92\u6709\u52fe\u9078\uff09\u3002"
+  }
+}
+
+#' 有條件的檔案裡，有的排除了橫列、有的一列都沒排除：提醒條件是每個檔案各自檢查
+#'
+#' 例如 age_m 大於 36：t1 排除了一些人，t2、t3 全部留下，各波留下的人就對不上。
+#' @param res filter_files() 的結果加上 names（顯示名稱）、specs
+#' @return 一個字串；不用提醒時 character(0)
+#' @noRd
+filter_none_excluded_note <- function(res) {
+  specs <- res$specs %||% list()
+  if (length(specs) != length(res$counts)) return(character(0))
+  has_conds <- purrr::map_lgl(unname(specs), function(sp) {
+    isTRUE(sp$active) && length(sp$conds) > 0
+  })
+  excluded <- purrr::map_int(res$counts, function(x) as.integer(x$excluded %||% 0L))
+  rows_in <- purrr::map_int(res$counts, function(x) as.integer(x$rows_in %||% 0L))
+  none <- has_conds & excluded == 0 & rows_in > 0
+  some <- has_conds & excluded > 0
+  if (!any(none) || !any(some)) return(character(0))
+  paste0(
+    # 原文：、 | ：條件沒有排除任何橫列。條件是在每個檔案各自檢查，不是照同一個人跨波次檢查；各波留下的人可能對不上。
+    paste(res$names[none], collapse = "\u3001"),
+    "\uff1a\u689d\u4ef6\u6c92\u6709\u6392\u9664\u4efb\u4f55\u6a6b\u5217\u3002\u689d\u4ef6\u662f\u5728\u6bcf\u500b\u6a94\u6848\u5404\u81ea\u6aa2\u67e5\uff0c\u4e0d\u662f\u7167\u540c\u4e00\u500b\u4eba\u8de8\u6ce2\u6b21\u6aa2\u67e5\uff1b\u5404\u6ce2\u7559\u4e0b\u7684\u4eba\u53ef\u80fd\u5c0d\u4e0d\u4e0a\u3002"
+  )
+}
 
 # ── 條件 ─────────────────────────────────────────────────────────────────────
 

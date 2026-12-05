@@ -536,7 +536,9 @@ mod_reshape_server <- function(id, files, working, goto) {
         kit_done_status(
           # 原文：轉換完成：結果共  | 。
           paste0("\u8f49\u63db\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002"),
-          warnings = out$warnings, points = out$summary
+          # 提醒最多先列兩點（最有用的在前），其餘收進「還有 n 點」
+          warnings = utils::head(out$warnings, 2),
+          points = c(out$warnings[-(1:2)], out$summary)
         )
       },
       # 原文：轉換
@@ -570,8 +572,8 @@ mod_reshape_server <- function(id, files, working, goto) {
           if (is_wider && !res$id_check$ok) {
             kit_audit_detail(
               shiny::h6(paste0(
-                # 原文：辨認同一個橫列的直欄不一致的橫列（ | ）
-                "\u8fa8\u8a8d\u540c\u4e00\u500b\u6a6b\u5217\u7684\u76f4\u6b04\u4e0d\u4e00\u81f4\u7684\u6a6b\u5217\uff08", kit_rows_note(nrow(res$id_check$rows), NULL, 50), "\uff09"
+                # 原文：被拆開的橫列（
+                "\u88ab\u62c6\u958b\u7684\u6a6b\u5217\uff08", kit_rows_note(nrow(res$id_check$rows), NULL, 50), "\uff09"
               )),
               shiny::tags$div(class = "kit-table-scroll", shiny::tableOutput(ns("id_rows")))
             )
