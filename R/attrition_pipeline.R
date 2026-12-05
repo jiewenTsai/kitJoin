@@ -19,12 +19,17 @@ KIT_ID_MIN_UNIQUE <- 0.5
 #' @param order_reversed 前期、後期可能選反了：TRUE（後期的檔案在上傳順序裡排在前面），
 #'   或 attrition_reversed_reason() 的一句理由；FALSE / NULL 表示順序沒問題。理由是看波次名稱或檔名
 #'   得出的（attrition_reversed_sure()）時一律停下來：算到的不是流失
+#' @param id_normalize 比對前的 ID 標準化（和串接頁一樣："zeros" 去掉前導零、"case" 不分大小寫）；
+#'   只用在比對，前期資料裡的 ID 照原樣。不選時，標準化後能多配到人就提醒（id_normalize_warning()）
+#' @param who 好幾個後期時，停下來的句子前面加的稱呼（「後期 t3（emo_w3.sav）：」）
 #' @return list(result, flag_col, summary, warnings, notes)。流失欄是 haven 的 labelled
 #'   數字（0、1）：有變項標籤，數值標籤 0 = 留存、1 = 流失（匯出 SAV 與 codebook 都看得到）
 #' @noRd
 build_attrition <- function(baseline_df, followup_df, id_vars,
                             follow_id_vars = id_vars, flag_name = "attrition",
-                            wave_labels = NULL, order_reversed = FALSE) {
+                            wave_labels = NULL, order_reversed = FALSE,
+                            id_normalize = character(0), who = NULL) {
+  id_normalize <- intersect(id_normalize, c("zeros", "case"))
   if (length(id_vars) == 0) {
     # 原文：請先選擇用來辨識同一個人的 ID 直欄。
     kit_abort("\u8acb\u5148\u9078\u64c7\u7528\u4f86\u8fa8\u8b58\u540c\u4e00\u500b\u4eba\u7684 ID \u76f4\u6b04\u3002")
@@ -76,11 +81,24 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     notes <- c(notes, paste0(conflict, "\u5df2\u81ea\u52d5\u628a ID \u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d\u3002"))
   }
 
-  base_keys <- key_strings(baseline_df, id_vars)
-  follow_keys <- key_strings(followup_df, id_vars)
+  # 比對用的 ID（只有 ID 直欄）：勾了標準化時去掉前導零、不分大小寫；前期資料裡的 ID 不改
+  match_dfs <- list(baseline_df[id_vars], followup_df)
+  zeros_text <- NULL
+  if (length(id_normalize) > 0) {
+    match_dfs <- normalize_keys(match_dfs, id_vars, id_normalize)
+    notes <- c(notes, id_normalize_note(id_normalize, kept = TRUE))
+  } else {
+    # ID 只差在前導零或大小寫（001 和 1）：照現在的設定算成流失，和串接頁同一句
+    zeros_text <- tryCatch(id_normalize_warning(match_dfs, id_vars), error = function(e) NULL)
+  }
+  base_keys <- key_strings(match_dfs[[1]], id_vars)
+  follow_keys <- key_strings(match_dfs[[2]], id_vars)
+  # 後期 ID 空白的橫列：比對不到，前期的這些人會被算成流失
+  n_follow_na <- sum(is.na(follow_keys))
   follow_keys <- follow_keys[!is.na(follow_keys)]
   # 原文：＋
   id_text <- paste(id_vars, collapse = "\uff0b")
+  multi_id <- length(id_vars) > 1
 
   # 前期 ID 要能辨識每一個人：大多數列重複時（例如選到出生年）結果沒有意義
   base_ok <- base_keys[!is.na(base_keys)]
@@ -90,8 +108,9 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     kit_abort(not_id_message("\u524d\u671f", id_vars, length(base_ok), n_base_unique))
   }
   # ID 多選了直欄（例如 id＋sex）、配得起來的人少了一半以上：停下來，請只選第一欄
-  extra <- extra_key_info(list(baseline_df, followup_df), id_vars)
-  if (isTRUE(extra$stop)) kit_abort(extra_key_stop_text(extra))
+  # 執行前的 ID 檢查（id_check_ui(pairwise = TRUE)）也是前期和這個後期兩兩比，數字一樣
+  extra <- extra_key_info(match_dfs, id_vars)
+  if (isTRUE(extra$stop)) kit_abort(who, extra_key_stop_text(extra))
   n_base_dup <- sum(table(base_ok) > 1)
 
   flag_col <- unused_name(flag_name, names(baseline_df))
@@ -153,8 +172,8 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   # ID 多選了直欄（id＋sex）：流失的人裡，只用第一欄（id）其實配得上的人數
   n_lost_id_only <- if (!is.null(extra)) {
     lost <- !is.na(flag) & flag == 1L
-    base_first <- key_strings(baseline_df, extra$first)[lost]
-    follow_first <- key_strings(followup_df, extra$first)
+    base_first <- key_strings(match_dfs[[1]], extra$first)[lost]
+    follow_first <- key_strings(match_dfs[[2]], extra$first)
     sum(!is.na(base_first) & base_first %in% follow_first[!is.na(follow_first)])
   } else {
     0L
@@ -166,8 +185,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     "\u9805\u76ee" = c(
       # 原文：前期樣本橫列數
       "\u524d\u671f\u6a23\u672c\u6a6b\u5217\u6578",
-      # 原文：後期樣本不重複 ID 數
-      "\u5f8c\u671f\u6a23\u672c\u4e0d\u91cd\u8907 ID \u6578",
+      attrition_follow_unique_label(multi_id),
       # 原文：留存（ |  = 0）
       paste0("\u7559\u5b58\uff08", flag_col, " = 0\uff09"),
       # 原文：流失（ |  = 1）
@@ -204,6 +222,7 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     ),
     id_only_text = if (n_lost_id_only > 0) attrition_id_only_text(n_lost_id_only, extra$first),
     warnings = c(
+      zeros_text,
       if (!is.null(extra)) extra_key_warning_text(extra),
       if (n_base_dup > 0) {
         paste0(
@@ -224,7 +243,17 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
           kit_num(length(unique(follow_keys))), " \u7a2e\u503c\uff0c\u53ef\u80fd\u9078\u932f\u4e86\u76f4\u6b04\u3002"
         )
       },
-      if (length(base_ok) > 0 && sum(flag == 0L, na.rm = TRUE) == 0) {
+      if (n_follow_na > 0) {
+        paste0(
+          # 和串接頁同一句（blank_id_text()）
+          # 原文：後期
+          blank_id_text(n_follow_na, "\u5f8c\u671f"),
+          # 原文：如果前期也有這些人，他們會被算成流失。
+          "\u5982\u679c\u524d\u671f\u4e5f\u6709\u9019\u4e9b\u4eba\uff0c\u4ed6\u5011\u6703\u88ab\u7b97\u6210\u6d41\u5931\u3002"
+        )
+      },
+      # 只差在前導零或大小寫時，上面那一句已經說了怎麼辦
+      if (length(base_ok) > 0 && sum(flag == 0L, na.rm = TRUE) == 0 && is.null(zeros_text)) {
         paste0(
           # 原文：前期和後期沒有任何相同的 ID，所以每個人都被標成流失。
           "\u524d\u671f\u548c\u5f8c\u671f\u6c92\u6709\u4efb\u4f55\u76f8\u540c\u7684 ID\uff0c\u6240\u4ee5\u6bcf\u500b\u4eba\u90fd\u88ab\u6a19\u6210\u6d41\u5931\u3002",
@@ -283,7 +312,7 @@ attrition_flag_names <- function(follow_labels, follow_pos = seq_along(follow_la
 build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
                                   follow_id_vars = id_vars, flag_names = NULL,
                                   wave_labels = NULL, follow_shown = NULL,
-                                  order_reversed = NULL) {
+                                  order_reversed = NULL, id_normalize = character(0)) {
   k <- length(followup_dfs)
   # 原文：請選擇後期樣本。
   if (k == 0) kit_abort("\u8acb\u9078\u64c7\u5f8c\u671f\u6a23\u672c\u3002")
@@ -293,7 +322,7 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
     out <- build_attrition(
       baseline_df, followup_dfs[[1]], id_vars, follow_id_vars = follow_id_vars,
       flag_name = flag_names[1], wave_labels = labels_of(1),
-      order_reversed = order_reversed[[1]] %||% FALSE
+      order_reversed = order_reversed[[1]] %||% FALSE, id_normalize = id_normalize
     )
     out$flag_cols <- out$flag_col
     return(out)
@@ -317,7 +346,10 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
     runs[[i]] <- build_attrition(
       current, followup_dfs[[i]], id_vars, follow_id_vars = follow_id_vars,
       flag_name = flag_names[i], wave_labels = labels_of(i),
-      order_reversed = order_reversed[[i]] %||% FALSE
+      order_reversed = order_reversed[[i]] %||% FALSE, id_normalize = id_normalize,
+      # 停下來時說是哪個後期（執行前的 ID 檢查也這樣寫）
+      # 原文：後期  | ：
+      who = paste0("\u5f8c\u671f ", shown[i], "\uff1a")
     )
     current <- runs[[i]]$result
   }
@@ -339,13 +371,12 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
   rows <- list(
     # 原文：前期樣本橫列數
     "\u524d\u671f\u6a23\u672c\u6a6b\u5217\u6578" = num("n_base"),
-    # 原文：後期樣本不重複 ID 數
-    "\u5f8c\u671f\u6a23\u672c\u4e0d\u91cd\u8907 ID \u6578" = num("n_follow"),
     # 原文：留存（= 0）
     "\u7559\u5b58\uff08= 0\uff09" = num("n_keep"),
     # 原文：流失（= 1）
     "\u6d41\u5931\uff08= 1\uff09" = num("n_lost")
   )
+  rows <- append(rows, stats::setNames(list(num("n_follow")), attrition_follow_unique_label(length(id_vars) > 1)), after = 1)
   if (any_id_only) {
     # 原文：流失中只用  | 第一個 ID 直欄 |  就配得上（可能不是真的流失）
     rows[[paste0("\u6d41\u5931\u4e2d\u53ea\u7528 ", id_first %||% "\u7b2c\u4e00\u500b ID \u76f4\u6b04", " \u5c31\u914d\u5f97\u4e0a\uff08\u53ef\u80fd\u4e0d\u662f\u771f\u7684\u6d41\u5931\uff09")]] <- num("n_id_only")
@@ -379,6 +410,36 @@ build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
       paste0("\u8f38\u51fa\u76f4\u6b04\u6578\uff1a\u524d\u671f\u5168\u90e8\u76f4\u6b04\uff0c\u52a0\u4e0a ", paste(flag_cols, collapse = "\u3001"), "\uff0c\u5171 ", kit_num(ncol(current)), " \u500b\u3002")
     )
   )
+}
+
+#' 人數表「後期樣本不重複 ID 數」：好幾個 ID 直欄時是「ID 組合數」
+#' @noRd
+attrition_follow_unique_label <- function(multi_id = FALSE) {
+  # 原文：後期樣本不重複 ID 組合數 | 後期樣本不重複 ID 數
+  if (isTRUE(multi_id)) "\u5f8c\u671f\u6a23\u672c\u4e0d\u91cd\u8907 ID \u7d44\u5408\u6578" else "\u5f8c\u671f\u6a23\u672c\u4e0d\u91cd\u8907 ID \u6578"
+}
+
+#' 好幾個後期時依波次先後排（attrition_t2 在 attrition_t3 前面），不照點選的順序
+#'
+#' 先看波次名稱（t2、t3），再看檔名裡的編號（emo_w3.sav → 3），都看不出時照上傳順序。
+#' @param pos 各後期在上傳順序裡是第幾個（點選的順序）
+#' @param labels 全部檔案的波次名稱；file_names 全部檔案的檔名
+#' @return 排好的 pos
+#' @noRd
+attrition_follow_order <- function(pos, labels, file_names = NULL) {
+  if (length(pos) < 2 || anyNA(pos)) return(pos)
+  labels <- as.character(labels %||% character(0))
+  nums <- if (length(labels) >= max(pos)) wave_label_numbers(labels)
+  key <- if (!is.null(nums)) {
+    nums[pos]
+  } else if (length(labels) >= max(pos) && !is.null(wave_label_numbers(labels[pos]))) {
+    wave_label_numbers(labels[pos])
+  } else {
+    files <- as.character(file_names %||% character(0))
+    fnums <- if (length(files) >= max(pos)) wave_number_from_name(files[pos])
+    if (length(fnums) == length(pos) && !anyNA(fnums) && !anyDuplicated(fnums)) fnums else pos
+  }
+  pos[order(key, pos)]
 }
 
 #' 流失欄的變項標籤：「t1 到 t2 是否流失」；沒有波次名稱時「前期到後期是否流失」

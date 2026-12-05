@@ -324,13 +324,18 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     base <- shiny::reactive({
       if (use_stack()) {
         # 原文：④ 疊加的結果
-        return(list(keys = "stack", names = "\u2463 \u758a\u52a0\u7684\u7d50\u679c", labels = "",
+        return(list(keys = "stack", names = "\u2463 \u758a\u52a0\u7684\u7d50\u679c",
                     dfs = list(stack_res()$result)))
       }
       keys <- files$keys()
       on <- !keys %in% skip()
-      list(keys = keys[on], names = files$names()[on], labels = files$labels()[on],
-           dfs = working$data()[on], idx = which(on))
+      list(keys = keys[on], names = files$names()[on], dfs = working$data()[on], idx = which(on))
+    })
+    # 「檔案上傳」頁的波次名稱：只拿來猜第 1 步的時間點（打字時不用重新整理資料）
+    src_labels <- shiny::reactive({
+      if (use_stack()) return("")
+      keys <- files$keys()
+      files$labels()[!keys %in% skip()]
     })
     tf_on <- shiny::reactiveVal(list())   # key \u2192 "pivot" \u6216 "wave_num"
     shiny::observeEvent(input$tf, {
@@ -347,7 +352,13 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     detect <- shiny::reactive(lapply(base()$dfs, function(df) list(
       pivot = kits_detect_wave_suffix(names(df)), wave_num = kits_detect_wave_text(df)
     )))
-    data_src <- shiny::reactive({
+    # 整理（多波寬檔轉成一列一個波次）可能要幾秒：切到這一頁才做，資料或整理改了才重做
+    kits_visible <- kit_tab_visible(session, "kitsdata")
+    src_rv <- shiny::reactiveVal(list(keys = character(0), names = character(0), dfs = list(),
+                                      idx = integer(0), tf = list()))
+    kit_when_visible(kits_visible, function() list(base(), tf_on()), function() src_rv(make_src()))
+    data_src <- function() src_rv()
+    make_src <- function() {
       b <- base()
       d <- detect()
       on <- tf_on()
@@ -366,7 +377,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       }
       b$tf <- tf
       b
-    })
+    }
     src_keys <- shiny::reactive(data_src()$keys)
     src_names <- shiny::reactive(data_src()$names)
     dfs <- shiny::reactive(data_src()$dfs)
@@ -478,6 +489,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       if (first) return()
       ok$s1 <- FALSE
       ok$s2 <- FALSE
+      id_norm(character(0))
       open(1L)
     })
     # 「改」連結在標頭裡，標頭重畫時連結也重畫（值從 0 開始）：只有真的按了（> 0）才打開
@@ -538,7 +550,13 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     all_cols <- shiny::reactive(unique(unlist(purrr::map(dfs(), names))))
 
     # 第 1 步 ----
-    guess <- shiny::reactive(kits_step1_guess(dfs(), src_names(), data_src()$labels))
+    # 波次名稱只有是數字時（例如 2009）才拿來猜時間點；在「檔案上傳」頁打其他字時不用重算第 1 步
+    wave_labels <- kit_keep_if_changed(shiny::reactive({
+      l <- src_labels()
+      l[is.na(suppressWarnings(as.numeric(l)))] <- ""
+      l
+    }))
+    guess <- shiny::reactive(kits_step1_guess(dfs(), src_names(), wave_labels()))
     cell_id <- function(field, key) paste0("cell_", field, "_", key)
     cells <- shiny::reactive({
       keys <- src_keys()
@@ -551,7 +569,9 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         })
       }), fields)
     })
-    step1 <- shiny::reactive(kits_step1_spec(dfs(), src_names(), cells()))
+    # 孩子編號比對時去掉前導零、不分大小寫（第 1 步按了按鈕才做；換檔案時清掉）
+    id_norm <- shiny::reactiveVal(character(0))
+    step1 <- shiny::reactive(kits_step1_spec(dfs(), src_names(), cells(), id_norm()))
 
     # 一格：選檔案裡的一欄，或打字填一個值
     cell_input <- function(field, key, df, k, width = "11rem", fname = "") {
@@ -714,13 +734,29 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
           )
         }
       }
+      # 孩子編號只差在前導零或大小寫：按一下當成同一個孩子；按了以後一行說明加「改回來」
+      fmt <- if (has_files()) step1()$id_format
+      id_btn <- if (!is.null(fmt) && fmt$n > 0 && length(id_norm()) == 0 && length(step1()$id_warn) > 0) {
+        shiny::tags$div(shiny::actionButton(ns("id_norm_on"), kits_id_normalize_label(fmt$how),
+                                            class = "btn-default btn-choice"))
+      }
+      id_done <- if (length(id_norm()) > 0) {
+        shiny::tags$div(
+          class = "kit-hint", kits_id_normalize_label(id_norm(), done = TRUE), " ",
+          # 原文：改回來
+          shiny::actionLink(ns("id_norm_off"), "\u6539\u56de\u4f86")
+        )
+      }
       shiny::tagList(
         # 原文：還差：
         if (length(msg) > 0) kit_problems(msg, head = "\u9084\u5dee\uff1a"),
         # 好幾點提醒時一點一段（直接放字元向量會出錯）
-        if (length(notes) > 0) kit_callout(warn = TRUE, lapply(notes, shiny::tags$div), wave_btn)
+        if (length(notes) > 0) kit_callout(warn = TRUE, lapply(notes, shiny::tags$div), wave_btn, id_btn),
+        id_done
       )
     })
+    shiny::observeEvent(input$id_norm_on, id_norm(step1()$id_format$how))
+    shiny::observeEvent(input$id_norm_off, id_norm(character(0)))
     # 「我確定時間點這一欄沒選錯」：記下當時那一句；時間點改了（那一句變了）就要再按一次
     wave_ack <- shiny::reactiveVal(NULL)
     wave_acked <- shiny::reactive({
@@ -777,8 +813,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     reverse_rule <- shiny::reactive(input$reverse_rule %||% "suffix")
     # 一波一檔、欄名帶著各檔的波次記號（soc01_w1、soc01_w2）：輸出題號預設去掉記號
     file_tags <- shiny::reactive(kits_detect_file_wave_tags(lapply(dfs(), names)))
-    # 題目設定要掃過每一欄（600 欄 × 10 檔約 2 秒）：切到這一頁才算
-    kits_visible <- kit_tab_visible(session, "kitsdata")
+    # 題目設定要掃過每一欄（600 欄 × 10 檔約 2 秒）：切到這一頁才算（kits_visible 在上面）
     shiny::observe({
       if (!kits_visible()) return()
       a <- all_settings()
@@ -1090,12 +1125,22 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     output$text_cols <- shiny::renderUI({
       tx <- candidates()$text
       # 原文：沒有。
-      shiny::tags$p(class = "kit-hint", if (length(tx) == 0) "\u6c92\u6709\u3002" else paste0(
-        # 原文：文字的直欄不能當題目（ |  直欄）： | 、
-        "\u6587\u5b57\u7684\u76f4\u6b04\u4e0d\u80fd\u7576\u984c\u76ee\uff08", length(tx), " \u76f4\u6b04\uff09\uff1a", paste(utils::head(tx, 12), collapse = "\u3001"),
-        # 原文：… | 。
-        if (length(tx) > 12) "\u2026", "\u3002"
-      ))
+      if (length(tx) == 0) return(shiny::tags$p(class = "kit-hint", "\u6c92\u6709\u3002"))
+      # 日期、時間的直欄說「日期」，不說「文字」
+      is_date <- vapply(tx, function(col) any(vapply(dfs(), function(df) {
+        inherits(df[[col]], c("Date", "POSIXt", "hms", "difftime"))
+      }, logical(1))), logical(1))
+      line <- function(cols, kind) {
+        if (length(cols) == 0) return(NULL)
+        paste0(
+          # 原文：的直欄不能當題目（ |  直欄）： | 、
+          kind, "\u7684\u76f4\u6b04\u4e0d\u80fd\u7576\u984c\u76ee\uff08", length(cols), " \u76f4\u6b04\uff09\uff1a", paste(utils::head(cols, 12), collapse = "\u3001"),
+          # 原文：… | 。
+          if (length(cols) > 12) "\u2026", "\u3002"
+        )
+      }
+      # 原文：文字 | 日期
+      shiny::tags$p(class = "kit-hint", paste0(line(tx[!is_date], "\u6587\u5b57"), line(tx[is_date], "\u65e5\u671f")))
     })
     shiny::observeEvent(input$ok2, {
       if (!ok$s1) {
@@ -1375,7 +1420,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     spec <- shiny::reactive({
       s <- step1()
       kits_spec(s$cohort, s$map, items(), kits_settings_undecided(settings()), s$typed,
-                codes_2(), s$per_file, input$value_labels %||% "code")
+                codes_2(), s$per_file, input$value_labels %||% "code", id_norm())
     })
     missing_steps <- shiny::reactive({
       # 原文：第 1 步確認
@@ -1461,7 +1506,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
                          ack$shifted))
               }
             )
-          } else out$warnings, step1()$split_note, step1()$wave_spread),
+          } else out$warnings, step1()$split_note, step1()$wave_spread, step1()$id_warn, step1()$empty_note),
           notes = out$notes
         )
       },

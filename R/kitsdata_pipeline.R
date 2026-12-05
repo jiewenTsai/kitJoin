@@ -278,6 +278,8 @@ kits_item_domains <- function(cols, table = NULL, reverse = "suffix") {
 #' 一欄能不能當題目：數字欄、全空白的欄，或內容都是數字的文字欄（例如 "1"、"2"）
 #' @noRd
 kits_numeric_like <- function(x) {
+  # 日期、時間不是分數（0 橫列或全部空白時也一樣）
+  if (inherits(x, c("Date", "POSIXt", "difftime"))) return(FALSE)
   if (is.numeric(x) || all(is.na(x))) return(TRUE)
   if (!is.character(x)) return(FALSE)
   txt <- trimws(as.vector(unclass(x)))
@@ -294,8 +296,11 @@ kits_numeric_like <- function(x) {
 #' @noRd
 kits_candidate_cols <- function(dfs, mapped) {
   cols <- setdiff(as.character(unique(unlist(purrr::map(dfs, names)))), mapped)
-  ok <- purrr::map(dfs, function(df) {
+  # 0 橫列的檔案（例如篩選後沒有留下資料）看不出是不是數字：有別的檔案時不看它
+  has_rows <- vapply(dfs, nrow, integer(1)) > 0
+  ok <- purrr::map2(dfs, has_rows | !any(has_rows), function(df, look) {
     have <- intersect(cols, names(df))
+    if (!look) return(stats::setNames(logical(0), character(0)))
     stats::setNames(vapply(df[have], kits_numeric_like, logical(1)), have)
   })
   is_num <- vapply(cols, function(col) {
@@ -1102,11 +1107,14 @@ kits_spec_problems <- function(dfs, file_names, spec) {
 #' @param per_file 具名 list：各檔各選一欄的對應欄位（欄 → 每個檔案一個欄名）；
 #'   這些欄在 map 裡是 ""
 #' @param value_labels 世代欄、性別欄有值標籤時輸出 "code"（代碼，預設）或 "label"（標籤）
+#' @param id_normalize 孩子編號比對前的標準化（"zeros"、"case"；同「橫向資料串接」）
 #' @noRd
 kits_spec <- function(cohort, map, items, undecided = character(0), typed = list(),
-                      na_codes = NULL, per_file = list(), value_labels = "code") {
+                      na_codes = NULL, per_file = list(), value_labels = "code",
+                      id_normalize = character(0)) {
   list(cohort = cohort, map = map, items = items, undecided = undecided, typed = typed,
-       na_codes = na_codes, per_file = per_file, value_labels = value_labels)
+       na_codes = na_codes, per_file = per_file, value_labels = value_labels,
+       id_normalize = id_normalize)
 }
 
 #' 「各檔各選一欄」有沒有問題：選的欄要在那個檔案裡；wave_m 每個檔案都要選；
@@ -1272,8 +1280,9 @@ kits_prepare <- function(dfs, file_names, spec, pivot_args = NULL) {
   visit_rule <- kits_visit_rule(map, per_file)
   files <- purrr::map(seq_along(dfs), function(i) {
     kits_prepare_file(dfs[[i]], spec$cohort[[i]], kits_file_map(map, per_file, i), items,
-                      use_labels)
+                      use_labels, spec$id_normalize %||% character(0))
   })
+  if (length(spec$id_normalize) > 0) notes <- c(notes, kits_id_normalize_label(spec$id_normalize, done = TRUE))
   out_ids <- kits_out_ids(items, rename)
   list(
     files = files, rename = rename,
@@ -1561,7 +1570,7 @@ kits_label_text <- function(x) {
 
 # 一個檔案：每一列的孩子欄（含 visit_id）、題目欄、每一列有作答的題數
 # use_labels：世代欄、性別欄有值標籤時用標籤
-kits_prepare_file <- function(df, cohort, map, items, use_labels = FALSE) {
+kits_prepare_file <- function(df, cohort, map, items, use_labels = FALSE, id_normalize = character(0)) {
   n <- nrow(df)
   pick <- function(field) {
     col <- map[[field]] %||% ""
@@ -1571,7 +1580,7 @@ kits_prepare_file <- function(df, cohort, map, items, use_labels = FALSE) {
   co <- if (identical(cohort$type, "column")) as_text(df[[cohort$value]]) else
     rep(cohort$value, n)
   persons <- tibble::tibble(
-    subj_id = kits_id_text(pick("subj_id")), cohort = co, sex = as_text(pick("sex")),
+    subj_id = kits_subj_text(pick("subj_id"), id_normalize), cohort = co, sex = as_text(pick("sex")),
     wave_m = kits_as_num(pick("wave_m")), age_m = kits_as_num(pick("age_m"))
   )
   persons$visit_id <- kits_visit_ids(persons, df, map)

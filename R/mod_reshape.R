@@ -406,8 +406,14 @@ mod_reshape_server <- function(id, files, working, goto) {
       if (is.null(df)) return(NULL)
       # 寬轉長時不列（那時辨認每一橫列的是留下來的直欄，見 longer_id_note）
       if (identical(input$direction, "longer")) return(NULL)
-      ids <- wider_id_cols(df, wider())
-      shiny::tags$small(
+      w <- wider()
+      ids <- wider_id_cols(df, w)
+      # 選的直欄看起來選錯了（例如新直欄名稱選了 age_m）：執行前就提醒（執行後狀態框也會說）
+      before <- if (length(w$names_from) == 1 && w$names_from %in% names(df) &&
+                    all(w$values_from %in% names(df)) && !w$names_from %in% w$values_from) {
+        wider_choice_warnings(df, w)
+      }
+      hint <- shiny::tags$small(
         class = "kit-hint",
         paste0(
           # 原文：目前用來辨認每一橫列的直欄（ |  直欄）：
@@ -420,6 +426,8 @@ mod_reshape_server <- function(id, files, working, goto) {
           "\u8f49\u63db\u5f8c\uff0c\u9019\u4e9b\u76f4\u6b04\u7684\u6bcf\u4e00\u7d44\u503c\u662f\u4e00\u500b\u6a6b\u5217\u3002"
         )
       )
+      if (length(before) == 0) return(hint)
+      shiny::tagList(hint, kit_callout(warn = TRUE, lapply(before, shiny::tags$div)))
     })
 
     # kitsUI 分數表：一行小字加一顆按鈕（只填控制項，不自動執行；不放進提示框）

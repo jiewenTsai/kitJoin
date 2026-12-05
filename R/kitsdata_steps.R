@@ -112,7 +112,7 @@ kits_guess_wave_unit <- function(guess, dfs) {
 #' @param cells 具名 list：欄 → 每個檔案一個字串（欄名或自己填的值）
 #' @return list(cohort, map, per_file, typed, problems)
 #' @noRd
-kits_step1_spec <- function(dfs, file_names, cells) {
+kits_step1_spec <- function(dfs, file_names, cells, id_normalize = character(0)) {
   n <- length(dfs)
   get <- function(field) {
     v <- trimws(as.character(cells[[field]] %||% rep("", n)))
@@ -181,22 +181,114 @@ kits_step1_spec <- function(dfs, file_names, cells) {
     }
   }
   problems <- c(problems, kits_typed_problems(file_names, typed))
+  # 0 橫列的檔案（例如篩選後沒有留下資料）：全部都是 0 橫列時擋下，有的是時提醒
+  empty <- vapply(dfs, nrow, integer(1)) == 0
+  empty_note <- NULL
+  if (n > 0 && all(empty)) {
+    # 原文：、 | 沒有任何橫列（0 橫列），沒有資料可以轉換。如果用了「篩選與摘要」，請回去放寬篩選條件。
+    problems <- c(problems, paste0(paste(file_names, collapse = "\u3001"), " \u6c92\u6709\u4efb\u4f55\u6a6b\u5217\uff080 \u6a6b\u5217\uff09\uff0c\u6c92\u6709\u8cc7\u6599\u53ef\u4ee5\u8f49\u63db\u3002\u5982\u679c\u7528\u4e86\u300c\u7be9\u9078\u8207\u6458\u8981\u300d\uff0c\u8acb\u56de\u53bb\u653e\u5bec\u7be9\u9078\u689d\u4ef6\u3002"))
+  } else if (any(empty)) {
+    # 原文：、 | 沒有任何橫列（0 橫列），作答檔裡不會有這個檔案的資料。如果用了「篩選與摘要」，請回去放寬篩選條件，或在上面取消勾選這個檔案。
+    empty_note <- paste0(paste(file_names[empty], collapse = "\u3001"), " \u6c92\u6709\u4efb\u4f55\u6a6b\u5217\uff080 \u6a6b\u5217\uff09\uff0c\u4f5c\u7b54\u6a94\u88e1\u4e0d\u6703\u6709\u9019\u500b\u6a94\u6848\u7684\u8cc7\u6599\u3002\u5982\u679c\u7528\u4e86\u300c\u7be9\u9078\u8207\u6458\u8981\u300d\uff0c\u8acb\u56de\u53bb\u653e\u5bec\u7be9\u9078\u689d\u4ef6\uff0c\u6216\u5728\u4e0a\u9762\u53d6\u6d88\u52fe\u9078\u9019\u500b\u6a94\u6848\u3002")
+  }
   # 孩子編號像不像孩子編號、不同檔案是不是填了同一個波次（第 1 步就說，不等到最後轉換）
-  chk <- kits_step1_id_checks(dfs, file_names, cohort, map, per_file, typed)
+  chk <- kits_step1_id_checks(dfs, file_names, cohort, map, per_file, typed, id_normalize)
   problems <- c(problems, chk$problems)
-  split_note <- if (length(problems) == 0) kits_cohort_split_note(dfs, file_names, cohort, map, per_file)
+  split_note <- if (length(problems) == 0) {
+    kits_cohort_split_note(dfs, file_names, cohort, map, per_file, id_normalize)
+  }
+  # 不同檔案的孩子編號只差在前導零或大小寫（001 和 1）：提醒，可以按一下當成同一個孩子
+  id_format <- kits_id_format_check(dfs, file_names, map, per_file)
+  id_warn <- if (length(id_normalize) == 0) kits_id_format_note(id_format)
   # 時間點直欄在同一個檔案裡有很多種值（例如選到每個孩子的實際月齡）：有沒有別的問題都提醒
   wave_spread <- kits_wave_spread_note(dfs, file_names, map, per_file)
-  notes <- c(wave_spread, if (length(problems) == 0) c(chk$warnings, split_note))
+  notes <- c(empty_note, wave_spread, if (length(problems) == 0) c(id_warn, chk$warnings, split_note))
   list(cohort = cohort, map = map, per_file = per_file, typed = typed, problems = unique(problems),
-       notes = notes, split_note = split_note, wave_spread = wave_spread)
+       notes = notes, split_note = split_note, wave_spread = wave_spread,
+       id_format = id_format, id_warn = if (length(problems) == 0) id_warn, empty_note = empty_note)
+}
+
+#' 不同檔案的孩子編號只差在前導零或大小寫（例如一波是文字 001、一波是數字 1）
+#'
+#' 照原樣比對時是兩個孩子。只看至少兩個檔案都有的（標準化後一樣、原本寫法不一樣）。
+#' 標準化和「橫向資料串接」相同（normalize_id_text()）。
+#' @return list(n = 這樣的孩子數, how = 要哪幾種標準化（"zeros"、"case"）,
+#'   example = 例子：list(raw, file)）
+#' @noRd
+kits_id_format_check <- function(dfs, file_names, map, per_file) {
+  none <- list(n = 0L, how = character(0), example = NULL)
+  ids <- lapply(seq_along(dfs), function(i) {
+    col <- kits_file_map(map, per_file, i)$subj_id %||% ""
+    if (is.na(col) || !nzchar(col) || !col %in% names(dfs[[i]])) return(character(0))
+    v <- unique(trimws(kits_id_text(dfs[[i]][[col]])))
+    v[!is.na(v) & nzchar(v)]
+  })
+  if (sum(lengths(ids) > 0) < 2) return(none)
+  file <- rep(seq_along(ids), lengths(ids))
+  raw <- unlist(ids, use.names = FALSE)
+  hits <- function(how) {
+    norm <- normalize_id_text(raw, how)
+    in_files <- table(norm[!duplicated(paste(norm, file, sep = "\r"))])
+    forms <- table(norm[!duplicated(raw)])
+    list(norm = norm, hit = intersect(names(in_files)[in_files >= 2], names(forms)[forms >= 2]))
+  }
+  both <- hits(c("zeros", "case"))
+  if (length(both$hit) == 0) return(none)
+  how <- c(if (length(hits("zeros")$hit) > 0) "zeros", if (length(hits("case")$hit) > 0) "case")
+  if (length(how) == 0) how <- c("zeros", "case")
+  at <- which(both$norm == both$hit[1])
+  at <- at[!duplicated(raw[at])][1:2]
+  list(n = length(both$hit), how = how,
+       example = list(raw = raw[at], file = file_names[file[at]]))
+}
+
+#' kits_id_format_check() 的提醒；沒有時 NULL
+#' @noRd
+kits_id_format_note <- function(chk) {
+  if (is.null(chk) || chk$n == 0) return(NULL)
+  ex <- chk$example
+  paste0(
+    # 原文：孩子編號：有  |  個孩子編號在不同檔案只差在前導零或大小寫（例如 
+    "\u5b69\u5b50\u7de8\u865f\uff1a\u6709 ", kit_num(chk$n), " \u500b\u5b69\u5b50\u7de8\u865f\u5728\u4e0d\u540c\u6a94\u6848\u53ea\u5dee\u5728\u524d\u5c0e\u96f6\u6216\u5927\u5c0f\u5beb\uff08\u4f8b\u5982 ",
+    # 原文： 的  |  和  |  的 
+    ex$file[1], " \u7684 ", ex$raw[1], " \u548c ", ex$file[2], " \u7684 ", ex$raw[2],
+    # 原文：），照現在的設定會當成不同的孩子，作答檔裡會變成兩個孩子。如果是同一個孩子，請在第 1 步按「
+    "\uff09\uff0c\u7167\u73fe\u5728\u7684\u8a2d\u5b9a\u6703\u7576\u6210\u4e0d\u540c\u7684\u5b69\u5b50\uff0c\u4f5c\u7b54\u6a94\u88e1\u6703\u8b8a\u6210\u5169\u500b\u5b69\u5b50\u3002\u5982\u679c\u662f\u540c\u4e00\u500b\u5b69\u5b50\uff0c\u8acb\u5728\u7b2c 1 \u6b65\u6309\u300c",
+    # 原文：」。
+    kits_id_normalize_label(chk$how), "\u300d\u3002"
+  )
+}
+
+#' 「孩子編號比對時去掉前導零、不分大小寫」（按鈕與提醒用同一句）；done = TRUE 時是做了以後的說明
+#' @noRd
+kits_id_normalize_label <- function(how, done = FALSE) {
+  how <- intersect(c("zeros", "case"), how)
+  # 原文：去掉前導零 | 不分大小寫
+  what <- c(zeros = "\u53bb\u6389\u524d\u5c0e\u96f6", case = "\u4e0d\u5206\u5927\u5c0f\u5beb")
+  # 原文：孩子編號比對時 | 已 | 、
+  out <- paste0("\u5b69\u5b50\u7de8\u865f\u6bd4\u5c0d\u6642", if (done) "\u5df2", paste(what[how], collapse = "\u3001"))
+  if (!done) return(out)
+  paste0(
+    # 原文：：作答檔裡的 subj_id 和 visit_id 用標準化後的寫法（001 寫成 1
+    out, "\uff1a\u4f5c\u7b54\u6a94\u88e1\u7684 subj_id \u548c visit_id \u7528\u6a19\u6e96\u5316\u5f8c\u7684\u5beb\u6cd5\uff08001 \u5beb\u6210 1",
+    # 原文：、a01 寫成 A01 | ）。
+    if ("case" %in% how) "\u3001a01 \u5beb\u6210 A01", "\uff09\u3002"
+  )
+}
+
+#' 孩子編號（文字）照第 1 步選的標準化（沒有選時不變）
+#' @noRd
+kits_subj_text <- function(x, how = character(0)) {
+  out <- kits_id_text(x)
+  if (length(how) == 0) return(out)
+  normalize_id_text(trimws(out), how)
 }
 
 #' 每個檔案的（孩子編號、世代、波次）表：孩子編號沒有對應到直欄的檔案是 NULL
 #'
 #' 波次是直欄時用那一欄的值，自己填的時用填的值（typed$wave_m）。
 #' @noRd
-kits_step1_rows <- function(dfs, cohort, map, per_file, typed = list()) {
+kits_step1_rows <- function(dfs, cohort, map, per_file, typed = list(), id_normalize = character(0)) {
   purrr::pmap(list(dfs, cohort, seq_along(dfs)), function(df, coh, i) {
     fm <- kits_file_map(map, per_file, i)
     id_col <- fm$subj_id %||% ""
@@ -207,7 +299,7 @@ kits_step1_rows <- function(dfs, cohort, map, per_file, typed = list()) {
     w_col <- fm$wave_m %||% ""
     wave <- if (nzchar(w_col) && w_col %in% names(df)) kits_id_text(df[[w_col]]) else
       rep(as.character(typed$wave_m[i] %||% NA_character_), nrow(df))
-    data.frame(id = kits_id_text(df[[id_col]]), cohort = as.character(coh_val),
+    data.frame(id = kits_subj_text(df[[id_col]], id_normalize), cohort = as.character(coh_val),
                wave = as.character(wave), file = rep(i, nrow(df)), col = rep(id_col, nrow(df)),
                stringsAsFactors = FALSE)
   })
@@ -222,8 +314,9 @@ kits_step1_rows <- function(dfs, cohort, map, per_file, typed = list()) {
 #' 這幾種情況最後轉換都會停下來，在第 1 步先說。
 #' @return list(problems, warnings)
 #' @noRd
-kits_step1_id_checks <- function(dfs, file_names, cohort, map, per_file, typed = list()) {
-  rows <- kits_step1_rows(dfs, cohort, map, per_file, typed)
+kits_step1_id_checks <- function(dfs, file_names, cohort, map, per_file, typed = list(),
+                                 id_normalize = character(0)) {
+  rows <- kits_step1_rows(dfs, cohort, map, per_file, typed, id_normalize)
   problems <- character(0)
   warnings <- character(0)
   few <- list()
@@ -376,12 +469,12 @@ kits_step1_unit_note <- function(dfs, s, unit) {
 #' 世代是檔案裡的直欄時用那一欄的值；孩子編號要每個檔案都對應到直欄才檢查。
 #' @return 一句提醒（沒有問題時是 character(0)）
 #' @noRd
-kits_cohort_split_note <- function(dfs, file_names, cohort, map, per_file) {
+kits_cohort_split_note <- function(dfs, file_names, cohort, map, per_file, id_normalize = character(0)) {
   pairs <- purrr::pmap(list(dfs, cohort, seq_along(dfs)), function(df, coh, i) {
     id_col <- kits_file_map(map, per_file, i)$subj_id %||% ""
     if (!nzchar(id_col) || !id_col %in% names(df)) return(NULL)
     coh_val <- if (identical(coh$type, "column")) kits_id_text(df[[coh$value]]) else rep(coh$value, nrow(df))
-    data.frame(id = kits_id_text(df[[id_col]]), cohort = as.character(coh_val), file = i,
+    data.frame(id = kits_subj_text(df[[id_col]], id_normalize), cohort = as.character(coh_val), file = rep(i, nrow(df)),
                stringsAsFactors = FALSE)
   })
   if (any(vapply(pairs, is.null, logical(1)))) return(character(0))

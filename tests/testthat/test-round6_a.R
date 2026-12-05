@@ -31,7 +31,7 @@ test_that("1. 同一個檔案加兩次：問要不要移除一個，不放「照
     session$setInputs(`upload-files` = r6a_up_df(paths[1]))
     session$setInputs(`upload-files` = r6a_up_df(paths[1]))
     html <- output[["upload-status"]]$html
-    expect_match(html, "這兩個檔案一樣（第 1 個 emo_w1.sav 和第 2 個 emo_w1.sav：檔名相同），要移除一個嗎？")
+    expect_match(html, "這兩個檔案一樣（第 1 個 emo_w1.sav 和第 2 個 emo_w1.sav：內容完全相同），要移除一個嗎？")
     expect_no_match(html, "sort_by_name")
     expect_no_match(html, "波次名稱可能填錯了")
     expect_equal(files$state(), "warning")

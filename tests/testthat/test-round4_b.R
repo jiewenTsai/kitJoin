@@ -31,7 +31,7 @@ test_that("2 全樣本：ID 組合對不上時，提醒說出幾人分成不只�
   expect_equal(nrow(out$result), 23)
   w <- grep("出現不只一個橫列", out$warnings, value = TRUE)
   expect_length(w, 1)
-  expect_match(w, "有 3 個 id 在結果中各出現不只一個橫列")
+  expect_match(w, "有 3 人（id 相同）在結果中各出現不只一個橫列")
   expect_match(w, "只選 id")
   # 向後追蹤樣本不會把同一人分成兩列：沒有這句
   left <- join_waves(dfs, c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"))

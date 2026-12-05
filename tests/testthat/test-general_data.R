@@ -40,7 +40,8 @@ test_that("Excel and Stata files are read; Stata export renames bad names", {
   write_kit_dta(d, dta)
   back <- read_data_file(dta, "x.dta")$data
   expect_equal(nrow(back), 2)
-  expect_true(all(grepl("^[A-Za-z_][A-Za-z0-9_]*$", names(back))))
+  # Stata 15 格式的欄名是 UTF-8：中文欄名照原樣（第八輪）
+  expect_equal(names(back), c("id", "第一題"))
   expect_equal(dta_safe_names(c("a b", "1x", "ok")), c("a_b", "v_1x", "ok"))
 
   skip_if_not_installed("writexl")

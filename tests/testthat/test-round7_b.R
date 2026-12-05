@@ -174,25 +174,25 @@ test_that("3 同一個檔上傳兩次：串接、疊加、流失都停下來，�
   dfs <- r7_three()[c(1, 1, 2)]
   dups <- "emo_w1.sav 上傳了兩次（第 1 個和第 2 個）。"
   shiny::testServer(mod_join_server, args = r7_args(dfs, dups = dups), {
-    expect_match(output$order_note$html, "上傳了不只一次")
+    expect_match(output$order_note$html, "內容完全相同")
     expect_match(output$order_note$html, "goto_upload_dup")
     session$setInputs(id_per_file = FALSE, by_vars = "id", method = "full_join")
     session$setInputs(run = 1)
     html <- output$status$html
     expect_match(html, "alert-danger")
-    expect_match(html, "emo_w1.sav 上傳了兩次（第 1 個和第 2 個）")
+    expect_match(html, "第 1 個 emo_w1.sav 和第 2 個 emo_w2.sav")
     expect_no_match(html, "。）")
     expect_match(html, "goto_upload_status")
     expect_null(tab$result())
   })
   shiny::testServer(mod_stack_server, args = r7_args(dfs, dups = dups), {
-    expect_match(output$order_note$html, "上傳了不只一次")
+    expect_match(output$order_note$html, "內容完全相同")
     session$setInputs(run = 1)
     expect_match(output$status$html, "alert-danger")
-    expect_match(output$status$html, "刪掉重複")
+    expect_match(output$status$html, "移除重複")
   })
   shiny::testServer(mod_attrition_server, args = r7_args(dfs, dups = dups), {
-    expect_match(output$order_check$html, "上傳了不只一次")
+    expect_match(output$order_check$html, "內容完全相同")
     session$setInputs(baseline = "f1", followup = "f2", id_vars = "id")
     session$setInputs(run = 1)
     expect_match(output$status$html, "alert-danger")
@@ -216,7 +216,7 @@ test_that("3 同一個檔上傳兩次（整個 app）：有 files$duplicates 時
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = r7_up_df(paths[c(1, 1, 2)]))
     note <- output[["join-order_note"]]$html
-    skip_if_not(grepl("上傳了不只一次", note), "檔案上傳還沒有 files$duplicates")
+    skip_if_not(grepl("內容完全相同", note), "檔案上傳還沒有 files$duplicates")
     session$setInputs(`join-by_vars` = "id", `join-method` = "full_join")
     session$setInputs(`join-run` = 1)
     expect_match(output[["join-status"]]$html, "alert-danger")
@@ -230,7 +230,8 @@ test_that("4 ID 組合對不上：「沒有納入」拆成其他波沒來和 ID 
   inner <- join_waves(list(a, b), c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"),
                       method = "inner_join")
   p <- inner$people
-  expect_named(p, c("檔案", "人數", "結果中有資料", "結果中這一波空白",
+  # 好幾個 ID 直欄：單位是 ID 組合（第八輪）
+  expect_named(p, c("檔案", "ID 組合數", "結果中有資料", "結果中這一波空白",
                     "沒有納入：其他波沒來", "沒有納入：ID 組合對不上"))
   # t1：16～20 沒來 5 人，1～3 sex 不一樣 3 人
   expect_equal(p[["沒有納入：其他波沒來"]], c(5L, 0L))

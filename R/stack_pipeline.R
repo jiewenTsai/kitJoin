@@ -8,15 +8,43 @@
 #' @param dfs 各波資料框
 #' @param file_names 各檔檔名
 #' @param wave_labels 各檔波次名稱（填入波次標記欄）
-#' @return list(result, wave_col, audit, summary, order_warning, warnings)
+#' @param id_cols 各檔的 ID 直欄（list，每個檔案一個，依序對應；和串接頁的「各檔的 ID 直欄名稱不同」一樣）：
+#'   疊加前都改成第 1 個檔案的名稱。NULL 表示各檔同名（自動找像 ID 的共同直欄，stack_id_vars()）
+#' @param id_normalize ID 標準化（"zeros" 去掉前導零、"case" 不分大小寫），和串接頁一樣；
+#'   不選時，ID 只差在前導零或大小寫就提醒（同一個人會有兩種 ID）
+#' @return list(result, wave_col, id_vars, audit, summary, order_warning, warnings, notes)
 #' @noRd
-stack_waves <- function(dfs, file_names, wave_labels) {
+stack_waves <- function(dfs, file_names, wave_labels, id_cols = NULL,
+                        id_normalize = character(0)) {
   if (length(dfs) < 2) {
     # 原文：需要至少 2 個檔案才能疊加。請到「檔案上傳」再加入一個波次的檔案。
     kit_abort("\u9700\u8981\u81f3\u5c11 2 \u500b\u6a94\u6848\u624d\u80fd\u758a\u52a0\u3002\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u518d\u52a0\u5165\u4e00\u500b\u6ce2\u6b21\u7684\u6a94\u6848\u3002")
   }
   problem <- check_wave_labels(wave_labels, file_names, purpose = "stack")
   if (!is.null(problem)) kit_abort(problem)
+  names_shown <- file_display_name(wave_labels, file_names)
+
+  # ID：各檔欄名不同時先改成同一個名稱；只差在前導零或大小寫時提醒，或照勾的選項標準化
+  id_normalize <- intersect(id_normalize, c("zeros", "case"))
+  notes <- character(0)
+  id_warnings <- character(0)
+  if (!is.null(id_cols)) {
+    check_stack_id_cols(dfs, id_cols, file_names)
+    notes <- id_rename_note(id_cols, id_cols[[1]], names_shown)
+    dfs <- unify_id_names(dfs, id_cols, id_cols[[1]], names_shown)
+  }
+  id_vars <- stack_id_vars(dfs, id_cols)
+  if (length(id_vars) == 0 && is.null(id_cols)) {
+    id_warnings <- stack_partial_id_text(dfs, names_shown)
+  }
+  if (length(id_vars) > 0) {
+    if (length(id_normalize) > 0) {
+      dfs <- normalize_keys(dfs, id_vars, id_normalize)
+      notes <- c(notes, id_normalize_note(id_normalize))
+    } else {
+      id_warnings <- c(id_warnings, id_format_mismatch(dfs, id_vars))
+    }
+  }
 
   wave_col <- unused_name("wave", unlist(purrr::map(dfs, names)))
   harmonized <- harmonize_for_bind_rows(dfs)
@@ -48,7 +76,6 @@ stack_waves <- function(dfs, file_names, wave_labels) {
   # 波次直欄（t1、t2、t3）有先後：SPSS 的測量水準設成次序
   attr(result[[wave_col]], "measure") <- "ordinal"
 
-  names_shown <- file_display_name(wave_labels, file_names)
   stats <- stack_stats(dfs, wave_labels, result, wave_col)
   audit_ok <- stats$nrow_out == stats$nrow_expected &&
     stats$ncol_out == stats$ncol_expected && stats$wave_ok
@@ -57,11 +84,14 @@ stack_waves <- function(dfs, file_names, wave_labels) {
   list(
     result = result,
     wave_col = wave_col,
+    id_vars = id_vars,
     audit = stack_audit_tables(stats, names_shown),
     summary = stack_plain_summary(stats, names_shown, wave_col),
     order_warning = order_warning,
+    notes = notes,
     warnings = c(
       order_warning,
+      id_warnings,
       if (!audit_ok) {
         paste0(
           # 原文：核對結果不符（見下方「詳細核對」）：橫列數、直欄數或各波橫列數和預期不同。
@@ -105,6 +135,65 @@ stack_waves <- function(dfs, file_names, wave_labels) {
         )
       }
     )
+  )
+}
+
+#' 疊加時用哪個直欄當 ID（檢查前導零、大小寫用）
+#'
+#' 各檔分別指定時用第 1 個檔案的名稱（已改名）；不然在各檔都有的直欄裡找像 ID 的，
+#' 取不重複比例最高的一個（和串接頁 ID 選單的預設一樣）；找不到時 character(0)。
+#' @param dfs 各檔案（ID 已改成同一個名稱）
+#' @noRd
+stack_id_vars <- function(dfs, id_cols = NULL) {
+  if (!is.null(id_cols)) return(as.character(id_cols[[1]]))
+  if (length(dfs) == 0) return(character(0))
+  guessed <- guess_id_cols(Reduce(intersect, lapply(dfs, names)))
+  if (length(guessed) == 0) return(character(0))
+  default_id_choice(id_choices(dfs, guessed))
+}
+
+#' 各檔分別指定的 ID 直欄要齊全：每個檔案一樣多個、而且都在檔案裡
+#' @noRd
+check_stack_id_cols <- function(dfs, id_cols, file_names) {
+  n <- length(id_cols[[1]])
+  if (length(id_cols) != length(dfs) || n == 0) {
+    # 原文：請選每個檔案的 ID 直欄。
+    kit_abort("\u8acb\u9078\u6bcf\u500b\u6a94\u6848\u7684 ID \u76f4\u6b04\u3002")
+  }
+  for (i in seq_along(dfs)) {
+    if (length(id_cols[[i]]) != n) {
+      kit_abort(
+        # 原文：每個檔案要選一樣多個 ID 直欄：第 1 個檔案選了  |  個，
+        "\u6bcf\u500b\u6a94\u6848\u8981\u9078\u4e00\u6a23\u591a\u500b ID \u76f4\u6b04\uff1a\u7b2c 1 \u500b\u6a94\u6848\u9078\u4e86 ", n, " \u500b\uff0c",
+        # 原文： 選了  |  個。
+        file_names[i], " \u9078\u4e86 ", length(id_cols[[i]]), " \u500b\u3002"
+      )
+    }
+    missing_by <- setdiff(id_cols[[i]], names(dfs[[i]]))
+    if (length(missing_by) > 0) {
+      kit_abort(
+        # 原文： 沒有  | 、 |  直欄。請重新選這個檔案的 ID 直欄。
+        file_names[i], " \u6c92\u6709 ", paste(missing_by, collapse = "\u3001"), " \u76f4\u6b04\u3002\u8acb\u91cd\u65b0\u9078\u9019\u500b\u6a94\u6848\u7684 ID \u76f4\u6b04\u3002"
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+#' 像 ID 的直欄只出現在部分波次（ID、id、編號）時的提醒：疊加後同一個人的 ID 分在不同直欄
+#' @return 一句話，或 character(0)
+#' @noRd
+stack_partial_id_text <- function(dfs, names_shown) {
+  per_file <- lapply(dfs, function(df) guess_id_cols(names(df)))
+  has <- lengths(per_file) > 0
+  if (!any(has)) return(character(0))
+  # 原文：的  | 、
+  where <- paste0(names_shown[has], "\u7684 ", vapply(per_file[has], paste, character(1), collapse = "\u3001"))
+  paste0(
+    # 原文：像 ID 的直欄只出現在部分波次： | 、 | 。
+    "\u50cf ID \u7684\u76f4\u6b04\u53ea\u51fa\u73fe\u5728\u90e8\u5206\u6ce2\u6b21\uff1a", paste(where, collapse = "\u3001"), "\u3002",
+    # 原文：疊加後同一個人的 ID 會分在不同直欄。如果它們是同一個 ID，請勾「各檔的 ID 直欄名稱不同」，選好每個檔案的 ID 直欄再執行。
+    "\u758a\u52a0\u5f8c\u540c\u4e00\u500b\u4eba\u7684 ID \u6703\u5206\u5728\u4e0d\u540c\u76f4\u6b04\u3002\u5982\u679c\u5b83\u5011\u662f\u540c\u4e00\u500b ID\uff0c\u8acb\u52fe\u300c\u5404\u6a94\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u540c\u300d\uff0c\u9078\u597d\u6bcf\u500b\u6a94\u6848\u7684 ID \u76f4\u6b04\u518d\u57f7\u884c\u3002"
   )
 }
 

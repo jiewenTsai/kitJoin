@@ -102,7 +102,7 @@ test_that("4、5、6. 篩選：合計寫「N 個檔案合計」；各檔結果�
     expect_match(line, "age_m 大於 36（三檔相同）")
     session$setInputs(`filter-run` = 1)
     html <- output[["filter-status"]]$html
-    expect_match(html, "3 個檔案合計保留 17 橫列")
+    expect_match(html, "t1、t2、t3 有設定，合計保留 17 橫列")
     expect_no_match(html, "共保留")
     # 各檔結果（t1：8 橫列 → 保留 1 橫列）在「沒有排除任何橫列」的提醒前面
     first <- regexpr("t1（emo_w1.sav）：8 橫列", html)

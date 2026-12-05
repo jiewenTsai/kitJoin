@@ -248,6 +248,15 @@ mod_missing_server <- function(id, files, goto = NULL) {
         any_labels <- any(purrr::map_lgl(files$data(), function(df) {
           any(vapply(df, function(x) length(attr(x, "labels", exact = TRUE)) > 0, logical(1)))
         }))
+        # 有標籤含這些字、但落在其他選項範圍內（「3 不適用」）：不說「沒有找到」，說為什麼不換
+        in_range <- label_na_in_range(files$data(), keywords(), exclude = input$exclude_cols %||% character(0))
+        if (length(in_range) > 0) {
+          return(kit_callout(
+            warn = TRUE,
+            # 原文：數值標籤含這些字的值（ | 、 | ）在其他選項的範圍內，可能是真的答案，所以不當成遺漏值代碼；按「執行轉換」不會換掉任何格子。要換的話，請改用「依代碼清單」填這個代碼。
+            paste0("\u6578\u503c\u6a19\u7c64\u542b\u9019\u4e9b\u5b57\u7684\u503c\uff08", paste(in_range, collapse = "\u3001"), "\uff09\u5728\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u53ef\u80fd\u662f\u771f\u7684\u7b54\u6848\uff0c\u6240\u4ee5\u4e0d\u7576\u6210\u907a\u6f0f\u503c\u4ee3\u78bc\uff1b\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u4e0d\u6703\u63db\u6389\u4efb\u4f55\u683c\u5b50\u3002\u8981\u63db\u7684\u8a71\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u586b\u9019\u500b\u4ee3\u78bc\u3002")
+          ))
+        }
         return(kit_callout(
           warn = TRUE,
           # 原文：沒有找到數值標籤含這些字的值，按「執行轉換」不會換掉任何格子。
@@ -403,7 +412,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
           user_na = if (!is.null(user)) purrr::map(user, "detail"),
           settings = current_settings(),
           mode = mode(),
-          all_excluded = all_excluded
+          all_excluded = all_excluded,
+          # 依數值標籤：標籤含關鍵字、但在其他選項範圍內而沒換的值（「3 不適用」）
+          in_range = if (mode() == "labels") label_na_in_range(files$data(), keywords(), exclude)
         )
       },
       done = done_status <- function(res) {
@@ -427,7 +438,10 @@ mod_missing_server <- function(id, files, goto = NULL) {
           paste0(
             # 原文：沒有任何格子換成 NA。
             "\u6c92\u6709\u4efb\u4f55\u683c\u5b50\u63db\u6210 NA\u3002",
-            if (identical(res$mode, "labels")) {
+            if (identical(res$mode, "labels") && length(res$in_range) > 0) {
+              # 原文：依數值標籤：標籤含上面關鍵字的值（ | 、 | ）在其他選項的範圍內，可能是真的答案，所以沒有換成 NA。要換的話，請改用「依代碼清單」填這個代碼。
+              paste0("\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08", paste(res$in_range, collapse = "\u3001"), "\uff09\u5728\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u53ef\u80fd\u662f\u771f\u7684\u7b54\u6848\uff0c\u6240\u4ee5\u6c92\u6709\u63db\u6210 NA\u3002\u8981\u63db\u7684\u8a71\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u586b\u9019\u500b\u4ee3\u78bc\u3002")
+            } else if (identical(res$mode, "labels")) {
               # 原文：依數值標籤：沒有標籤含上面關鍵字的值，請把資料裡遺漏值代碼的標籤字加進關鍵字，或改用「依代碼清單」。
               "\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6c92\u6709\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff0c\u8acb\u628a\u8cc7\u6599\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5b57\u52a0\u9032\u95dc\u9375\u5b57\uff0c\u6216\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
             } else {

@@ -58,9 +58,9 @@ test_that("1 流失：後期明顯比前期多人、卻沒有人流失時也提�
   expect_true(any(grepl("選反", build_attrition(base, base, "id", order_reversed = TRUE)$warnings)))
 })
 
-test_that("2 按鈕改名「標記流失（加一個流失直欄）」，下載提示也用新名稱", {
+test_that("2 按鈕改名「標記流失（加上流失直欄）」，下載提示也用新名稱", {
   ui <- as.character(mod_attrition_ui("attrition"))
-  expect_match(ui, "標記流失（加一個流失直欄）", fixed = TRUE)
+  expect_match(ui, "標記流失（加上流失直欄）", fixed = TRUE)
   expect_no_match(ui, "建立流失樣本")
   dir <- withr::local_tempdir()
   paths <- mb_write_waves(dir)
@@ -68,7 +68,7 @@ test_that("2 按鈕改名「標記流失（加一個流失直欄）」，下載�
     session$setInputs(`upload-files` = mb_up_df(paths))
     session$setInputs(`attrition-baseline` = "f1", `attrition-followup` = "f2",
                       `attrition-id_vars` = "id")
-    expect_match(output[["attrition-downloads"]]$html, "標記流失（加一個流失直欄）", fixed = TRUE)
+    expect_match(output[["attrition-downloads"]]$html, "標記流失（加上流失直欄）", fixed = TRUE)
     session$setInputs(`attrition-run` = 1)
     expect_match(output[["attrition-status"]]$html, "流失直欄加好了")
     expect_match(output[["attrition-status"]]$html, "留存 10 人、流失 2 人")

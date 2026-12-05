@@ -96,7 +96,7 @@ test_that("5 ID 組合對不上：說「有 3 個 id 在結果中各出現不只
   follow$sex[1:3] <- 3L - follow$sex[1:3]
   out <- join_waves(list(base, follow), c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"),
                     method = "full_join")
-  expect_true(any(grepl("有 3 個 id 在結果中各出現不只一個橫列", out$warnings)))
+  expect_true(any(grepl("有 3 人（id 相同）在結果中各出現不只一個橫列", out$warnings)))
   expect_false(any(grepl("同一個 id", out$warnings)))
 })
 

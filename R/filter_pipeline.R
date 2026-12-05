@@ -74,6 +74,13 @@ filter_value_choices <- function(x, max = FILTER_MAX_CHOICES) {
     if (length(vals) > max) return(NULL)
     return(stats::setNames(vals, vals))
   }
+  # 日期、時間：列出日期（2015-03-04），不是天數（16500）；條件用 as.character() 比對（filter_cond_code()）
+  if (inherits(x, c("Date", "POSIXt", "difftime"))) {
+    u <- sort(unique(x[!is.na(x)]))
+    if (length(u) > max) return(NULL)
+    vals <- as.character(u)
+    return(stats::setNames(vals, vals))
+  }
   u <- unique(vctrs::vec_data(x))
   u <- u[!is.na(u)]
   if (length(u) > max) return(NULL)
@@ -119,23 +126,43 @@ filter_downstream_note <- function(on) {
 
 #' 篩選完成的狀態框
 #'
-#' 第一句說合計保留幾橫列（好幾個檔案時寫「N 個檔案合計」，免得被讀成人數）；
+#' 第一句照檔案說：「t1 有設定，保留 0 橫列；t2、t3 沒有設定，原樣保留。」（只寫「1 個檔案有設定，
+#' 保留 0 橫列」會被讀成全部的資料都沒了）。好幾個檔案有設定時寫「合計保留」，免得被讀成人數；
 #' 下面先列各檔的結果，再列要注意的事（kitDesign 的狀態框把 warnings 排在 points 前面，
 #' 所以有要注意的事時，各檔的結果也放進 warnings、排在前面）。
-#' @param res filter_files() 的結果加上 names、specs
+#' @param res filter_files() 的結果加上 names（顯示名稱）、labels（波次名稱）、files（檔名）、specs
 #' @param downstream 有沒有勾選「後面的分頁使用篩選後的資料」
 #' @noRd
 filter_done_status <- function(res, downstream = TRUE) {
-  n_on <- sum(res$active)
-  kept <- sum(purrr::map_int(res$counts[res$active], "rows_out"))
-  msg <- if (n_on > 1) {
-    # 原文：篩選完成： |  個檔案有設定， |  個檔案合計保留  |  橫列（每個檔案各自算，不是人數）。
-    paste0("\u7be9\u9078\u5b8c\u6210\uff1a", kit_num(n_on), " \u500b\u6a94\u6848\u6709\u8a2d\u5b9a\uff0c", kit_num(n_on),
-           " \u500b\u6a94\u6848\u5408\u8a08\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\uff08\u6bcf\u500b\u6a94\u6848\u5404\u81ea\u7b97\uff0c\u4e0d\u662f\u4eba\u6578\uff09\u3002")
-  } else {
-    # 原文：篩選完成： |  個檔案有設定，保留  |  橫列。
-    paste0("\u7be9\u9078\u5b8c\u6210\uff1a", kit_num(n_on), " \u500b\u6a94\u6848\u6709\u8a2d\u5b9a\uff0c\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\u3002")
+  active <- res$active
+  n_on <- sum(active)
+  kept <- sum(purrr::map_int(res$counts[active], "rows_out"))
+  # 稱呼：波次名稱（t1）；沒有時用檔名、顯示名稱
+  who <- res$names %||% rep("", length(active))
+  if (length(res$files) == length(active)) who <- ifelse(nzchar(res$files), res$files, who)
+  if (length(res$labels) == length(active)) who <- ifelse(nzchar(trimws(res$labels)), res$labels, who)
+  list_of <- function(x) {
+    # 原文：、 |  等  |  個檔案
+    paste0(paste(utils::head(x, 5), collapse = "\u3001"),
+           if (length(x) > 5) paste0(" \u7b49 ", kit_num(length(x)), " \u500b\u6a94\u6848"))
   }
+  msg <- paste0(
+    # 原文：篩選完成：
+    "\u7be9\u9078\u5b8c\u6210\uff1a", list_of(who[active]),
+    if (n_on > 1) {
+      # 原文： 有設定，合計保留  |  橫列（每個檔案各自算，不是人數）
+      paste0(" \u6709\u8a2d\u5b9a\uff0c\u5408\u8a08\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217\uff08\u6bcf\u500b\u6a94\u6848\u5404\u81ea\u7b97\uff0c\u4e0d\u662f\u4eba\u6578\uff09")
+    } else {
+      # 原文： 有設定，保留  |  橫列
+      paste0(" \u6709\u8a2d\u5b9a\uff0c\u4fdd\u7559 ", kit_num(kept), " \u6a6b\u5217")
+    },
+    if (any(!active)) {
+      # 原文：； |  沒有設定，原樣保留
+      paste0("\uff1b", list_of(who[!active]), " \u6c92\u6709\u8a2d\u5b9a\uff0c\u539f\u6a23\u4fdd\u7559")
+    },
+    # 原文：。
+    "\u3002"
+  )
   warns <- c(res$warnings, filter_none_excluded_note(res))
   notes <- filter_downstream_note(downstream)
   if (length(warns) == 0) return(kit_done_status(msg, points = res$points, notes = notes))

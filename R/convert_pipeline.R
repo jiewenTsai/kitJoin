@@ -218,6 +218,8 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
   # 有標籤的檔案（SAV、DTA）
   labelled_in <- kind %in% c("sav", "dta")
   data <- read$data
+  # 空檔（沒有任何直欄）：說檔案是空的，不要寫出去之後才說讀不回來
+  if (ncol(data) == 0) check_not_empty(data, name)
   notes <- character(0)
   dict_out <- NULL
   # SAV 轉 DTA、DTA 轉 SAV：標籤留在轉出來的檔裡，不另外寫變項檔
@@ -285,6 +287,15 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     if (kind == "sav") {
       # 原文：變項標籤與數值標籤都留在 DTA 裡；SPSS 自訂遺漏值已變成空白。
       notes <- c(notes, "\u8b8a\u9805\u6a19\u7c64\u8207\u6578\u503c\u6a19\u7c64\u90fd\u7559\u5728 DTA \u88e1\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\u3002")
+      # Stata 的數值標籤只能放在數字直欄：文字直欄的數值標籤寫不進去
+      str_lab <- names(data)[vapply(data, function(x) is.character(x) && !is.null(attr(x, "labels", exact = TRUE)), logical(1))]
+      if (length(str_lab) > 0) {
+        notes <- c(notes, paste0(
+          # 原文：文字直欄的數值標籤 Stata 不支援，沒有留下（ | 、 | ）。
+          "\u6587\u5b57\u76f4\u6b04\u7684\u6578\u503c\u6a19\u7c64 Stata \u4e0d\u652f\u63f4\uff0c\u6c92\u6709\u7559\u4e0b\uff08", paste(utils::head(str_lab, 5), collapse = "\u3001"),
+          if (length(str_lab) > 5) "\u2026", "\uff09\u3002"
+        ))
+      }
     }
   }
   written <- switch(target,

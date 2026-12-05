@@ -48,17 +48,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     dfs <- normalize_keys(dfs, by_vars, id_normalize)
     notes <- c(notes, id_normalize_note(id_normalize))
   } else {
-    gain <- id_normalize_gain(dfs, by_vars)
-    if (gain > 0) {
-      warnings <- c(warnings, paste0(
-        # 原文：有  |  個 ID 只差在前導零或大小寫（例如 1 和 001、a01 和 A01），
-        "\u6709 ", kit_num(gain), " \u500b ID \u53ea\u5dee\u5728\u524d\u5c0e\u96f6\u6216\u5927\u5c0f\u5beb\uff08\u4f8b\u5982 1 \u548c 001\u3001a01 \u548c A01\uff09\uff0c",
-        # 原文：照現在的設定會當成不同的人。如果是同一個人，到「進階設定」勾「ID 比對時去掉前導零」
-        "\u7167\u73fe\u5728\u7684\u8a2d\u5b9a\u6703\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c\u662f\u540c\u4e00\u500b\u4eba\uff0c\u5230\u300c\u9032\u968e\u8a2d\u5b9a\u300d\u52fe\u300cID \u6bd4\u5c0d\u6642\u53bb\u6389\u524d\u5c0e\u96f6\u300d",
-        # 原文：或「ID 比對時不分大小寫」再執行。
-        "\u6216\u300cID \u6bd4\u5c0d\u6642\u4e0d\u5206\u5927\u5c0f\u5beb\u300d\u518d\u57f7\u884c\u3002"
-      ))
-    }
+    # 只差在前導零或大小寫：照現在的設定會當成不同的人（流失、疊加頁用同一句：id_format_mismatch()）
+    warnings <- c(warnings, id_normalize_warning(dfs, by_vars))
   }
   conflict <- key_type_conflict(dfs, by_vars, names_shown, id_cols)
   if (!is.null(conflict)) {
@@ -111,14 +102,16 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   order_warning <- wave_order_text(order_info, method)
   # ID 組合對不上（id 相同、sex 不同）：「沒有納入」的人其實在第一個檔案，只是 ID 組合不一樣
   id_mismatch <- !is.null(extra)
+  multi_id <- length(by_vars) > 1
   summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch,
-                                multi_id = length(by_vars) > 1)
+                                multi_id = multi_id)
   # 全樣本：ID 組合對不上的同一個人（第一欄相同）會分成好幾個橫列，說出有幾人
   n_split <- if (id_mismatch) extra_key_split_count(result, extra$first) else 0L
   split_warning <- if (n_split > 0) {
     paste0(
-      # 原文：有  |  個  |  在結果中各出現不只一個橫列：
-      "\u6709 ", kit_num(n_split), " \u500b ", extra$first, " \u5728\u7d50\u679c\u4e2d\u5404\u51fa\u73fe\u4e0d\u53ea\u4e00\u500b\u6a6b\u5217\uff1a",
+      # 單位是人（不寫「72 個 id」）
+      # 原文：有  |  人（ |  相同）在結果中各出現不只一個橫列：
+      "\u6709 ", kit_num(n_split), " \u4eba\uff08", extra$first, " \u76f8\u540c\uff09\u5728\u7d50\u679c\u4e2d\u5404\u51fa\u73fe\u4e0d\u53ea\u4e00\u500b\u6a6b\u5217\uff1a",
       # 原文：他們在各檔案的  | 、
       "\u4ed6\u5011\u5728\u5404\u6a94\u6848\u7684 ", paste(setdiff(by_vars, extra$first), collapse = "\u3001"),
       # 原文： 不一樣，被當成不同的人。請只選  |  當 ID 再執行一次。
@@ -140,7 +133,8 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     summary = summary,
     people = join_people_table(
       stats, names_shown, method, id_mismatch,
-      first_keys = if (id_mismatch) join_first_keys(dfs, by_vars, extra$first)
+      first_keys = if (id_mismatch) join_first_keys(dfs, by_vars, extra$first),
+      multi_id = multi_id
     ),
     warnings = c(order_warning, if (id_mismatch) extra_key_warning_text(extra), split_warning,
                  dup_key_warnings(stats, names_shown), warnings),
@@ -366,10 +360,19 @@ normalize_keys <- function(dfs, by_vars, how) {
 }
 
 #' 標準化說明（狀態框的附註）
+#' @param kept TRUE：只在比對時標準化，結果裡的 ID 還是原本的寫法（流失樣本）
 #' @noRd
-id_normalize_note <- function(how) {
+id_normalize_note <- function(how, kept = FALSE) {
   # 原文：去掉前導零（001 和 1 當成同一人） | 不分大小寫（a01 和 A01 當成同一人）
   what <- c(zeros = "\u53bb\u6389\u524d\u5c0e\u96f6\uff08001 \u548c 1 \u7576\u6210\u540c\u4e00\u4eba\uff09", case = "\u4e0d\u5206\u5927\u5c0f\u5beb\uff08a01 \u548c A01 \u7576\u6210\u540c\u4e00\u4eba\uff09")
+  if (isTRUE(kept)) {
+    return(paste0(
+      # 原文：ID 比對前已 | 、
+      "ID \u6bd4\u5c0d\u524d\u5df2", paste(what[how], collapse = "\u3001"),
+      # 原文：；結果裡的 ID 還是原本的寫法。
+      "\uff1b\u7d50\u679c\u88e1\u7684 ID \u9084\u662f\u539f\u672c\u7684\u5beb\u6cd5\u3002"
+    ))
+  }
   paste0(
     # 原文：ID 比對前已 | 、
     "ID \u6bd4\u5c0d\u524d\u5df2", paste(what[how], collapse = "\u3001"),
@@ -381,17 +384,97 @@ id_normalize_note <- function(how) {
 }
 
 #' 去掉前導零、不分大小寫以後，第 2 個以後的檔案能多配到第 1 個檔案幾個 ID
+#' @param how 用哪幾種標準化（預設兩種都用）
 #' @noRd
-id_normalize_gain <- function(dfs, by_vars) {
+id_normalize_gain <- function(dfs, by_vars, how = c("zeros", "case")) {
   matched <- function(d) {
     keys <- lapply(d, key_strings, by_vars = by_vars)
     first <- unique(keys[[1]][!is.na(keys[[1]])])
     sum(vapply(keys[-1], function(k) sum(unique(k[!is.na(k)]) %in% first), integer(1)))
   }
   tryCatch(
-    matched(normalize_keys(dfs, by_vars, c("zeros", "case"))) - matched(keys_to_text(dfs, by_vars)),
+    matched(normalize_keys(dfs, by_vars, how)) - matched(keys_to_text(dfs, by_vars)),
     error = function(e) 0L
   )
+}
+
+#' ID 只差在前導零或大小寫時的提醒（串接、疊加、流失用同一句）；沒有時 NULL
+#'
+#' 只說用得上的選項：只差前導零時只叫人勾「去掉前導零」，只差大小寫時只叫人勾「不分大小寫」。
+#' @param dfs 各檔案（ID 直欄已改成 by_vars 的名稱、已 clean_keys()）
+#' @noRd
+id_normalize_warning <- function(dfs, by_vars) {
+  if (length(dfs) < 2 || length(by_vars) == 0) return(NULL)
+  gain <- id_normalize_gain(dfs, by_vars)
+  if (gain <= 0) return(NULL)
+  zeros <- id_normalize_gain(dfs, by_vars, "zeros") > 0
+  case <- id_normalize_gain(dfs, by_vars, "case") > 0
+  # 原文：「ID 比對時去掉前導零」 | 「ID 比對時不分大小寫」
+  opt <- c(zeros = "\u300cID \u6bd4\u5c0d\u6642\u53bb\u6389\u524d\u5c0e\u96f6\u300d", case = "\u300cID \u6bd4\u5c0d\u6642\u4e0d\u5206\u5927\u5c0f\u5beb\u300d")
+  what <- if (zeros && !case) {
+    # 原文：只差在前導零（例如 1 和 001）
+    "\u53ea\u5dee\u5728\u524d\u5c0e\u96f6\uff08\u4f8b\u5982 1 \u548c 001\uff09"
+  } else if (case && !zeros) {
+    # 原文：只差在大小寫（例如 a01 和 A01）
+    "\u53ea\u5dee\u5728\u5927\u5c0f\u5beb\uff08\u4f8b\u5982 a01 \u548c A01\uff09"
+  } else {
+    # 原文：只差在前導零或大小寫（例如 1 和 001、a01 和 A01）
+    "\u53ea\u5dee\u5728\u524d\u5c0e\u96f6\u6216\u5927\u5c0f\u5beb\uff08\u4f8b\u5982 1 \u548c 001\u3001a01 \u548c A01\uff09"
+  }
+  which_opt <- if (zeros && !case) {
+    opt[["zeros"]]
+  } else if (case && !zeros) {
+    opt[["case"]]
+  } else if (zeros && case) {
+    # 原文：或
+    paste(opt, collapse = "\u6216")
+  } else {
+    # 兩種都要（a01 和 A1）
+    # 原文：和
+    paste(opt, collapse = "\u548c")
+  }
+  paste0(
+    # 原文：有  |  個 ID 
+    "\u6709 ", kit_num(gain), " \u500b ID ", what,
+    # 原文：，照現在的設定會當成不同的人。如果是同一個人，到「進階設定」勾
+    "\uff0c\u7167\u73fe\u5728\u7684\u8a2d\u5b9a\u6703\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c\u662f\u540c\u4e00\u500b\u4eba\uff0c\u5230\u300c\u9032\u968e\u8a2d\u5b9a\u300d\u52fe",
+    # 原文：再執行。
+    which_opt, "\u518d\u57f7\u884c\u3002"
+  )
+}
+
+#' 各檔的 ID 只差在前導零或大小寫（001 和 1、a02 和 A02）時的提醒；沒有時 NULL
+#'
+#' 串接、疊加、流失樣本、kits 作答檔共用：和串接頁同一句（id_normalize_warning()）。
+#' 只看 ID 直欄，不複製整份資料。
+#' @param dfs 各檔案（原本的資料）
+#' @param id_cols 各檔的 ID 直欄：字元向量（每個檔案都一樣）或 list（每個檔案一個，依序對應）
+#' @return 一句話，或 NULL（沒有這個問題、ID 直欄不齊時也是 NULL）
+#' @noRd
+id_format_mismatch <- function(dfs, id_cols) {
+  if (length(dfs) < 2) return(NULL)
+  if (!is.list(id_cols)) id_cols <- rep(list(id_cols), length(dfs))
+  if (length(id_cols) != length(dfs)) return(NULL)
+  by_vars <- as.character(id_cols[[1]])
+  if (length(by_vars) == 0) return(NULL)
+  only <- vector("list", length(dfs))
+  for (i in seq_along(dfs)) {
+    cols <- as.character(id_cols[[i]])
+    if (length(cols) != length(by_vars) || !all(cols %in% names(dfs[[i]]))) return(NULL)
+    d <- dfs[[i]][cols]
+    names(d) <- by_vars
+    only[[i]] <- d
+  }
+  tryCatch(id_normalize_warning(clean_keys(only, by_vars), by_vars), error = function(e) NULL)
+}
+
+#' ID 空白的橫列：「有 3 橫列的 ID 是空白，無法比對，這些橫列不會和其他檔案配對。」
+#' @param who 前面加的稱呼（流失樣本用「後期」）
+#' @noRd
+blank_id_text <- function(n, who = "") {
+  if (n <= 0) return(NULL)
+  # 原文：有  |  橫列的 ID 是空白，無法比對，這些橫列不會和其他檔案配對。
+  paste0(who, "\u6709 ", kit_num(n), " \u6a6b\u5217\u7684 ID \u662f\u7a7a\u767d\uff0c\u7121\u6cd5\u6bd4\u5c0d\uff0c\u9019\u4e9b\u6a6b\u5217\u4e0d\u6703\u548c\u5176\u4ed6\u6a94\u6848\u914d\u5c0d\u3002")
 }
 
 #' 不分波次的欄位合成一欄：取最早有值的那一波，放在 ID 欄後面；各波值不同時提醒
@@ -415,10 +498,12 @@ merge_constant_cols <- function(df, cols, suffixes, by_vars) {
       fill <- is.na(out) & !is.na(v)
       out[fill] <- v[fill]
     }
-    # 各波的值不一樣的人數（只算有值的波）
-    txt <- vapply(vals, function(v) num_to_text(unclass(v)), character(nrow(df)))
-    if (is.null(dim(txt))) txt <- matrix(txt, nrow = nrow(df))
-    differ <- apply(txt, 1, function(r) length(unique(r[!is.na(r)])) > 1)
+    # 各波的值不一樣的人數（只算有值的波）：整欄比，不逐列 apply()
+    txt <- lapply(vals, function(v) num_to_text(unclass(v)))
+    ref <- txt[[1]]
+    for (v in txt[-1]) ref[is.na(ref)] <- v[is.na(ref)]
+    differ <- logical(nrow(df))
+    for (v in txt) differ <- differ | (!is.na(v) & !is.na(ref) & v != ref)
     if (any(differ)) {
       # 最多 5 個例子（ID 值；多個 ID 直欄時用「＋」連起來）
       ids <- key_strings(df[utils::head(which(differ), 5), , drop = FALSE], intersect(by_vars, names(df)))
@@ -676,7 +761,7 @@ id_check_table <- function(dfs, names_shown, by_vars,
     c(nrow(df), length(unique(ok)), sum(table(ok) > 1), sum(is.na(keys)))
   })
   m <- do.call(rbind, stats)
-  tibble::tibble(
+  tbl <- tibble::tibble(
     # 原文：檔案
     "\u6a94\u6848" = names_shown,
     # 原文：ID直欄 | ＋
@@ -690,6 +775,12 @@ id_check_table <- function(dfs, names_shown, by_vars,
     # 原文：ID空白橫列數
     "ID\u7a7a\u767d\u6a6b\u5217\u6578" = m[, 4]
   )
+  # 好幾個 ID 直欄時，單位是「ID 組合」（和狀態框的摘要一樣）
+  if (length(by_vars) > 1) {
+    # 原文：不重複ID組合數 | 重複的ID組合數
+    names(tbl)[4:5] <- c("\u4e0d\u91cd\u8907ID\u7d44\u5408\u6578", "\u91cd\u8907\u7684ID\u7d44\u5408\u6578")
+  }
+  tbl
 }
 
 #' 檢查波次名稱：不可空白、不可重複
@@ -972,8 +1063,7 @@ join_plain_summary <- function(stats, names_shown, method, result, id_mismatch =
   n_na <- sum(stats$n_na_key)
   c(
     out,
-    # 原文：有  |  橫列的 ID 是空白，無法比對，這些橫列不會和其他檔案配對。
-    if (n_na > 0) paste0("\u6709 ", n(n_na), " \u6a6b\u5217\u7684 ID \u662f\u7a7a\u767d\uff0c\u7121\u6cd5\u6bd4\u5c0d\uff0c\u9019\u4e9b\u6a6b\u5217\u4e0d\u6703\u548c\u5176\u4ed6\u6a94\u6848\u914d\u5c0d\u3002"),
+    blank_id_text(n_na),
     # 原文：因為有 ID 重複（見上方提醒），橫列數會比人數多。
     if (stats$any_dup) "\u56e0\u70ba\u6709 ID \u91cd\u8907\uff08\u898b\u4e0a\u65b9\u63d0\u9192\uff09\uff0c\u6a6b\u5217\u6578\u6703\u6bd4\u4eba\u6578\u591a\u3002"
   )
@@ -989,7 +1079,7 @@ join_plain_summary <- function(stats, names_shown, method, result, id_mismatch =
 #' @param first_keys join_first_keys() 的結果；id_mismatch 時用來拆「沒有納入」
 #' @noRd
 join_people_table <- function(stats, names_shown, method, id_mismatch = FALSE,
-                              first_keys = NULL) {
+                              first_keys = NULL, multi_id = FALSE) {
   sets <- stats$key_sets
   kept <- switch(method,
     left_join = sets[[1]],
@@ -1029,6 +1119,9 @@ join_people_table <- function(stats, names_shown, method, id_mismatch = FALSE,
     # 原文：沒有納入：ID 組合對不上
     tbl[["\u6c92\u6709\u7d0d\u5165\uff1aID \u7d44\u5408\u5c0d\u4e0d\u4e0a"]] <- as.integer(n_mismatch)
   }
+  # 好幾個 ID 直欄時，數的是 ID 組合，不是人
+  # 原文：ID 組合數
+  if (isTRUE(multi_id)) names(tbl)[2] <- "ID \u7d44\u5408\u6578"
   tbl
 }
 

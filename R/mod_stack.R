@@ -33,7 +33,25 @@ mod_stack_ui <- function(id) {
     ),
     shiny::uiOutput(ns("source_note")),
     # 第一個檔案不是最早的一波時，執行前就提醒（黃色）
-    shiny::uiOutput(ns("order_note"))
+    shiny::uiOutput(ns("order_note")),
+    # 各檔的 ID 欄名不同（ID、id、編號）：和串接頁一樣分別指定，疊加前改成同一個名稱
+    shiny::checkboxInput(
+      ns("id_per_file"),
+      # 原文：各檔的 ID 直欄名稱不同（例如 ID、id、編號），分別指定；疊加前改成同一個名稱
+      "\u5404\u6a94\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u540c\uff08\u4f8b\u5982 ID\u3001id\u3001\u7de8\u865f\uff09\uff0c\u5206\u5225\u6307\u5b9a\uff1b\u758a\u52a0\u524d\u6539\u6210\u540c\u4e00\u500b\u540d\u7a31",
+      value = FALSE, width = "100%"
+    ),
+    shiny::conditionalPanel(
+      "input.id_per_file", ns = ns,
+      shiny::uiOutput(ns("per_file_ids")),
+      shiny::tags$small(
+        class = "kit-hint",
+        # 原文：每個檔案選自己的 ID 直欄；疊加前會改成第 1 個檔案的直欄名稱。括號裡是「不重複的比例」。
+        "\u6bcf\u500b\u6a94\u6848\u9078\u81ea\u5df1\u7684 ID \u76f4\u6b04\uff1b\u758a\u52a0\u524d\u6703\u6539\u6210\u7b2c 1 \u500b\u6a94\u6848\u7684\u76f4\u6b04\u540d\u7a31\u3002\u62ec\u865f\u88e1\u662f\u300c\u4e0d\u91cd\u8907\u7684\u6bd4\u4f8b\u300d\u3002"
+      )
+    ),
+    # ID 寫法不一致（001 和 1、a02 和 A02）：和串接頁一樣的選項
+    kit_advanced(id_normalize_input(ns))
   )
 }
 
@@ -64,11 +82,63 @@ mod_stack_server <- function(id, files, working, goto) {
       )
     })
 
+    # 各檔的 ID 欄名不同（共同直欄裡沒有像 ID 的，但每個檔都有）時，自動改成分別指定（和串接頁一樣）
+    shiny::observeEvent(files$keys(), {
+      dfs <- files$data()
+      if (length(dfs) < 2) return()
+      common <- Reduce(intersect, lapply(dfs, names))
+      each_has_id <- all(vapply(dfs, function(df) length(guess_id_cols(names(df))) > 0, logical(1)))
+      if (length(guess_id_cols(common)) == 0 && each_has_id) {
+        shiny::updateCheckboxInput(session, "id_per_file", value = TRUE)
+      }
+    })
+
+    # 每個檔案各自的 ID 下拉選單（id_<檔案 key>）：勾了才顯示，看不到時不算
+    output$per_file_ids <- shiny::renderUI({
+      dfs <- files$data()
+      if (length(dfs) == 0) return(NULL)
+      keys <- files$keys()
+      names_shown <- file_display_name(files$labels(), files$names())
+      shiny::tags$div(
+        class = "kit-per-file-ids",
+        lapply(seq_along(dfs), function(i) {
+          id <- paste0("id_", keys[i])
+          cols <- names(dfs[[i]])
+          choices <- id_choices(dfs[i], cols)
+          prev <- intersect(shiny::isolate(input[[id]]) %||% character(0), cols)
+          shiny::selectizeInput(
+            # 原文：的 ID 直欄
+            ns(id), paste0(names_shown[i], "\u7684 ID \u76f4\u6b04"),
+            choices = choices,
+            selected = if (length(prev) > 0) prev else default_id_choice(choices),
+            multiple = TRUE, width = "28rem",
+            # 原文：請選擇這個檔案的 ID 直欄
+            options = list(create = FALSE, placeholder = "\u8acb\u9078\u64c7\u9019\u500b\u6a94\u6848\u7684 ID \u76f4\u6b04")
+          )
+        })
+      )
+    })
+
+    # 各檔的 ID 直欄（list）；沒有勾「分別指定」時 NULL（各檔同名，自動找）
+    id_spec <- shiny::reactive({
+      if (!isTRUE(input$id_per_file)) return(NULL)
+      lapply(files$keys(), function(k) input[[paste0("id_", k)]] %||% character(0))
+    })
+
     tab <- kit_run_tab_server(
       # 原文：執行疊加
       input, output, session, "\u57f7\u884c\u758a\u52a0",
-      # 主要按鈕：不到 2 個檔案時停用
-      ready = shiny::reactive(kit_need_files(length(files$keys()), 2L)),
+      # 主要按鈕：不到 2 個檔案、或分別指定 ID 但還沒選好時停用
+      ready = shiny::reactive({
+        need <- kit_need_files(length(files$keys()), 2L)
+        if (!is.null(need)) return(need)
+        spec <- id_spec()
+        if (!is.null(spec) && (length(spec[[1]]) == 0 || any(lengths(spec) != length(spec[[1]])))) {
+          # 原文：每個檔案選一樣多個 ID 直欄
+          return("\u6bcf\u500b\u6a94\u6848\u9078\u4e00\u6a23\u591a\u500b ID \u76f4\u6b04")
+        }
+        character(0)
+      }),
       # 原文：到「檔案上傳」加入檔案 →
       ready_link = function() shiny::actionLink(ns("goto_upload"), "\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848 \u2192"),
       # 設定摘要：「本次：5 個檔案 · wave 欄填 t1、t2… · 原始資料」
@@ -83,26 +153,29 @@ mod_stack_server <- function(id, files, working, goto) {
           paste0("wave \u76f4\u6b04\u586b ", paste(utils::head(labels, 6), collapse = "\u3001"),
                  # 原文：…
                  if (length(labels) > 6) "\u2026"),
+          # 原文：ID：各檔各自指定
+          if (isTRUE(input$id_per_file)) "ID\uff1a\u5404\u6a94\u5404\u81ea\u6307\u5b9a",
           kit_source_short(working$source(), kit_filter_state(working) == "on")
         )
       },
-      stale_on = function() list(working$data(), files$labels()),
+      stale_on = function() list(working$data(), files$labels(), id_spec(), input$id_normalize),
       # 原文：正在疊加資料…
       progress = "\u6b63\u5728\u758a\u52a0\u8cc7\u6599\u2026",
       run = function() {
         # 同一個檔上傳兩次：wave 直欄會對錯，停下來
         dup_files_stop(upload_duplicates(files))
-        stack_waves(working$data(), files$names(), files$labels())
+        stack_waves(working$data(), files$names(), files$labels(), id_cols = id_spec(),
+                    id_normalize = input$id_normalize %||% character(0))
       },
       done = function(out) {
         # 原文：疊加完成：結果共  | 。
         msg <- paste0("\u758a\u52a0\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
         if (length(out$order_warning) > 0) {
           # 第一個檔案不是最早的一波：黃色，附上到「檔案上傳」的連結
-          return(kit_status("warning", msg, warnings = out$warnings, points = out$summary,
+          return(kit_status("warning", msg, warnings = out$warnings, notes = out$notes, points = out$summary,
                             action = wave_order_link(ns, "goto_upload_order_2")))
         }
-        kit_done_status(msg, warnings = out$warnings, points = out$summary)
+        kit_done_status(msg, warnings = out$warnings, notes = out$notes, points = out$summary)
       },
       # 原文：疊加
       error = function(e) kit_error_status(e, "\u758a\u52a0", kit_stop_link(e, ns, length(files$keys()), 2L)),
@@ -125,7 +198,15 @@ mod_stack_server <- function(id, files, working, goto) {
           )
         )
       },
-      code = page_code <- function() code_stack(code_files_from(files, 2L)),
+      code = page_code <- function() {
+        spec <- id_spec()
+        dfs <- files$data()
+        code_stack(
+          code_files_from(files, 2L), id_cols = spec,
+          id_vars = if (length(dfs) >= 2) stack_id_vars(dfs, spec),
+          id_normalize = input$id_normalize %||% character(0)
+        )
+      },
       code_note = KIT_CODE_NOTE_JOIN
     )
     clear_error_on_new_files(tab, files)
@@ -133,7 +214,7 @@ mod_stack_server <- function(id, files, working, goto) {
 
     # 匯出時 ID 與波次欄放最前面
     export_cols <- function(res) {
-      c(guess_id_cols(names(res$result)), res$wave_col)
+      unique(c(res$id_vars, guess_id_cols(names(res$result)), res$wave_col))
     }
     kit_download_server(
       session, output,

@@ -124,8 +124,13 @@ mod_convert_server <- function(id) {
             shiny::checkboxInput(ns("labels_as_text"), "\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff08\u4f8b\u5982 1 \u2192 \u7537\uff09"),
             shiny::tags$small(
               class = "kit-hint",
-              # 原文：不勾選時資料檔寫出代碼（1、2…）；SPSS 自訂遺漏值會變成空白。
-              "\u4e0d\u52fe\u9078\u6642\u8cc7\u6599\u6a94\u5beb\u51fa\u4ee3\u78bc\uff081\u30012\u2026\uff09\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u6703\u8b8a\u6210\u7a7a\u767d\u3002"
+              if (identical(kind(), "dta")) {
+                # 原文：不勾選時資料檔寫出代碼（1、2…）；Stata 的特殊遺漏值（.a、.b…）會變成空白。
+                "\u4e0d\u52fe\u9078\u6642\u8cc7\u6599\u6a94\u5beb\u51fa\u4ee3\u78bc\uff081\u30012\u2026\uff09\uff1bStata \u7684\u7279\u6b8a\u907a\u6f0f\u503c\uff08.a\u3001.b\u2026\uff09\u6703\u8b8a\u6210\u7a7a\u767d\u3002"
+              } else {
+                # 原文：不勾選時資料檔寫出代碼（1、2…）；SPSS 自訂遺漏值會變成空白。
+                "\u4e0d\u52fe\u9078\u6642\u8cc7\u6599\u6a94\u5beb\u51fa\u4ee3\u78bc\uff081\u30012\u2026\uff09\uff1bSPSS \u81ea\u8a02\u907a\u6f0f\u503c\u6703\u8b8a\u6210\u7a7a\u767d\u3002"
+              }
             ),
             # 先一句白話，細節收起來
             shiny::tags$p(
@@ -305,8 +310,13 @@ mod_convert_server <- function(id) {
                 "CSV \u672c\u8eab\u4e0d\u5b58\u6a19\u7c64\uff0c\u6240\u4ee5\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u8207\u81ea\u8a02\u907a\u6f0f\u503c\u53e6\u5916\u5beb\u5728 ", res$dict_name,
                 # 原文：（格式同 labelled::generate_dictionary()，一個直欄一個橫列）。
                 "\uff08\u683c\u5f0f\u540c labelled::generate_dictionary()\uff0c\u4e00\u500b\u76f4\u6b04\u4e00\u500b\u6a6b\u5217\uff09\u3002",
-                # 原文：資料檔裡的 SPSS 自訂遺漏值已變成空白；變項檔記著原本的設定，轉回 SAV 時會貼回去。
-                "\u8cc7\u6599\u6a94\u88e1\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\uff1b\u8b8a\u9805\u6a94\u8a18\u8457\u539f\u672c\u7684\u8a2d\u5b9a\uff0c\u8f49\u56de SAV \u6642\u6703\u8cbc\u56de\u53bb\u3002"
+                if (identical(res$kind, "dta")) {
+                  # 原文：資料檔裡的 Stata 特殊遺漏值（.a、.b…）已變成空白。
+                  "\u8cc7\u6599\u6a94\u88e1\u7684 Stata \u7279\u6b8a\u907a\u6f0f\u503c\uff08.a\u3001.b\u2026\uff09\u5df2\u8b8a\u6210\u7a7a\u767d\u3002"
+                } else {
+                  # 原文：資料檔裡的 SPSS 自訂遺漏值已變成空白；變項檔記著原本的設定，轉回 SAV 時會貼回去。
+                  "\u8cc7\u6599\u6a94\u88e1\u7684 SPSS \u81ea\u8a02\u907a\u6f0f\u503c\u5df2\u8b8a\u6210\u7a7a\u767d\uff1b\u8b8a\u9805\u6a94\u8a18\u8457\u539f\u672c\u7684\u8a2d\u5b9a\uff0c\u8f49\u56de SAV \u6642\u6703\u8cbc\u56de\u53bb\u3002"
+                }
               )
             )
           }

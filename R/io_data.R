@@ -91,18 +91,27 @@ read_excel_first <- function(path, name) {
     # 原文：無法讀取  | ：檔案可能已損壞，或不是 Excel 檔。請用 Excel 開啟確認後重新存檔再上傳。
     kit_abort("\u7121\u6cd5\u8b80\u53d6 ", name, "\uff1a\u6a94\u6848\u53ef\u80fd\u5df2\u640d\u58de\uff0c\u6216\u4e0d\u662f Excel \u6a94\u3002\u8acb\u7528 Excel \u958b\u555f\u78ba\u8a8d\u5f8c\u91cd\u65b0\u5b58\u6a94\u518d\u4e0a\u50b3\u3002")
   })
-  data <- readxl::read_excel(path, sheet = 1, guess_max = 1e6, .name_repair = "unique_quiet")
+  orig <- NULL
+  data <- readxl::read_excel(path, sheet = 1, guess_max = 1e6, .name_repair = function(nms) {
+    orig <<- nms
+    vctrs::vec_as_names(nms, repair = "unique", quiet = TRUE)
+  })
+  # 沒有名稱的空欄拿掉、重複或空白的欄名記下改成什麼（fix_blank_names()）
+  fixed <- fix_blank_names(kit_fix_utf8_df(data), orig)
   list(
-    data = kit_fix_utf8_df(data),
+    data = fixed$data,
     encoding = NA_character_,
     n_problems = 0L,
-    sheets = sheets
+    sheets = sheets,
+    renamed = fixed$renamed,
+    dropped_cols = fixed$dropped
   )
 }
 
 #' 匯出 Stata（.dta）：變項標籤、數值標籤、使用者自訂遺漏值都留著
 #'
-#' Stata 的欄名只能有英文字母、數字、底線，最多 32 個字元；不合的自動改名（和 SAV 一樣的規則再截短）。
+#' Stata 的欄名只能有字母（中文也可以）、數字、底線，最多 32 個字元；不合的自動改名（dta_safe_names()）。
+#' 寫 Stata 15 格式（version = 15）：欄名、標籤都是 UTF-8，中文欄名讀回來不變。
 #' @noRd
 write_kit_dta <- function(df, file) {
   df <- kit_fix_utf8_df(df)
@@ -155,71 +164,90 @@ codebook_table <- function(df,
     # 原文：其中有來但沒填
     "\u5176\u4e2d\u6709\u4f86\u4f46\u6c92\u586b"
   }
-  rows <- lapply(names(df), function(col) {
-    x <- df[[col]]
-    labels <- attr(x, "labels", exact = TRUE)
-    na_values <- attr(x, "na_values", exact = TRUE)
-    na_range <- attr(x, "na_range", exact = TRUE)
-    raw <- if (haven::is.labelled(x)) as.vector(unclass(x)) else x
-    missing <- is.na(x)
-    num <- is.numeric(raw) && !inherits(x, c("Date", "POSIXt"))
-    # 原文：日期
-    type <- if (inherits(x, c("Date", "POSIXt"))) "\u65e5\u671f"
-            # 原文：數字 | 是非 | 文字
-            else if (num) "\u6578\u5b57" else if (is.logical(raw)) "\u662f\u975e" else "\u6587\u5b57"
-    out <- tibble::tibble(
-      # 原文：欄位
-      "\u6b04\u4f4d" = col,
-      # 原文：變項標籤
-      "\u8b8a\u9805\u6a19\u7c64" = as.character(attr(x, "label", exact = TRUE) %||% ""),
-      # 原文：型別
-      "\u578b\u5225" = type,
-      # SPSS 的測量水準（讀 SAV 時記下的；其他檔案是空白）
-      # 原文：測量水準
-      "\u6e2c\u91cf\u6c34\u6e96" = if (is.na(col_measure_out(x))) "" else SAV_MEASURE_ZH[[col_measure_out(x)]],
-      # 原文：數值標籤
-      "\u6578\u503c\u6a19\u7c64" = if (length(labels) > 0) {
-        # 原文：；
-        paste(paste(num_to_text(unclass(labels)), "=", names(labels)), collapse = "\uff1b")
-      } else "",
-      # 原文：使用者自訂遺漏值
-      "\u4f7f\u7528\u8005\u81ea\u8a02\u907a\u6f0f\u503c" = paste(c(
+  # 每一欄的值先各自算成向量，最後組成一個 tibble（一欄一個 tibble 再 bind_rows：300 欄要 1–2 秒）
+  cols <- names(df)
+  per_col <- function(f, type) vapply(df, f, type, USE.NAMES = FALSE)
+  raw_of <- function(x) if (haven::is.labelled(x)) as.vector(unclass(x)) else x
+  is_date <- function(x) inherits(x, c("Date", "POSIXt"))
+  n_missing <- per_col(function(x) sum(is.na(x)), integer(1))
+  num <- per_col(function(x) is.numeric(raw_of(x)) && !is_date(x), logical(1))
+  logi <- per_col(function(x) is.logical(raw_of(x)), logical(1))
+  out <- tibble::tibble(
+    # 原文：欄位
+    "\u6b04\u4f4d" = cols,
+    # 原文：變項標籤
+    "\u8b8a\u9805\u6a19\u7c64" = per_col(function(x) as.character(attr(x, "label", exact = TRUE) %||% "")[1], character(1)),
+    # 原文：日期 | 數字 | 是非 | 文字
+    "\u578b\u5225" = ifelse(per_col(is_date, logical(1)), "\u65e5\u671f",
+                         ifelse(num, "\u6578\u5b57", ifelse(logi, "\u662f\u975e", "\u6587\u5b57"))),
+    # SPSS 的測量水準（讀 SAV 時記下的；其他檔案是空白）
+    # 原文：測量水準
+    "\u6e2c\u91cf\u6c34\u6e96" = per_col(function(x) {
+      m <- col_measure_out(x)
+      if (is.na(m)) "" else SAV_MEASURE_ZH[[m]]
+    }, character(1)),
+    # 原文：數值標籤
+    "\u6578\u503c\u6a19\u7c64" = per_col(function(x) {
+      labels <- attr(x, "labels", exact = TRUE)
+      if (length(labels) == 0) return("")
+      # 原文：；
+      paste(paste(num_to_text(unclass(labels)), "=", names(labels)), collapse = "\uff1b")
+    }, character(1)),
+    # 原文：使用者自訂遺漏值
+    "\u4f7f\u7528\u8005\u81ea\u8a02\u907a\u6f0f\u503c" = per_col(function(x) {
+      na_values <- attr(x, "na_values", exact = TRUE)
+      na_range <- attr(x, "na_range", exact = TRUE)
+      paste(c(
         # 原文：、
         if (length(na_values) > 0) paste(num_to_text(na_values), collapse = "\u3001"),
         # 原文：～
         if (length(na_range) == 2) paste0(num_to_text(na_range[1]), "\uff5e", num_to_text(na_range[2]))
       # 原文：、
-      ), collapse = "\u3001"),
-      # 原文：有效筆數
-      "\u6709\u6548\u7b46\u6578" = sum(!missing),
-      # 原文：遺漏筆數
-      "\u907a\u6f0f\u7b46\u6578" = sum(missing)
-    )
-    # 串接的結果：遺漏筆數拆成「這一波沒來」和「有來但沒填」（學生常把沒來的人當成沒填答）；
-    # 不屬於某一波的直欄（ID、合成一欄的性別）兩欄都空白
-    if (!is.null(absent_n)) {
-      n_absent <- if (col %in% names(absent_n)) min(absent_n[[col]], sum(missing)) else NA_integer_
-      # 原文：其中這一波沒來
-      out[["\u5176\u4e2d\u9019\u4e00\u6ce2\u6c92\u4f86"]] <- as.integer(n_absent)
-      out[[blank_col]] <- as.integer(sum(missing) - n_absent)
-      # 還沒做遺漏值處理：有來、填的是遺漏值代碼（9999 未填答…）的格數，和「疑似遺漏值代碼」同一套算法
-      if (has_codes) {
-        # 原文：有來但填遺漏值代碼（目前算成有效值）
-        out[["\u6709\u4f86\u4f46\u586b\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u76ee\u524d\u7b97\u6210\u6709\u6548\u503c\uff09"]] <- if (is.na(n_absent)) NA_integer_ else as.integer(code_n[[col]])
-      }
+      ), collapse = "\u3001")
+    }, character(1)),
+    # 原文：有效筆數
+    "\u6709\u6548\u7b46\u6578" = nrow(df) - n_missing,
+    # 原文：遺漏筆數
+    "\u907a\u6f0f\u7b46\u6578" = n_missing
+  )
+  # 串接的結果：遺漏筆數拆成「這一波沒來」和「有來但沒填」（學生常把沒來的人當成沒填答）；
+  # 不屬於某一波的直欄（ID、合成一欄的性別）兩欄都空白
+  if (!is.null(absent_n)) {
+    in_wave <- cols %in% names(absent_n)
+    n_absent <- rep(NA_integer_, length(cols))
+    n_absent[in_wave] <- as.integer(pmin(as.numeric(absent_n[cols[in_wave]]), n_missing[in_wave]))
+    # 原文：其中這一波沒來
+    out[["\u5176\u4e2d\u9019\u4e00\u6ce2\u6c92\u4f86"]] <- n_absent
+    out[[blank_col]] <- as.integer(n_missing - n_absent)
+    # 還沒做遺漏值處理：有來、填的是遺漏值代碼（9999 未填答…）的格數，和「疑似遺漏值代碼」同一套算法
+    if (has_codes) {
+      # 原文：有來但填遺漏值代碼（目前算成有效值）
+      out[["\u6709\u4f86\u4f46\u586b\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u76ee\u524d\u7b97\u6210\u6709\u6548\u503c\uff09"]] <-
+        ifelse(is.na(n_absent), NA_integer_, as.integer(unname(code_n)))
     }
-    dplyr::bind_cols(out, tibble::tibble(
-      # 原文：不同的值
-      "\u4e0d\u540c\u7684\u503c" = length(unique(raw[!missing])),
-      # 原文：最小值
-      "\u6700\u5c0f\u503c" = if (num && any(!missing)) num_to_text(min(raw[!missing])) else "",
-      # 原文：最大值
-      "\u6700\u5927\u503c" = if (num && any(!missing)) num_to_text(max(raw[!missing])) else "",
-      # 原文：疑似遺漏值代碼
-      "\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc" = if (col %in% id_cols) "" else codebook_na_like(x, raw, missing, codes, keywords)
-    ))
-  })
-  dplyr::bind_rows(rows)
+  }
+  # 原文：不同的值
+  out[["\u4e0d\u540c\u7684\u503c"]] <- per_col(function(x) {
+    raw <- raw_of(x)
+    length(unique(raw[!is.na(x)]))
+  }, integer(1))
+  min_max <- function(f) function(x) {
+    raw <- raw_of(x)
+    if (!is.numeric(raw) || is_date(x)) return("")
+    v <- raw[!is.na(x)]
+    if (length(v) == 0) "" else num_to_text(f(v))
+  }
+  # 原文：最小值
+  out[["\u6700\u5c0f\u503c"]] <- per_col(min_max(min), character(1))
+  # 原文：最大值
+  out[["\u6700\u5927\u503c"]] <- per_col(min_max(max), character(1))
+  # 原文：疑似遺漏值代碼
+  out[["\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc"]] <- vapply(seq_along(cols), function(i) {
+    if (cols[i] %in% id_cols) return("")
+    x <- df[[i]]
+    codebook_na_like(x, raw_of(x), is.na(x), codes, keywords)
+  }, character(1))
+  out
 }
 
 #' Codebook 的「疑似遺漏值代碼」：還算在有效值裡、像遺漏值代碼的值和格數
@@ -275,11 +303,15 @@ codebook_na_like_counts <- function(x, raw, missing, codes, keywords) {
   list(cand = cand[n > 0], n = unname(n[n > 0]), by_label = by_label)
 }
 
-#' Stata 合法的欄名：英文字母或底線開頭，只有英數字與底線，最多 32 字元，不重複
+#' Stata 合法的欄名：字母（任何文字，例如中文）或底線開頭，只有字母、0–9 與底線，最多 32 字元，不重複
+#'
+#' Stata 14 以後的檔案用 UTF-8 存欄名，中文欄名可以照原樣留著（write_kit_dta() 寫 version = 15）；
+#' 空白、標點、全形數字換成底線。
 #' @noRd
 dta_safe_names <- function(cols) {
-  new <- gsub("[^A-Za-z0-9_]", "_", cols)
-  new <- ifelse(grepl("^[A-Za-z_]", new), new, paste0("v_", new))
+  cols <- enc2utf8(as.character(cols))
+  new <- gsub("[^\\p{L}0-9_]", "_", cols, perl = TRUE)
+  new <- ifelse(grepl("^[\\p{L}_]", new, perl = TRUE), new, paste0("v_", new))
   new <- substr(new, 1, 32)
   make.unique(new, sep = "_")
 }
@@ -523,7 +555,12 @@ sav_renamed_cols <- function(cols) {
 #' @noRd
 read_csv_auto <- function(path) {
   delim <- guess_csv_delim(path)
+  # 分號分隔的檔（歐洲版 Excel）常用逗號當小數點（4,5）：照讀會變成 45
+  decimal <- if (delim == ";" && csv_decimal_comma(path, delim)) "," else "."
+  # 原來的欄名（重複、空白的欄名改名前）：csv_result() 用來拿掉空白欄、列出改了哪些名稱
+  orig <- new.env(parent = emptyenv())
   try_enc <- function(enc) {
+    orig$names <- NULL
     # guess_max = Inf：用全部列判斷欄位型別，避免後段的文字值被默默變成 NA
     readr::read_delim(
       path,
@@ -531,11 +568,24 @@ read_csv_auto <- function(path) {
       trim_ws = TRUE,   # 和 read_csv() 相同（read_delim() 預設不去空白）
       show_col_types = FALSE,
       guess_max = Inf,
-      locale = readr::locale(encoding = enc),
+      locale = readr::locale(encoding = enc, decimal_mark = decimal),
       progress = FALSE,
+      name_repair = function(nms) {
+        orig$names <- nms
+        vctrs::vec_as_names(nms, repair = "unique", quiet = TRUE)
+      },
       # 多執行緒在 Windows 反而比較慢（6,000 列 × 600 欄：約 1.8 秒 → 1 秒）
       num_threads = 1
     )
+  }
+  csv_result <- function(df, encoding, delim) {
+    out <- csv_result_base(df, encoding, delim)
+    fixed <- fix_blank_names(out$data, orig$names)
+    out$data <- fixed$data
+    out$renamed <- fixed$renamed
+    out$dropped_cols <- fixed$dropped
+    out$decimal <- decimal
+    out
   }
   # readr 以 UTF-8 讀非 UTF-8 檔不會報錯，需檢查結果是否為合法 UTF-8；
   # CP950 為 BIG5 超集（Windows 繁中 Excel 另存的 CSV）
@@ -597,7 +647,7 @@ file_is_utf8 <- function(path, chunk = 32L * 1024L^2) {
   }
 }
 
-csv_result <- function(df, encoding, delim = ",") {
+csv_result_base <- function(df, encoding, delim = ",") {
   n_problems <- nrow(readr::problems(df))
   list(
     data = kit_fix_utf8_df(df),
@@ -625,3 +675,55 @@ guess_csv_delim <- function(path) {
   names(others)[which.max(others)]
 }
 
+
+#' 分號分隔的 CSV 是不是用逗號當小數點（「4,5」）
+#'
+#' 看前 1,000 列：像數字的欄位裡有「數字,數字」、而且沒有「數字.數字」時才算。
+#' 逗號分隔的檔不會叫到這裡（逗號已經是分隔符號）。
+#' @noRd
+csv_decimal_comma <- function(path, delim = ";", n = 1000L) {
+  lines <- tryCatch({
+    con <- file(path, "rb")
+    on.exit(close(con))
+    readLines(con, n = n + 1L, warn = FALSE, encoding = "bytes")
+  }, error = function(e) character(0))
+  if (length(lines) < 2) return(FALSE)
+  fields <- unlist(strsplit(lines[-1], delim, fixed = TRUE, useBytes = TRUE), use.names = FALSE)
+  fields <- trimws(gsub("\"", "", fields, fixed = TRUE, useBytes = TRUE))
+  comma <- any(grepl("^[-+]?[0-9]*,[0-9]+$", fields, useBytes = TRUE))
+  dot <- any(grepl("^[-+]?[0-9]*\\.[0-9]+$", fields, useBytes = TRUE))
+  comma && !dot
+}
+
+#' 重複或空白的欄名：沒有名稱、也沒有任何資料的直欄拿掉（Excel 常在最後多存一個空欄），
+#' 其他的照 readr 的規則改名（q1 → q1...2），並記下改了哪些
+#'
+#' @param df 讀進來的資料（欄名已經改過）
+#' @param orig 改名前的欄名（readr／readxl 的 name_repair 收到的）；NULL 時不處理
+#' @return list(data, renamed = 具名字元向量（名稱是原欄名、值是新欄名；空白的原欄名是 ""），
+#'   dropped = 拿掉了幾個直欄)
+#' @noRd
+fix_blank_names <- function(df, orig) {
+  none <- list(data = df, renamed = character(0), dropped = 0L)
+  if (is.null(orig) || length(orig) != ncol(df)) return(none)
+  orig <- as.character(orig)
+  orig[is.na(orig)] <- ""
+  blank <- !nzchar(trimws(orig))
+  empty <- vapply(df, function(x) {
+    all(is.na(x) | (is.character(x) & !nzchar(trimws(x))))
+  }, logical(1), USE.NAMES = FALSE)
+  drop <- blank & empty
+  # 全部都是沒有名稱的空欄：留著，讓 check_not_empty() 等後面的檢查說話
+  if (all(drop)) drop[] <- FALSE
+  if (any(drop)) {
+    df <- df[!drop]
+    orig <- orig[!drop]
+    names(df) <- vctrs::vec_as_names(orig, repair = "unique", quiet = TRUE)
+  }
+  changed <- names(df) != orig
+  list(
+    data = df,
+    renamed = stats::setNames(names(df)[changed], orig[changed]),
+    dropped = sum(drop)
+  )
+}

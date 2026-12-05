@@ -94,13 +94,14 @@ test_that("3 寬轉長：好幾組分波次的直欄時，全部先選好，並�
   }
   g <- reshape_guess_format(d)
   expect_gt(nrow(g$groups), 1)
+  # 第八輪：只先選像題目的組；sex_、age_ 不選（不然性別、年齡和分數會放進同一個值直欄）
   pre <- reshape_longer_preselect(g)
-  expect_length(pre, 30)
-  expect_setequal(pre, setdiff(names(d), "id"))
+  expect_length(pre, 24)
+  expect_setequal(pre, grep("^emo", names(d), value = TRUE))
   note <- reshape_longer_preselect_note(g)
   expect_match(note, "已先選好", fixed = TRUE)
   expect_match(note, "emo 開頭 24 直欄", fixed = TRUE)
-  expect_match(note, "共 30 直欄", fixed = TRUE)
+  expect_match(note, "sex_、age_ 開頭的沒有先選", fixed = TRUE)
   # 沒有分波次：選直欄最多的那一組
   items <- tibble::tibble(id = 1:4, emo1 = 1, emo2 = 1, emo3 = 1, lan1 = 1, lan2 = 1)
   expect_equal((reshape_longer_preselect(reshape_guess_format(items))), paste0("emo", 1:3))

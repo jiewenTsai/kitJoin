@@ -86,17 +86,7 @@ mod_join_ui <- function(id) {
         "ID \u578b\u5225\u4e0d\u4e00\u81f4\u6642\uff08\u4f8b\u5982\u4e00\u6ce2\u662f\u6578\u5b57\u3001\u4e00\u6ce2\u662f\u6587\u5b57\uff09\uff0c\u81ea\u52d5\u8f49\u6210\u6587\u5b57\u518d\u6bd4\u5c0d",
         value = TRUE, width = "100%"
       ),
-      shiny::checkboxGroupInput(
-        # 原文：ID 比對前先標準化（編號寫法不一致時）
-        ns("id_normalize"), "ID \u6bd4\u5c0d\u524d\u5148\u6a19\u6e96\u5316\uff08\u7de8\u865f\u5beb\u6cd5\u4e0d\u4e00\u81f4\u6642\uff09",
-        choices = c(
-          # 原文：ID 比對時去掉前導零（001 和 1 當成同一人）
-          "ID \u6bd4\u5c0d\u6642\u53bb\u6389\u524d\u5c0e\u96f6\uff08001 \u548c 1 \u7576\u6210\u540c\u4e00\u4eba\uff09" = "zeros",
-          # 原文：ID 比對時不分大小寫（a01 和 A01 當成同一人）
-          "ID \u6bd4\u5c0d\u6642\u4e0d\u5206\u5927\u5c0f\u5beb\uff08a01 \u548c A01 \u7576\u6210\u540c\u4e00\u4eba\uff09" = "case"
-        ),
-        width = "100%"
-      ),
+      id_normalize_input(ns),
       shiny::selectizeInput(
         # 原文：不分波次的直欄（性別、出生日期…）：只留一個直欄、不加後綴
         ns("constant_cols"), "\u4e0d\u5206\u6ce2\u6b21\u7684\u76f4\u6b04\uff08\u6027\u5225\u3001\u51fa\u751f\u65e5\u671f\u2026\uff09\uff1a\u53ea\u7559\u4e00\u500b\u76f4\u6b04\u3001\u4e0d\u52a0\u5f8c\u7db4",
@@ -255,7 +245,7 @@ mod_join_server <- function(id, files, working, goto) {
       })
       if (!all(ok)) return(NULL)
       names_shown <- file_display_name(files$labels(), files$names())
-      id_check_ui(dfs, names_shown, by_vars, id_cols)
+      id_check_ui(dfs, names_shown, by_vars, id_cols, id_normalize = input$id_normalize %||% character(0))
     })
 
     tab <- kit_run_tab_server(
@@ -444,30 +434,49 @@ mod_join_server <- function(id, files, working, goto) {
 # 加上和執行時同一句的提醒：不像 ID（第 1 個檔案不重複的比例太低）、ID 多選了直欄、ID 重複
 # dfs：各檔原本的資料；id_cols：各檔自己的 ID 直欄（依序對應 by_vars）；
 # base_name：不像 ID 時怎麼稱呼第 1 個檔案（流失樣本用「前期」）
+# id_normalize：已勾的 ID 標準化（勾了就不再提醒前導零、大小寫）
+# pairwise：流失樣本用 TRUE：ID 多選了直欄的檢查是前期和每個後期兩兩比（和執行時一樣），
+#   好幾個後期時句子前面寫出是哪個後期
 id_check_ui <- function(dfs, names_shown, by_vars,
-                        id_cols = rep(list(by_vars), length(dfs)), base_name = names_shown[1]) {
+                        id_cols = rep(list(by_vars), length(dfs)), base_name = names_shown[1],
+                        id_normalize = character(0), pairwise = FALSE) {
   tbl <- id_check_table(dfs, names_shown, by_vars, id_cols)
-  # 原文：重複的ID數
-  has_dup <- any(tbl[["\u91cd\u8907\u7684ID\u6578"]] > 0)
+  # 第 5 欄是重複的 ID 數（好幾個 ID 直欄時是 ID 組合數）
+  has_dup <- any(tbl[[5]] > 0)
   # 第 1 個檔案的 ID 不重複的比例太低（例如選到月齡）：執行時會停下來，這裡先說同一句
   not_id <- tryCatch(not_id_check(dfs[[1]], id_cols[[1]], base_name), error = function(e) NULL)
+  # 只留 ID 直欄、改成共同的名稱（不複製整份資料）
+  id_only <- tryCatch(clean_keys(purrr::map(seq_along(dfs), function(i) {
+    d <- dfs[[i]][id_cols[[i]]]
+    names(d) <- by_vars
+    d
+  }), by_vars), error = function(e) NULL)
   # ID 選了好幾欄（例如 id＋sex），但多加的欄在各波不一樣：執行前就提醒（和完成後、停下來的同一句）
-  extra <- NULL
-  if (length(by_vars) >= 2) {
-    id_only <- purrr::map(seq_along(dfs), function(i) {
-      d <- dfs[[i]][id_cols[[i]]]
-      names(d) <- by_vars
-      d
-    })
-    extra <- tryCatch(extra_key_info(clean_keys(id_only, by_vars), by_vars), error = function(e) NULL)
+  extra_text <- character(0)
+  extra_stop <- FALSE
+  if (length(by_vars) >= 2 && !is.null(id_only)) {
+    groups <- if (pairwise) lapply(seq_along(dfs)[-1], function(i) c(1L, i)) else list(seq_along(dfs))
+    for (g in groups) {
+      info <- tryCatch(extra_key_info(id_only[g], by_vars), error = function(e) NULL)
+      if (is.null(info)) next
+      # 原文：：
+      prefix <- if (pairwise && length(dfs) > 2) paste0(names_shown[g[2]], "\uff1a") else ""
+      if (isTRUE(info$stop)) {
+        # 執行時停在第一個停下來的後期：只說這一句
+        extra_text <- paste0(prefix, extra_key_stop_text(info))
+        extra_stop <- TRUE
+        break
+      }
+      extra_text <- c(extra_text, paste0(prefix, extra_key_warning_text(info)))
+    }
   }
-  extra_stop <- isTRUE(extra$stop)
-  extra_text <- if (!is.null(extra)) {
-    if (extra_stop) extra_key_stop_text(extra) else extra_key_warning_text(extra)
+  # ID 只差在前導零或大小寫（001 和 1）：和執行後同一句
+  zeros_text <- if (length(id_normalize) == 0 && !is.null(id_only)) {
+    tryCatch(id_normalize_warning(id_only, by_vars), error = function(e) NULL)
   }
   shiny::tags$details(
     class = "kit-example",
-    open = if (has_dup || length(extra_text) > 0 || length(not_id) > 0) NA,
+    open = if (has_dup || length(extra_text) > 0 || length(not_id) > 0 || length(zeros_text) > 0) NA,
     shiny::tags$summary(
       if (length(not_id) > 0) {
         # 原文：⚠ ID 檢查： | ＋ |  看起來不像 ID，執行時會停下來
@@ -478,6 +487,9 @@ id_check_ui <- function(dfs, names_shown, by_vars,
       } else if (has_dup) {
         # 原文：⚠ ID 檢查：有檔案的 ID 重複
         "\u26a0 ID \u6aa2\u67e5\uff1a\u6709\u6a94\u6848\u7684 ID \u91cd\u8907"
+      } else if (length(zeros_text) > 0) {
+        # 原文：⚠ ID 檢查：有 ID 只差在前導零或大小寫
+        "\u26a0 ID \u6aa2\u67e5\uff1a\u6709 ID \u53ea\u5dee\u5728\u524d\u5c0e\u96f6\u6216\u5927\u5c0f\u5beb"
       } else if (length(extra_text) > 0) {
         # 原文：⚠ ID 檢查：ID 多選了直欄，有人會配不起來
         "\u26a0 ID \u6aa2\u67e5\uff1aID \u591a\u9078\u4e86\u76f4\u6b04\uff0c\u6709\u4eba\u6703\u914d\u4e0d\u8d77\u4f86"
@@ -487,7 +499,8 @@ id_check_ui <- function(dfs, names_shown, by_vars,
       }
     ),
     if (length(not_id) > 0) shiny::tags$p(class = "kit-hint", not_id),
-    if (length(extra_text) > 0) shiny::tags$p(class = "kit-hint", extra_text),
+    lapply(extra_text, function(x) shiny::tags$p(class = "kit-hint", x)),
+    if (length(zeros_text) > 0) shiny::tags$p(class = "kit-hint", zeros_text),
     shiny::tags$div(class = "kit-table-scroll", kit_static_table(tbl)),
     if (has_dup && length(not_id) == 0) {
       shiny::tags$small(
@@ -551,7 +564,22 @@ watch_goto_links <- function(input, goto) {
   shiny::observeEvent(input$goto_upload_dup, goto("upload"))
 }
 
-# 【停下來】時狀態框裡的連結（串接、疊加、流失共用）：同一個檔上傳兩次 → 到「檔案上傳」刪掉；
+# 「ID 比對前先標準化」的選項（串接、疊加、流失樣本共用；放在「進階設定」裡）
+id_normalize_input <- function(ns) {
+  shiny::checkboxGroupInput(
+    # 原文：ID 比對前先標準化（編號寫法不一致時）
+    ns("id_normalize"), "ID \u6bd4\u5c0d\u524d\u5148\u6a19\u6e96\u5316\uff08\u7de8\u865f\u5beb\u6cd5\u4e0d\u4e00\u81f4\u6642\uff09",
+    choices = c(
+      # 原文：ID 比對時去掉前導零（001 和 1 當成同一人）
+      "ID \u6bd4\u5c0d\u6642\u53bb\u6389\u524d\u5c0e\u96f6\uff08001 \u548c 1 \u7576\u6210\u540c\u4e00\u4eba\uff09" = "zeros",
+      # 原文：ID 比對時不分大小寫（a01 和 A01 當成同一人）
+      "ID \u6bd4\u5c0d\u6642\u4e0d\u5206\u5927\u5c0f\u5beb\uff08a01 \u548c A01 \u7576\u6210\u540c\u4e00\u4eba\uff09" = "case"
+    ),
+    width = "100%"
+  )
+}
+
+# 【停下來】時狀態框裡的連結（串接、疊加、流失共用）：內容相同的檔案 → 到「檔案上傳」移除；
 # 向後追蹤樣本、第一個檔案不是最早的一波 → 到「檔案上傳」調整順序；檔案不夠 → 加入檔案
 kit_stop_link <- function(e, ns, n_files, need = 2L) {
   if (inherits(e, "kit_dup_files")) return(dup_files_link(ns, "goto_upload_status"))
@@ -559,24 +587,40 @@ kit_stop_link <- function(e, ns, n_files, need = 2L) {
   kit_upload_todo(ns, n_files, need)
 }
 
-# 同一個檔上傳了兩次（mod_upload_server() 的 files$duplicates()）：每個重複一句話；沒有時 character(0)。
-# 舊版的 files 沒有 duplicates 時當作沒有重複
+# 內容完全相同的檔案（同一個檔加了兩次）：每一對一句「第 1 個 emo_w1.sav 和第 2 個 emo_w1.sav」；
+# 沒有時 character(0)。重複只看內容：檔名相同、內容不同（w1/emo.sav、w2/emo.sav）不算，照常執行。
+# 每一欄（含標籤）都一樣才算；資料框本身的屬性（例如 readr 的 spec）不比
 upload_duplicates <- function(files) {
-  dups <- if (is.function(files$duplicates)) files$duplicates() else character(0)
-  dups <- as.character(dups %||% character(0))
-  dups[!is.na(dups) & nzchar(trimws(dups))]
+  if (!is.function(files$data) || !is.function(files$names)) return(character(0))
+  dfs <- files$data()
+  nm <- as.character(files$names())
+  n <- length(dfs)
+  if (n < 2 || length(nm) != n) return(character(0))
+  same <- function(a, b) {
+    identical(dim(a), dim(b)) && identical(names(a), names(b)) &&
+      all(vapply(seq_along(a), function(k) identical(a[[k]], b[[k]]), logical(1)))
+  }
+  out <- character(0)
+  for (i in seq_len(n - 1)) {
+    for (j in (i + 1):n) {
+      if (!same(dfs[[i]], dfs[[j]])) next
+      # 原文：第  |  個  |  和第  |  個 
+      out <- c(out, paste0("\u7b2c ", i, " \u500b ", nm[i], " \u548c\u7b2c ", j, " \u500b ", nm[j]))
+    }
+  }
+  out
 }
 
-# 同一個檔上傳兩次的說明：照上傳順序算波次，後面的波次名稱都會對錯
+# 內容相同的檔案的說明：照上傳順序算波次，後面的波次名稱都會對錯
 dup_files_text <- function(dups) {
   items <- sub("[\u3002.]\\s*$", "", trimws(dups))
   paste0(
-    # 原文：有檔案上傳了不只一次（ | ； | ）。
-    "\u6709\u6a94\u6848\u4e0a\u50b3\u4e86\u4e0d\u53ea\u4e00\u6b21\uff08", paste(items, collapse = "\uff1b"), "\uff09\u3002",
+    # 原文：有檔案的內容完全相同（ | ； | ）。
+    "\u6709\u6a94\u6848\u7684\u5167\u5bb9\u5b8c\u5168\u76f8\u540c\uff08", paste(items, collapse = "\uff1b"), "\uff09\u3002",
     # 原文：重複的檔案會被當成另一波，串接、疊加、流失的波次會對錯（例如第一波的資料被標成 t2）。
     "\u91cd\u8907\u7684\u6a94\u6848\u6703\u88ab\u7576\u6210\u53e6\u4e00\u6ce2\uff0c\u4e32\u63a5\u3001\u758a\u52a0\u3001\u6d41\u5931\u7684\u6ce2\u6b21\u6703\u5c0d\u932f\uff08\u4f8b\u5982\u7b2c\u4e00\u6ce2\u7684\u8cc7\u6599\u88ab\u6a19\u6210 t2\uff09\u3002",
-    # 原文：請到「檔案上傳」刪掉重複的那一個再執行。
-    "\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u522a\u6389\u91cd\u8907\u7684\u90a3\u4e00\u500b\u518d\u57f7\u884c\u3002"
+    # 原文：請到「檔案上傳」移除重複的那一個再執行。
+    "\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u79fb\u9664\u91cd\u8907\u7684\u90a3\u4e00\u500b\u518d\u57f7\u884c\u3002"
   )
 }
 
@@ -593,10 +637,10 @@ dup_files_callout <- function(ns, dups) {
   kit_callout(warn = TRUE, dup_files_text(dups), "\u57f7\u884c\u6642\u6703\u505c\u4e0b\u4f86\u3002", " ", dup_files_link(ns, "goto_upload_dup"))
 }
 
-# 「到「檔案上傳」刪掉重複的檔案」連結
+# 「到「檔案上傳」移除重複的檔案」連結
 dup_files_link <- function(ns, id) {
-  # 原文：到「檔案上傳」刪掉重複的檔案 →
-  shiny::actionLink(ns(id), "\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u522a\u6389\u91cd\u8907\u7684\u6a94\u6848 \u2192")
+  # 原文：到「檔案上傳」移除重複的檔案 →
+  shiny::actionLink(ns(id), "\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u79fb\u9664\u91cd\u8907\u7684\u6a94\u6848 \u2192")
 }
 
 # 第一個檔案不是最早的一波時「到檔案上傳調整順序」的連結（串接、疊加共用）

@@ -69,6 +69,8 @@ r_num_to_text <- function(expr) {
 #' @param min_files 檔案數少於此數時改用範例檔（串接、疊加、流失需 2 個）
 #' @param encodings 各檔編碼（CSV 為 "UTF-8"、"BIG5"…；SAV 為 NA 或 "BIG5"）
 #' @param types 各檔欄位型別（list，code_col_types() 的結果；未知時為 NULL）
+#' @param delims 各檔 CSV 的分隔符號（","、";"、"\t"；不是 CSV 或不知道時 NA）
+#' @param decimals 各檔 CSV 的小數點（"." 或 ","；分號分隔的歐洲版 Excel 常用逗號）
 #' @noRd
 code_files <- function(
     file_names = character(0),
@@ -77,15 +79,24 @@ code_files <- function(
     min_files = 1L,
     encodings = NULL,
     types = NULL,
-    user_na = FALSE) {
+    user_na = FALSE,
+    delims = NULL,
+    decimals = NULL) {
   if (length(file_names) < min_files) {
     file_names <- c("wave1.csv", "wave2.sav")
     waves <- c("t1", "t2")
     cols <- NULL
     encodings <- NULL
     types <- NULL
+    delims <- NULL
+    decimals <- NULL
   }
   if (is.null(encodings)) encodings <- rep(NA_character_, length(file_names))
+  fill <- function(x) {
+    x <- as.character(x %||% character(0))
+    if (length(x) != length(file_names)) x <- rep(NA_character_, length(file_names))
+    x
+  }
   waves <- ifelse(
     is.na(waves) | !nzchar(waves),
     paste0("t", seq_along(file_names)),
@@ -98,7 +109,9 @@ code_files <- function(
     cols = cols,
     encoding = encodings,
     types = types,
-    user_na = isTRUE(user_na)
+    user_na = isTRUE(user_na),
+    delim = fill(delims),
+    decimal = fill(decimals)
   )
 }
 
@@ -109,7 +122,10 @@ code_files_from <- function(files, min_files = 1L) {
     files$names(), files$labels(), purrr::map(files$data(), names),
     min_files = min_files, encodings = files$encodings(),
     types = purrr::map(files$data(), code_col_types),
-    user_na = if (is.function(files$user_na)) isTRUE(files$user_na()) else FALSE
+    user_na = if (is.function(files$user_na)) isTRUE(files$user_na()) else FALSE,
+    # 檔案上傳有給各檔的分隔符號、小數點時才用（分號分隔、逗號當小數點的 CSV）
+    delims = if (is.function(files$delims)) files$delims(),
+    decimals = if (is.function(files$decimals)) files$decimals()
   )
 }
 
@@ -153,12 +169,32 @@ code_read <- function(f) {
     # 原文：   # 檔案沒有標明編碼，用 BIG5 讀
     ifelse(is_big5, "   # \u6a94\u6848\u6c92\u6709\u6a19\u660e\u7de8\u78bc\uff0c\u7528 BIG5 \u8b80", user_na_note)
   )
+  # 分號（或 Tab）分隔、逗號當小數點的 CSV：和 app 一樣用 read_delim() 讀
+  # f 可能是別的頁面挑過檔案的（長度不同）：對不上時當作不知道
+  same_len <- function(x) if (length(x) == length(f$file)) as.character(x) else rep(NA_character_, length(f$file))
+  delim <- same_len(f$delim)
+  decimal <- same_len(f$decimal)
+  odd_delim <- is_csv & !is.na(delim) & delim != ","
+  comma_dec <- is_csv & !is.na(decimal) & decimal == ","
+  delim_arg <- ifelse(odd_delim, paste0(", delim = ", vapply(delim, r_str, character(1), USE.NAMES = FALSE)), "")
+  locale_args <- paste0(
+    ifelse(comma_dec, 'decimal_mark = ","', ""),
+    ifelse(comma_dec & is_big5, ", ", ""),
+    ifelse(is_big5, 'encoding = "CP950"', "")
+  )
   tidy_lines <- ifelse(
     is_csv,
     paste0(
-      f$obj, " <- read_csv(", files,
-      # 原文：, locale = locale(encoding = "CP950"))   # BIG5 編碼
-      ifelse(is_big5, ', locale = locale(encoding = "CP950"))   # BIG5 \u7de8\u78bc', ")")
+      f$obj, ifelse(odd_delim, " <- read_delim(", " <- read_csv("), files, delim_arg,
+      ifelse(nzchar(locale_args), paste0(", locale = locale(", locale_args, ")"), ""),
+      ")",
+      ifelse(
+        comma_dec,
+        # 原文：   # 小數點是逗號（4,5 是 4.5）
+        "   # \u5c0f\u6578\u9ede\u662f\u9017\u865f\uff084,5 \u662f 4.5\uff09",
+        # 原文：   # BIG5 編碼
+        ifelse(is_big5, "   # BIG5 \u7de8\u78bc", "")
+      )
     ),
     ifelse(
       ext %in% c("xlsx", "xls"),
@@ -172,6 +208,8 @@ code_read <- function(f) {
     is_csv,
     paste0(
       f$obj, " <- read.csv(", files,
+      ifelse(odd_delim, paste0(", sep = ", vapply(delim, r_str, character(1), USE.NAMES = FALSE)), ""),
+      ifelse(comma_dec, ', dec = ","', ""),
       ifelse(is_big5, ', fileEncoding = "CP950"', ', fileEncoding = "UTF-8-BOM"'),
       ", check.names = FALSE, na.strings = c(\"\", \"NA\"), strip.white = TRUE)"
     ),
@@ -690,11 +728,40 @@ code_stack_to_text <- function(f) {
   c("# \u9019\u4e9b\u76f4\u6b04\u5728\u5404\u6ce2\u7684\u578b\u5225\u4e0d\u540c\uff08\u4e00\u6ce2\u6578\u5b57\u3001\u4e00\u6ce2\u6587\u5b57\uff09\uff1a\u5148\u90fd\u8f49\u6210\u6587\u5b57", lines, "")
 }
 
-code_stack <- function(f) {
+#' 疊加的程式碼
+#' @param id_cols 各檔的 ID 直欄（list；各檔欄名不同時先改成第 1 個檔案的名稱）；NULL = 同名
+#' @param id_vars 疊加時的 ID 直欄（stack_id_vars()；ID 標準化用）
+#' @param id_normalize ID 標準化（"zeros"、"case"）
+#' @noRd
+code_stack <- function(f, id_cols = NULL, id_vars = NULL, id_normalize = character(0)) {
+  renames <- NULL
+  if (!is.null(id_cols) && length(id_cols) == length(f$obj) && length(id_cols[[1]]) > 0) {
+    by_vars <- id_cols[[1]]
+    renames <- code_rename_ids(f, by_vars, id_cols)
+    # 改名以後的欄名、型別（後面判斷型別要不要統一用）
+    for (i in seq_along(f$obj)) {
+      if (!is.null(f$cols) && length(id_cols[[i]]) == length(by_vars)) {
+        f$cols[[i]][match(id_cols[[i]], f$cols[[i]])] <- by_vars
+      }
+      if (!is.null(f$types) && length(id_cols[[i]]) == length(by_vars)) {
+        names(f$types[[i]])[match(id_cols[[i]], names(f$types[[i]]))] <- by_vars
+      }
+    }
+    id_vars <- by_vars
+  }
+  normalize <- if (length(id_vars) > 0) code_normalize_ids(f, id_vars, id_normalize)
+  if (!is.null(normalize) && !is.null(f$types)) {
+    # 標準化以後 ID 都是文字：不用再統一型別
+    for (i in seq_along(f$types)) {
+      hit <- intersect(id_vars, names(f$types[[i]]))
+      f$types[[i]][hit] <- "character"
+    }
+  }
   wave_col <- if (is.null(f$cols)) "wave" else unused_name("wave", unlist(f$cols))
   wave_str <- r_str(wave_col)
   long <- paste0("long_", seq_along(f$obj))
-  to_text <- code_stack_to_text(f)
+  to_text <- c(renames$tidy, normalize, code_stack_to_text(f))
+  to_text_base <- c(renames$base, normalize, code_stack_to_text(f))
   waves <- vapply(f$wave, r_str, character(1), USE.NAMES = FALSE)
   list(
     tidy = code_lines(
@@ -713,7 +780,7 @@ code_stack <- function(f) {
       paste0("count(stacked, ", r_col(wave_col), ")   # \u5404\u6ce2\u6b21\u6a6b\u5217\u6578")
     ),
     base = code_lines(
-      to_text,
+      to_text_base,
       # 原文：# 1. 每個檔案加上  |  直欄
       paste0("# 1. \u6bcf\u500b\u6a94\u6848\u52a0\u4e0a ", wave_col, " \u76f4\u6b04"),
       paste0(long, " <- ", f$obj, "\n", long, "[[", wave_str, "]] <- ", waves),
@@ -744,7 +811,9 @@ code_stack <- function(f) {
 #' @param flag_name 各後期的流失直欄名稱（和 follow_i 一樣長；只給一個時共用）
 #' @noRd
 code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_vars,
-                           flag_name = "attrition") {
+                           flag_name = "attrition", id_normalize = character(0)) {
+  id_normalize <- intersect(id_normalize, c("zeros", "case"))
+  norm_fn <- code_norm_id_fn(id_normalize)
   if (length(id_vars) == 0) id_vars <- "id"
   if (length(follow_id_vars) != length(id_vars)) follow_id_vars <- id_vars
   if (length(base_i) == 0 || is.na(base_i)) base_i <- 1L
@@ -754,15 +823,16 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
   }
   flag_name <- rep_len(flag_name %||% "attrition", length(follow_i))
   if (length(follow_i) == 1) {
-    one <- code_attrition_one(f, base_i, follow_i, id_vars, follow_id_vars, flag_name, used = character(0))
+    one <- code_attrition_one(f, base_i, follow_i, id_vars, follow_id_vars, flag_name, used = character(0),
+                              norm = length(id_normalize) > 0)
     return(list(
       tidy = code_lines(
         "library(dplyr)", "",
-        one$to_text, one$rule, one$lead, one$tidy_body, "",
+        one$to_text, norm_fn, one$rule, one$lead, one$tidy_body, "",
         paste0("count(attrition_df, ", one$flag_col, ")")
       ),
       base = code_lines(
-        one$to_text, one$rule, one$lead, one$base_body, "",
+        one$to_text, norm_fn, one$rule, one$lead, one$base_body, "",
         paste0("table(attrition_df[[", r_str(one$flag), "]], useNA = \"ifany\")")
       )
     ))
@@ -772,12 +842,13 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
   parts <- vector("list", length(follow_i))
   for (j in seq_along(follow_i)) {
     parts[[j]] <- code_attrition_one(f, base_i, follow_i[j], id_vars, follow_id_vars, flag_name[j],
-                                     used = used, first = j == 1)
+                                     used = used, first = j == 1, norm = length(id_normalize) > 0)
     used <- c(used, parts[[j]]$flag)
   }
   # ID 轉成文字的幾行：每個後期都要的話只寫一次
   to_text <- unique(unlist(lapply(parts, function(x) x$to_text[nzchar(x$to_text)])))
   if (length(to_text) > 0) to_text <- c(to_text, "")
+  to_text <- c(to_text, norm_fn)
   block <- function(body) unlist(lapply(parts, function(x) c(x$rule, x$lead, x[[body]], "")))
   list(
     tidy = code_lines(
@@ -799,7 +870,9 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
 #' @param first 是不是第一段：第一段從前期的資料開始，後面的接著 attrition_df 加直欄
 #' @noRd
 code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, flag_name,
-                               used = character(0), first = TRUE) {
+                               used = character(0), first = TRUE, norm = FALSE) {
+  # 勾了 ID 標準化：比對時套上 norm_id()（code_norm_id_fn()），前期資料裡的 ID 不改
+  nid <- function(expr) if (isTRUE(norm)) paste0("norm_id(", expr, ")") else expr
   base_obj <- f$obj[base_i]
   follow_obj <- f$obj[follow_i]
   flag <- if (is.null(f$cols)) {
@@ -822,7 +895,7 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
     id <- r_col(id_vars)
     lead <- c(
       paste0(
-        "followup_ids <- ", r_dollar(follow_obj, follow_id_vars),
+        "followup_ids <- ", nid(r_dollar(follow_obj, follow_id_vars)),
         "[!is.na(", r_dollar(follow_obj, follow_id_vars), ")]"
       ),
       ""
@@ -831,20 +904,20 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
       paste0("attrition_df <- ", from, " |>"),
       paste0(
         "  mutate(", flag_col, " = if_else(is.na(", id, "), NA, if_else(",
-        id, " %in% followup_ids, 0, 1)))"
+        nid(id), " %in% followup_ids, 0, 1)))"
       )
     )
     # 分成幾行寫，每行不超過 70 欄（「用 R 怎麼做」的寬度）
     base_body <- c(
       if (first) paste0("attrition_df <- ", base_obj),
-      paste0("ids <- ", r_dollar("attrition_df", id_vars)),
+      paste0("ids <- ", nid(r_dollar("attrition_df", id_vars))),
       "flag <- ifelse(ids %in% followup_ids, 0, 1)",
       "flag[is.na(ids)] <- NA",
       paste0("attrition_df[[", r_str(flag), "]] <- flag")
     )
   } else {
     key_of <- function(obj, cols) {
-      paste0("paste(", paste(r_dollar(obj, cols), collapse = ", "), ")")
+      paste0("paste(", paste(nid(r_dollar(obj, cols)), collapse = ", "), ")")
     }
     any_na <- function(obj, cols) {
       paste(paste0("is.na(", r_dollar(obj, cols), ")"), collapse = " | ")
@@ -862,7 +935,7 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
       paste0(
         "  mutate(", flag_col, " = if_else(",
         paste(paste0("is.na(", r_col(id_vars), ")"), collapse = " | "),
-        ", NA, if_else(paste(", paste(r_col(id_vars), collapse = ", "),
+        ", NA, if_else(paste(", paste(nid(r_col(id_vars)), collapse = ", "),
         ") %in% followup_key, 0, 1)))"
       )
     )
@@ -877,6 +950,26 @@ code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, fla
 
   list(to_text = to_text, rule = rule, lead = lead, tidy_body = tidy_body, base_body = base_body,
        flag = flag, flag_col = flag_col)
+}
+
+#' 流失樣本勾了 ID 標準化時的 norm_id() 函式（只用在比對，前期資料裡的 ID 不改）
+#' @noRd
+code_norm_id_fn <- function(how) {
+  if (length(how) == 0) return(NULL)
+  # 原文：去掉前導零 | 不分大小寫（一律大寫）
+  what <- c(zeros = "\u53bb\u6389\u524d\u5c0e\u96f6", case = "\u4e0d\u5206\u5927\u5c0f\u5beb\uff08\u4e00\u5f8b\u5927\u5beb\uff09")
+  c(
+    # 原文：# ID 比對前標準化： | 、 | ；只用在比對，前期資料裡的 ID 不改
+    paste0("# ID \u6bd4\u5c0d\u524d\u6a19\u6e96\u5316\uff1a", paste(what[how], collapse = "\u3001"), "\uff1b\u53ea\u7528\u5728\u6bd4\u5c0d\uff0c\u524d\u671f\u8cc7\u6599\u88e1\u7684 ID \u4e0d\u6539"),
+    "norm_id <- function(x) {",
+    "  if (is.numeric(x)) x <- ifelse(is.na(x), NA, trimws(formatC(as.numeric(x), format = \"fg\", digits = 15)))",
+    "  x <- trimws(as.character(x))",
+    if ("zeros" %in% how) "  x <- sub(\"^0+(?=[0-9A-Za-z])\", \"\", x, perl = TRUE)",
+    if ("case" %in% how) "  x <- toupper(x)",
+    "  x",
+    "}",
+    ""
+  )
 }
 
 #' ⑤ 前期與後期的 ID 型別不一致時，先都轉成文字（欄名可以不同）

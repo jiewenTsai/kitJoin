@@ -630,7 +630,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         if (length(raw) == length(keys)) {
           out$warnings <- c(filter_na_code_notes(unname(s), raw, unname(d[keys])), out$warnings)
         }
-        c(out, list(keys = keys, names = shown_names(), files = files$names(), specs = s))
+        c(out, list(keys = keys, names = shown_names(), files = files$names(), labels = files$labels(), specs = s))
       },
       done = function(res) filter_done_status(res, use_downstream()),
       # 原文：篩選
@@ -914,15 +914,25 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         sum_err(NULL)
       }
     })
-    # 資料或設定改了：舊的摘要清掉
-    shiny::observeEvent(
-      list(sum_src(), input$sum_groups, input$sum_vars, input$sum_stats),
-      {
-        prev <- sum_res()
-        if (!is.null(prev) && !identical(prev$key, sum_src()$key)) {
+    # 資料改了（換了檔案、重新篩選、重新處理遺漏值）：舊的摘要清掉，說為什麼不見了
+    shiny::observeEvent(sum_src(), {
+      prev <- sum_res()
+      if (!is.null(prev)) {
+        sum_note(if (!identical(prev$key, sum_src()$key)) {
           # 原文：換了檔案，請再按「計算摘要」。
-          sum_note("\u63db\u4e86\u6a94\u6848\uff0c\u8acb\u518d\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002")
-        }
+          "\u63db\u4e86\u6a94\u6848\uff0c\u8acb\u518d\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002"
+        } else {
+          # 原文：資料改過了，請再按「計算摘要」。
+          "\u8cc7\u6599\u6539\u904e\u4e86\uff0c\u8acb\u518d\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002"
+        })
+      }
+      sum_res(NULL)
+      sum_err(NULL)
+    }, ignoreInit = TRUE, ignoreNULL = FALSE)
+    # 設定改了：舊的摘要清掉
+    shiny::observeEvent(
+      list(input$sum_groups, input$sum_vars, input$sum_stats),
+      {
         sum_res(NULL)
         sum_err(NULL)
       },
@@ -935,8 +945,13 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       if (is.null(r)) {
         note <- sum_note()
         if (!is.null(note)) return(shiny::tags$div(class = "mt-3", kit_callout(note)))
-        # 原文：選好變項後按「計算摘要」。
-        return(shiny::tags$p(class = "kit-hint mt-2", "\u9078\u597d\u8b8a\u9805\u5f8c\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002"))
+        return(shiny::tags$p(class = "kit-hint mt-2", if (length(input$sum_vars) > 0) {
+          # 原文：按「計算摘要」。
+          "\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002"
+        } else {
+          # 原文：選好變項後按「計算摘要」。
+          "\u9078\u597d\u8b8a\u9805\u5f8c\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002"
+        }))
       }
       n <- nrow(r$table)
       shiny::tags$div(

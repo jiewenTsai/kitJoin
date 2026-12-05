@@ -205,15 +205,22 @@ mod_upload_server <- function(id, goto) {
           bad <- c(bad, msg)
           next
         }
-        # 同一個檔案加兩次通常是不小心：照樣加入，但提醒
-        same <- purrr::detect(recs, function(r) {
-          r$name == name || identical(r$data, read$data)
-        })
+        # 同一個檔案加兩次通常是不小心：照樣加入，但提醒。重複只看內容：
+        # 檔名相同、內容不同（w1/emo.sav 和 w2/emo.sav）是不同的波次，只提醒改檔名
+        same <- purrr::detect(recs, function(r) identical(r$data, read$data))
+        if (is.null(same) && any(purrr::map_chr(recs, "name") == name)) {
+          shiny::showNotification(
+            # 原文：：檔名相同但內容不同，已當成不同波次；建議改檔名以免搞混。
+            paste0(name, "\uff1a\u6a94\u540d\u76f8\u540c\u4f46\u5167\u5bb9\u4e0d\u540c\uff0c\u5df2\u7576\u6210\u4e0d\u540c\u6ce2\u6b21\uff1b\u5efa\u8b70\u6539\u6a94\u540d\u4ee5\u514d\u641e\u6df7\u3002"),
+            type = "message",
+            duration = KIT_NOTIFY_ERROR_SECONDS
+          )
+        }
         if (!is.null(same)) {
           shiny::showNotification(
             paste0(
-              # 原文： 已經加入過了（檔名相同） |  的內容和已加入的  |  完全相同
-              name, if (same$name == name) " \u5df2\u7d93\u52a0\u5165\u904e\u4e86\uff08\u6a94\u540d\u76f8\u540c\uff09" else paste0(" \u7684\u5167\u5bb9\u548c\u5df2\u52a0\u5165\u7684 ", same$name, " \u5b8c\u5168\u76f8\u540c"),
+              # 原文： 已經加入過了（檔名、內容都相同） |  的內容和已加入的  |  完全相同
+              name, if (same$name == name) " \u5df2\u7d93\u52a0\u5165\u904e\u4e86\uff08\u6a94\u540d\u3001\u5167\u5bb9\u90fd\u76f8\u540c\uff09" else paste0(" \u7684\u5167\u5bb9\u548c\u5df2\u52a0\u5165\u7684 ", same$name, " \u5b8c\u5168\u76f8\u540c"),
               # 原文：。如果是不小心重複加入，請在清單中按「移除」。
               "\u3002\u5982\u679c\u662f\u4e0d\u5c0f\u5fc3\u91cd\u8907\u52a0\u5165\uff0c\u8acb\u5728\u6e05\u55ae\u4e2d\u6309\u300c\u79fb\u9664\u300d\u3002"
             ),
@@ -236,7 +243,8 @@ mod_upload_server <- function(id, goto) {
           shiny::isolate(labels[[r$key]]) %||% ""
         })
         # 檔名有波次編號（emo_w3.sav）時照檔名取名（t3），不照上傳的順序。
-        # 同一個檔案又加一次：名稱是原來的加 _2（t1_2），不佔別的檔案的編號（emo_w2 還是 t2）。
+        # 同一個檔案（內容完全相同）又加一次：名稱是原來的加 _2（t1_2），不佔別的檔案的編號（emo_w2 還是 t2）；
+        # 檔名相同、內容不同的檔案是另一波，照一般的規則取名。
         # 沒有編號的檔案也不先拿走這一批後面的檔案檔名裡的編號
         num <- wave_number_from_name(name)
         later <- wave_number_from_name(uploads$name[-seq_len(i)])
@@ -389,6 +397,8 @@ mod_upload_server <- function(id, goto) {
           warnings = c(dups[-1], bad)
         ))
       }
+      # 檔名相同、內容不同：當成不同波次，只提醒改檔名（不擋）
+      same_name <- same_name_notes(recs)
       order_problem <- order_warns()
       action <- if (length(order_problem) > 0) sort_button()
       problem <- check_wave_labels(current_labels(), purrr::map_chr(recs, "name"))
@@ -424,10 +434,10 @@ mod_upload_server <- function(id, goto) {
         }
         return(kit_status(
           "warning", shiny::tagList(shiny::tags$strong(class = "kit-order-alert", head), " ", msg),
-          warnings = c(order_problem, warns), action = action
+          warnings = c(order_problem, warns), notes = same_name, action = action
         ))
       }
-      kit_done_status(msg, warnings = warns)
+      kit_done_status(msg, warnings = warns, notes = same_name)
     })
     output$status <- shiny::renderUI(kit_status_ui(status()))
 
@@ -613,9 +623,13 @@ mod_upload_server <- function(id, goto) {
       # 各檔各欄等於預設遺漏值代碼的格數（code_hits_by_col()）
       code_hits = shiny::reactive(purrr::map(records(), "code_hits")),
       encodings = shiny::reactive(purrr::map_chr(records(), "encoding")),
+      # CSV 的分隔符號與小數點（「用 R 怎麼做」的讀檔程式碼跟著寫）；SAV 等是 NA
+      delims = shiny::reactive(purrr::map_chr(records(), ~ .x$delim %||% NA_character_)),
+      decimals = shiny::reactive(purrr::map_chr(records(), ~ .x$decimal %||% NA_character_)),
       # 讀檔時保留了 SPSS／Stata 的使用者自訂遺漏值（「用 R 怎麼做」的讀檔程式碼跟著寫）
       user_na = shiny::reactive(isTRUE(input$user_na)),
-      # 同一個檔案加了兩次：每一對一句（「第 1 個 emo_w1.sav 和第 2 個 emo_w1.sav 是同一個檔案」）；
+      # 同一個檔案（內容完全相同）加了兩次：每一對一句（「第 1 個 emo_w1.sav 和第 2 個 emo_w1.sav 是同一個檔案」）；
+      # 檔名相同、內容不同的不算（是不同的波次）。
       # 沒有時 character(0)
       duplicates = duplicates
     )
@@ -661,8 +675,35 @@ file_read_notes <- function(record) {
           # 原文：　分隔符號： | 分號（;）
           "\u3000\u5206\u9694\u7b26\u865f\uff1a", if (record$delim == ";") "\u5206\u865f\uff08;\uff09" else "Tab",
           # 原文：。這個檔案的直欄不是用逗號分隔，已自動改用 | 分號 | 讀取。
-          "\u3002\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u4e0d\u662f\u7528\u9017\u865f\u5206\u9694\uff0c\u5df2\u81ea\u52d5\u6539\u7528", if (record$delim == ";") "\u5206\u865f" else " Tab", "\u8b80\u53d6\u3002"
+          "\u3002\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u4e0d\u662f\u7528\u9017\u865f\u5206\u9694\uff0c\u5df2\u81ea\u52d5\u6539\u7528", if (record$delim == ";") "\u5206\u865f" else " Tab", "\u8b80\u53d6\u3002",
+          # 原文：小數點是逗號（4,5 是 4.5），也照這樣讀取。
+          if (identical(record$decimal, ",")) "\u5c0f\u6578\u9ede\u662f\u9017\u865f\uff084,5 \u662f 4.5\uff09\uff0c\u4e5f\u7167\u9019\u6a23\u8b80\u53d6\u3002"
         )
+      )
+    },
+    # 重複或空白的欄名（q1、q1、空白）讀檔時改了名稱：列出改成什麼（fix_blank_names()）
+    if (length(record$renamed) > 0) {
+      old <- names(record$renamed)
+      # 原文：（空白）
+      old[!nzchar(trimws(old))] <- "\uff08\u7a7a\u767d\uff09"
+      pairs <- paste(old, "\u2192", unname(record$renamed))
+      shiny::tags$div(
+        class = "text-muted small",
+        paste0(
+          # 原文：　直欄名稱重複或空白，已改名：
+          "\u3000\u76f4\u6b04\u540d\u7a31\u91cd\u8907\u6216\u7a7a\u767d\uff0c\u5df2\u6539\u540d\uff1a",
+          # 原文：、 | …
+          paste(utils::head(pairs, 10), collapse = "\u3001"), if (length(pairs) > 10) "\u2026",
+          # 原文：。要用別的名稱，請在原檔改好再重新加入。
+          "\u3002\u8981\u7528\u5225\u7684\u540d\u7a31\uff0c\u8acb\u5728\u539f\u6a94\u6539\u597d\u518d\u91cd\u65b0\u52a0\u5165\u3002"
+        )
+      )
+    },
+    if (isTRUE(record$dropped_cols > 0)) {
+      shiny::tags$div(
+        class = "text-muted small",
+        # 原文：　已拿掉  |  個沒有名稱、也沒有任何資料的直欄（Excel 常在最後多存一欄）。
+        paste0("\u3000\u5df2\u62ff\u6389 ", kit_num(record$dropped_cols), " \u500b\u6c92\u6709\u540d\u7a31\u3001\u4e5f\u6c92\u6709\u4efb\u4f55\u8cc7\u6599\u7684\u76f4\u6b04\uff08Excel \u5e38\u5728\u6700\u5f8c\u591a\u5b58\u4e00\u6b04\uff09\u3002")
       )
     },
     if (record$n_problems > 0) {
@@ -753,11 +794,13 @@ wave_order_problems <- function(names, labels) {
   out
 }
 
-#' 同一個檔案加了兩次：檔名相同，或內容完全相同（直欄名稱、橫列數、每一格都一樣）
+#' 同一個檔案加了兩次：內容完全相同（直欄名稱、橫列數、每一格都一樣）
 #'
+#' 只看內容，不看檔名：檔名相同、內容不同的檔案（w1/emo.sav、w2/emo.sav）是不同的波次，
+#' 不算重複（same_name_notes() 另外提醒改檔名）。
 #' @param recs 上傳頁的檔案清單（每個元素有 name、data）
 #' @param short TRUE 時是短的說法（給別的分頁）：「第 1 個 a.sav 和第 2 個 a.sav 是同一個檔案」
-#' @return 每一對一句：「這兩個檔案一樣（a.sav 和 b.sav：檔名相同），要移除一個嗎？……」
+#' @return 每一對一句：「這兩個檔案一樣（a.sav 和 b.sav：內容完全相同），要移除一個嗎？……」
 #' @noRd
 duplicate_file_problems <- function(recs, short = FALSE) {
   n <- length(recs)
@@ -767,10 +810,7 @@ duplicate_file_problems <- function(recs, short = FALSE) {
     for (j in (i + 1):n) {
       a <- recs[[i]]
       b <- recs[[j]]
-      why <- if (identical(a$name, b$name)) {
-        # 原文：檔名相同
-        "\u6a94\u540d\u76f8\u540c"
-      } else if (identical(dim(a$data), dim(b$data)) && identical(names(a$data), names(b$data)) &&
+      why <- if (identical(dim(a$data), dim(b$data)) && identical(names(a$data), names(b$data)) &&
                    identical(a$data, b$data)) {
         # 原文：內容完全相同
         "\u5167\u5bb9\u5b8c\u5168\u76f8\u540c"
@@ -792,6 +832,29 @@ duplicate_file_problems <- function(recs, short = FALSE) {
         "\uff09\uff0c\u8981\u79fb\u9664\u4e00\u500b\u55ce\uff1f\u8acb\u5728\u4e0b\u9762\u7684\u6e05\u55ae\u6309\u300c\u79fb\u9664\u300d\u3002"
       ))
     }
+  }
+  out
+}
+
+#' 檔名相同、內容不同的檔案：已當成不同波次，提醒改檔名（不擋）
+#'
+#' @param recs 上傳頁的檔案清單（每個元素有 name、data）
+#' @return 每個重複的檔名一句：「emo.sav（第 1、2 個）：檔名相同但內容不同，……」；沒有時 character(0)
+#' @noRd
+same_name_notes <- function(recs) {
+  if (length(recs) < 2) return(character(0))
+  nm <- purrr::map_chr(recs, "name")
+  out <- character(0)
+  for (name in unique(nm[duplicated(nm)])) {
+    pos <- which(nm == name)
+    # 內容完全相同的那幾個是重複（duplicate_file_problems()），這裡不再說
+    first <- pos[!duplicated(lapply(recs[pos], function(r) r$data))]
+    if (length(first) < 2) next
+    out <- c(out, paste0(
+      # 原文：（第  | 、 |  個）：檔名相同但內容不同，已當成不同波次；建議改檔名以免搞混。
+      name, "\uff08\u7b2c ", paste(first, collapse = "\u3001"), " \u500b\uff09",
+      "\uff1a\u6a94\u540d\u76f8\u540c\u4f46\u5167\u5bb9\u4e0d\u540c\uff0c\u5df2\u7576\u6210\u4e0d\u540c\u6ce2\u6b21\uff1b\u5efa\u8b70\u6539\u6a94\u540d\u4ee5\u514d\u641e\u6df7\u3002"
+    ))
   }
   out
 }

@@ -114,25 +114,30 @@ check_id_constant <- function(data, id, cols) {
   cols <- setdiff(intersect(cols, names(data)), id)
   empty <- list(ok = TRUE, cols = character(0), n_ids = 0L, rows = data[0, ])
   if (length(id) == 0 || length(cols) == 0) return(empty)
-  n_values <- data |>
-    dplyr::group_by(dplyr::across(dplyr::all_of(id))) |>
-    dplyr::summarise(
-      dplyr::across(dplyr::all_of(cols), dplyr::n_distinct),
-      .groups = "drop"
-    )
-  varies <- n_values[cols] > 1
-  bad_cols <- cols[colSums(varies) > 0]
+  # 每一欄：(id, 值) 的組合比 id 多，就是同一個 id 裡有不只一個值（vctrs 算，不用 group_by）
+  gid <- vctrs::vec_group_id(data[id])
+  n_ids <- attr(gid, "n")
+  attr(gid, "n") <- NULL
+  bad_groups <- logical(n_ids)
+  bad_cols <- character(0)
+  for (col in cols) {
+    pairs <- vctrs::vec_unique_loc(data.frame(g = gid, x = vctrs::vec_proxy_equal(data[[col]])))
+    if (length(pairs) == n_ids) next
+    bad_cols <- c(bad_cols, col)
+    g <- gid[pairs]
+    bad_groups[g[duplicated(g)]] <- TRUE
+  }
   if (length(bad_cols) == 0) return(empty)
-  bad_ids <- n_values[rowSums(varies) > 0, id, drop = FALSE]
-  rows <- data |>
-    # 原文：列次
-    dplyr::mutate("\u5217\u6b21" = dplyr::row_number(), .before = 1) |>
-    dplyr::semi_join(bad_ids, by = id) |>
+  hit <- which(bad_groups[gid])
+  rows <- data[hit, , drop = FALSE]
+  # 原文：列次
+  rows[["\u5217\u6b21"]] <- hit
+  rows <- rows |>
     # 原文：列次
     dplyr::arrange(dplyr::across(dplyr::all_of(c(id, "\u5217\u6b21")))) |>
     # 原文：列次
     dplyr::select("\u5217\u6b21", dplyr::all_of(c(id, bad_cols)), dplyr::everything())
-  list(ok = FALSE, cols = bad_cols, n_ids = nrow(bad_ids), rows = rows)
+  list(ok = FALSE, cols = bad_cols, n_ids = sum(bad_groups), rows = rows)
 }
 
 #' 轉換後的新欄名：與 id 欄撞名、彼此重複、不符合 SPSS 規則
@@ -193,22 +198,26 @@ parse_values_fill <- function(text, data, values_from) {
 #'   各 values_from 欄「有列但空白」的列數
 #' @noRd
 empty_cells_by_name <- function(data, id_cols, names_from, values_from) {
-  n_out <- nrow(dplyr::distinct(data, dplyr::across(dplyr::all_of(id_cols))))
-  levels <- unique(data[[names_from]])
-  rows <- purrr::map(levels, function(lvl) {
-    part <- data[data[[names_from]] %in% lvl, , drop = FALSE]
-    present <- nrow(dplyr::distinct(part, dplyr::across(dplyr::all_of(id_cols))))
-    empty <- purrr::map_int(values_from, function(v) sum(is.na(part[[v]])))
+  # 只用到 id、names_from、values_from；id 先變成一個組號，每個值不再各複製一份資料
+  gid <- vctrs::vec_group_id(data[id_cols])
+  n_out <- attr(gid, "n")
+  attr(gid, "n") <- NULL
+  key <- data[[names_from]]
+  lvl_id <- vctrs::vec_match(key, vctrs::vec_unique(key))
+  levels <- vctrs::vec_unique(key)
+  n_lvl <- length(levels)
+  pairs <- vctrs::vec_unique(data.frame(l = lvl_id, g = gid))
+  present <- tabulate(pairs$l, nbins = n_lvl)
+  out <- tibble::as_tibble(c(
+    stats::setNames(list(kits_id_text(levels)), names_from),
+    # 原文：轉換後橫列數 | 沒有這一個橫列
+    list("\u8f49\u63db\u5f8c\u6a6b\u5217\u6578" = rep(n_out, n_lvl), "\u6c92\u6709\u9019\u4e00\u500b\u6a6b\u5217" = n_out - present)
+  ))
+  for (v in values_from) {
     # 原文：有橫列但空白：
-    names(empty) <- paste0("\u6709\u6a6b\u5217\u4f46\u7a7a\u767d\uff1a", values_from)
-    tibble::as_tibble(c(
-      stats::setNames(list(kits_id_text(lvl)), names_from),
-      # 原文：轉換後橫列數 | 沒有這一個橫列
-      list("\u8f49\u63db\u5f8c\u6a6b\u5217\u6578" = n_out, "\u6c92\u6709\u9019\u4e00\u500b\u6a6b\u5217" = n_out - present),
-      as.list(empty)
-    ))
-  })
-  purrr::list_rbind(rows)
+    out[[paste0("\u6709\u6a6b\u5217\u4f46\u7a7a\u767d\uff1a", v)]] <- tabulate(lvl_id[is.na(data[[v]])], nbins = n_lvl)
+  }
+  out
 }
 
 
@@ -333,7 +342,8 @@ wider_summary <- function(data, result, args, new_names) {
 #'
 #' 只提醒、不擋。值的直欄：欄名像 ID，或每個橫列都不一樣（像編號）；或是文字直欄。
 #' 新直欄名稱的直欄：只有 3 個以下的值、不像波次或題號，而且同一個人（ID）每一橫列都一樣；
-#' 或值很多（4 個以上）、不像波次或題號，而且每個人只有一個值（例如 age_m）。
+#' 或值很多（4 個以上）、不像波次或題號，而且每個人只有一個值（例如 age_m）；
+#' 或值很多（20 個以上），每個人只有其中一小部分（長檔每人三波的 age_m）。
 #' @noRd
 wider_choice_warnings <- function(data, args) {
   # 原文：、
@@ -396,7 +406,24 @@ wider_choice_warnings <- function(data, args) {
   ids <- setdiff(guess_id_cols(names(data)), nf)
   if (length(out_names) == 0 && length(lev) > 3 && !time_like && length(ids) > 0) {
     has <- !is.na(data[[nf]])
-    one_each <- vctrs::vec_unique_count(data[has, c(ids[1], nf)]) == vctrs::vec_unique_count(data[has, ids[1]])
+    n_pairs <- vctrs::vec_unique_count(data[has, c(ids[1], nf)])
+    n_ids <- vctrs::vec_unique_count(data[has, ids[1]])
+    one_each <- n_pairs == n_ids
+    # 長檔：每個人有好幾個值，但只是全部值裡的一小部分（例如每人三波的實際月齡）
+    per_id <- n_pairs / max(n_ids, 1)
+    sparse <- !one_each && length(lev) > 20 && per_id <= length(lev) / 4
+    if (sparse) {
+      out_names <- paste0(
+        # 原文：新直欄名稱來自  | ，它有  |  個值，每個人只有其中幾個（平均 
+        "\u65b0\u76f4\u6b04\u540d\u7a31\u4f86\u81ea ", nf, "\uff0c\u5b83\u6709 ", kit_num(length(lev)), " \u500b\u503c\uff0c\u6bcf\u500b\u4eba\u53ea\u6709\u5176\u4e2d\u5e7e\u500b\uff08\u5e73\u5747 ",
+        # 原文： 個），像每個人自己的特徵（例如實際月齡），不是波次或題號。
+        format(round(per_id, 1), nsmall = 0, trim = TRUE), " \u500b\uff09\uff0c\u50cf\u6bcf\u500b\u4eba\u81ea\u5df1\u7684\u7279\u5fb5\uff08\u4f8b\u5982\u5be6\u969b\u6708\u9f61\uff09\uff0c\u4e0d\u662f\u6ce2\u6b21\u6216\u984c\u865f\u3002",
+        # 原文：這樣會轉出  |  個新直欄，大部分是空的，轉換也會很慢，通常不是你要的。
+        "\u9019\u6a23\u6703\u8f49\u51fa ", kit_num(length(lev)), " \u500b\u65b0\u76f4\u6b04\uff0c\u5927\u90e8\u5206\u662f\u7a7a\u7684\uff0c\u8f49\u63db\u4e5f\u6703\u5f88\u6162\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
+        # 原文：「哪一個直欄的值變成新的直欄名稱」通常選波次（例如 wave）或題號（例如 item_id）。
+        "\u300c\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31\u300d\u901a\u5e38\u9078\u6ce2\u6b21\uff08\u4f8b\u5982 wave\uff09\u6216\u984c\u865f\uff08\u4f8b\u5982 item_id\uff09\u3002"
+      )
+    }
     if (one_each) {
       out_names <- paste0(
         # 原文：新直欄名稱來自  | ，它每個人不一樣，像人的特徵，不是波次或題號。
@@ -419,9 +446,36 @@ wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
   # 最直接的先講：選的直欄本身看起來選錯了（新直欄名稱、要填的值），再講方向可能選錯了；
   # 畫面只先列前兩點
   few <- function(x) paste0(paste(utils::head(x, 4), collapse = "\u3001"), if (length(x) > 4) "\u2026")
+  fmt <- if (!id_check$ok) reshape_guess_format(data)
   c(
     wider_choice_warnings(data, args),
-    if (!id_check$ok) {
+    if (!id_check$ok && identical(fmt$format, "long")) {
+      # 資料本來就是長的（同一個 ID 有好幾橫列）：方向沒錯，是辨認每一橫列的直欄放了會變的直欄
+      id <- fmt$id_col
+      paste0(
+        # 原文：辨認每一橫列的直欄太多，通常只要  | ：
+        "\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u592a\u591a\uff0c\u901a\u5e38\u53ea\u8981 ", id, "\uff1a",
+        # 原文： 在  |  相同的橫列裡不只一個值，所以 
+        few(id_check$cols), " \u5728 ", check_id, " \u76f8\u540c\u7684\u6a6b\u5217\u88e1\u4e0d\u53ea\u4e00\u500b\u503c\uff0c\u6240\u4ee5 ",
+        # 原文： 個  |  值各被拆成好幾橫列（例子在下方「被拆開的橫列」）。
+        kit_num(id_check$n_ids), " \u500b ", check_id, " \u503c\u5404\u88ab\u62c6\u6210\u597d\u5e7e\u6a6b\u5217\uff08\u4f8b\u5b50\u5728\u4e0b\u65b9\u300c\u88ab\u62c6\u958b\u7684\u6a6b\u5217\u300d\uff09\u3002",
+        if (is.null(args$id_cols)) {
+          paste0(
+            # 原文：請取消「其餘的直欄都用來辨認每一橫列」，「辨認每一橫列的直欄」只選 
+            "\u8acb\u53d6\u6d88\u300c\u5176\u9918\u7684\u76f4\u6b04\u90fd\u7528\u4f86\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u300d\uff0c\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u53ea\u9078 ", id,
+            # 原文：；要變成新直欄的放進「要填進新直欄的值」。
+            "\uff1b\u8981\u8b8a\u6210\u65b0\u76f4\u6b04\u7684\u653e\u9032\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\u3002"
+          )
+        } else {
+          paste0(
+            # 原文：請從「辨認每一橫列的直欄」拿掉 
+            "\u8acb\u5f9e\u300c\u8fa8\u8a8d\u6bcf\u4e00\u6a6b\u5217\u7684\u76f4\u6b04\u300d\u62ff\u6389 ", few(id_check$cols),
+            # 原文：，或把它們移到「要填進新直欄的值」。
+            "\uff0c\u6216\u628a\u5b83\u5011\u79fb\u5230\u300c\u8981\u586b\u9032\u65b0\u76f4\u6b04\u7684\u503c\u300d\u3002"
+          )
+        }
+      )
+    } else if (!id_check$ok) {
       paste0(
         # 先講白話：這個組合不像長資料，方向可能選錯了
         # 原文：選的組合看起來不像長資料： |  相同的資料被拆成好幾個橫列，方向可能選錯了（這個檔案也許要「寬轉長」）。
@@ -473,13 +527,24 @@ wider_warnings <- function(data, args, fill, id_check, check_id, nm) {
 reshape_longer <- function(data, args) {
   args <- utils::modifyList(PIVOT_LONGER_DEFAULTS, args)
   cols <- pivot_longer_cols(data, args)
-  kinds <- unique(stats::na.omit(purrr::map_chr(data[cols], col_bind_signature)))
+  sig <- purrr::map_chr(data[cols], col_bind_signature)
+  kinds <- unique(stats::na.omit(sig))
   if (length(kinds) > 1) {
+    # 原文：數字 | 文字 | 日期 | 是非
+    kind_name <- c(numeric = "\u6578\u5b57", character = "\u6587\u5b57", Date = "\u65e5\u671f", logical = "\u662f\u975e")
+    each <- vapply(kinds, function(k) {
+      hit <- cols[!is.na(sig) & sig == k]
+      # 原文：： | 、 |  等  |  直欄
+      paste0(kind_name[[k]], "\uff1a", paste(utils::head(hit, 4), collapse = "\u3001"),
+             if (length(hit) > 4) paste0(" \u7b49 ", kit_num(length(hit)), " \u76f4\u6b04"))
+    }, character(1))
     kit_abort(
-      # 原文：要轉成長格式的直欄型別不同（有的是數字、有的是文字），不能放進同一個直欄。
-      "\u8981\u8f49\u6210\u9577\u683c\u5f0f\u7684\u76f4\u6b04\u578b\u5225\u4e0d\u540c\uff08\u6709\u7684\u662f\u6578\u5b57\u3001\u6709\u7684\u662f\u6587\u5b57\uff09\uff0c\u4e0d\u80fd\u653e\u9032\u540c\u4e00\u500b\u76f4\u6b04\u3002",
-      # 原文：請只選同一種型別的直欄。
-      "\u8acb\u53ea\u9078\u540c\u4e00\u7a2e\u578b\u5225\u7684\u76f4\u6b04\u3002"
+      # 原文：要轉成長格式的直欄型別不同，不能放進同一個直欄：
+      "\u8981\u8f49\u6210\u9577\u683c\u5f0f\u7684\u76f4\u6b04\u578b\u5225\u4e0d\u540c\uff0c\u4e0d\u80fd\u653e\u9032\u540c\u4e00\u500b\u76f4\u6b04\uff1a",
+      # 原文：； | 。
+      paste(each, collapse = "\uff1b"), "\u3002",
+      # 原文：請只選同一種型別的直欄（例如題目的分數都是數字）。
+      "\u8acb\u53ea\u9078\u540c\u4e00\u7a2e\u578b\u5225\u7684\u76f4\u6b04\uff08\u4f8b\u5982\u984c\u76ee\u7684\u5206\u6578\u90fd\u662f\u6578\u5b57\uff09\u3002"
     )
   }
   labels <- pivot_longer_labels(data, cols)
@@ -634,6 +699,7 @@ reshape_guess_format <- function(df, id_col = NULL) {
     return(out)
   }
   out$groups <- pivot_name_groups(setdiff(cols, id_col))
+  out$groups$item_key <- reshape_groups_item_key(df, out$groups)
   if (nrow(out$groups) > 0) {
     out$format <- "wide"
     out$suggest <- "longer"
@@ -644,10 +710,36 @@ reshape_guess_format <- function(df, id_col = NULL) {
   out
 }
 
+#' 每一組直欄像不像題目：像的話是「型別｜數值標籤」的字串，不像是 NA
+#'
+#' 像題目：每一直欄都是數字（不是日期、時間）、數值標籤都一樣，而且開頭不像 ID 或人的特徵
+#' （sex、age、date、time、bday…）。寬轉長只先選像題目的組，免得把性別、年齡和分數放進同一個值直欄。
+#' @param groups pivot_name_groups() 的結果
+#' @noRd
+reshape_groups_item_key <- function(df, groups) {
+  if (nrow(groups) == 0) return(character(0))
+  stem <- sub("[_. ]+$", "", tolower(groups$prefix))
+  person <- grepl("^(id|subj|sex|gender|age|bday|birth|birthday|dob|date|time|ts|cohort|group|school|class|grade)([_.]|$)",
+                  stem, perl = TRUE) |
+    # 原文：性別|年齡|月齡|日期|時間|生日|出生|編號
+    grepl("\u6027\u5225|\u5e74\u9f61|\u6708\u9f61|\u65e5\u671f|\u6642\u9593|\u751f\u65e5|\u51fa\u751f|\u7de8\u865f", stem, perl = TRUE)
+  purrr::map2_chr(groups$cols, person, function(cols, is_person) {
+    if (is_person || length(guess_id_cols(cols)) > 0) return(NA_character_)
+    x <- df[intersect(cols, names(df))]
+    if (length(x) == 0) return(NA_character_)
+    num <- vapply(x, function(v) is.numeric(v) && !inherits(v, c("Date", "POSIXt", "difftime")), logical(1))
+    if (!all(num)) return(NA_character_)
+    labs <- lapply(x, function(v) attr(v, "labels", exact = TRUE))
+    if (!all(vapply(labs, identical, logical(1), labs[[1]]))) return(NA_character_)
+    paste0("numeric|", paste(deparse(unclass(labs[[1]])), collapse = ""))
+  })
+}
+
 #' 寬轉長時先幫忙選好的直欄（看起來是寬格式時）
 #'
-#' 有分波次的組（emo1_w1…、sex_w1…）：全部分波次的組一起選（成長模型通常要每一波的變項都轉）；
-#' 沒有分波次的組：選直欄最多的那一組（一樣多時不猜）。
+#' 只選像題目的組（reshape_groups_item_key()）。有分波次的組（emo1_w1…）：全部分波次的組一起選
+#' （成長模型通常要每一波的變項都轉）；沒有分波次的組：選直欄最多的那一組（一樣多時不猜）。
+#' 一起選的組型別、數值標籤要和第一組一樣（才放得進同一個值直欄）。沒有像題目的組時不先選。
 #' @param g reshape_guess_format() 的結果（可以是 NULL）
 #' @return 直欄名稱；猜不到時 character(0)
 #' @noRd
@@ -662,10 +754,21 @@ reshape_longer_preselect <- function(g) {
 reshape_longer_preselect_groups <- function(g) {
   if (is.null(g) || !identical(g$suggest, "longer") || nrow(g$groups) == 0) return(integer(0))
   gr <- g$groups
+  key <- gr$item_key %||% rep("", nrow(gr))
+  item <- which(!is.na(key))
+  if (length(item) == 0) return(integer(0))
   wave <- reshape_groups_wave_like(gr)
-  if (any(wave)) return(which(wave))
-  if (nrow(gr) == 1 || gr$n[1] > gr$n[2]) return(1L)
-  integer(0)
+  pick <- if (any(wave[item])) item[wave[item]] else {
+    if (length(item) == 1 || gr$n[item[1]] > gr$n[item[2]]) item[1] else integer(0)
+  }
+  pick[key[pick] == key[pick[1]]]
+}
+
+#' 分波次、但不像題目而沒有先選的組（說明用）
+#' @noRd
+reshape_longer_skipped_groups <- function(g) {
+  if (is.null(g) || !identical(g$suggest, "longer") || nrow(g$groups) == 0) return(integer(0))
+  setdiff(which(reshape_groups_wave_like(g$groups)), reshape_longer_preselect_groups(g))
 }
 
 #' 先選好了哪些直欄的一句說明（給畫面用）；沒有先選時 NULL
@@ -677,6 +780,7 @@ reshape_longer_preselect_note <- function(g) {
   cols <- reshape_longer_preselect(g)
   # 原文： 開頭  |  直欄
   shown <- paste0(g$groups$prefix[pick], " \u958b\u982d ", kit_num(g$groups$n[pick]), " \u76f4\u6b04")
+  skipped <- reshape_longer_skipped_groups(g)
   paste0(
     # 原文：寬轉長已先選好要轉的直欄：
     "\u5bec\u8f49\u9577\u5df2\u5148\u9078\u597d\u8981\u8f49\u7684\u76f4\u6b04\uff1a",
@@ -684,8 +788,14 @@ reshape_longer_preselect_note <- function(g) {
     paste(shown, collapse = "\u3001"),
     # 原文：（共  |  直欄）
     if (length(pick) > 1) paste0("\uff08\u5171 ", kit_num(length(cols)), " \u76f4\u6b04\uff09"),
-    # 原文：。不對的話在下面改。
-    "\u3002\u4e0d\u5c0d\u7684\u8a71\u5728\u4e0b\u9762\u6539\u3002"
+    # 原文：。
+    "\u3002",
+    if (length(skipped) > 0) paste0(
+      # 原文：、 |  開頭的沒有先選（像性別、年齡、日期，或型別、數值標籤和題目不同）。
+      paste(g$groups$prefix[skipped], collapse = "\u3001"), " \u958b\u982d\u7684\u6c92\u6709\u5148\u9078\uff08\u50cf\u6027\u5225\u3001\u5e74\u9f61\u3001\u65e5\u671f\uff0c\u6216\u578b\u5225\u3001\u6578\u503c\u6a19\u7c64\u548c\u984c\u76ee\u4e0d\u540c\uff09\u3002"
+    ),
+    # 原文：不對的話在下面改。
+    "\u4e0d\u5c0d\u7684\u8a71\u5728\u4e0b\u9762\u6539\u3002"
   )
 }
 

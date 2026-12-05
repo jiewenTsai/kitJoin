@@ -81,20 +81,59 @@ parse_na_keywords <- function(text) {
 #' 標籤含任一關鍵字的值才算；數值欄另外要求代碼是負數，或大於其他所有標籤的值
 #' （遺漏值代碼通常在選項範圍外，例如 1–5 分的 98、99）。
 #' 量表中間的「不清楚」這類一般選項因此不會被當成遺漏。
+#' 「其他所有標籤」不含本身就像遺漏值代碼的標籤（標籤含預設關鍵字，例如 9999 未填答）：
+#' 只填「不適用」時，8888 不適用不會因為 9999 未填答比它大就不算代碼；真的選項（1–5 分）還是擋得住。
 #' @return 具名向量（值 = 代碼，名稱 = 標籤）；沒有時長度 0
 #' @noRd
 label_na_codes_of <- function(x, keywords) {
   labels <- attr(x, "labels", exact = TRUE)
   if (length(labels) == 0 || length(keywords) == 0) return(NULL)
-  pattern <- paste(gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", keywords), collapse = "|")
-  is_na <- grepl(pattern, names(labels), ignore.case = TRUE, perl = TRUE)
+  is_na <- grepl(na_keyword_pattern(keywords), names(labels), ignore.case = TRUE, perl = TRUE)
   values <- as.vector(unclass(labels))
   if (is.numeric(values) && any(is_na)) {
-    top <- max(c(-Inf, values[!is_na]))
+    code_like <- is_na | grepl(na_keyword_pattern(parse_na_keywords(kit_na_label_keywords_default())),
+                               names(labels), ignore.case = TRUE, perl = TRUE)
+    top <- max(c(-Inf, values[!code_like]))
     is_na <- is_na & (values < 0 | values > top)
   }
   if (!any(is_na)) return(NULL)
   stats::setNames(values[is_na], names(labels)[is_na])
+}
+
+#' 關鍵字寫成一個 regex（特殊字元跳脫）
+#' @noRd
+na_keyword_pattern <- function(keywords) {
+  paste(gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", keywords), collapse = "|")
+}
+
+#' 標籤含關鍵字、但落在其他選項的範圍內而不當成代碼的值（「3 不適用」）：說明為什麼沒換
+#'
+#' label_na_codes_of() 為了不換掉真的答案，只算負數或比其他選項都大的值；
+#' 這裡列出被這條規則擋下來的，畫面上才不會說「沒有找到」。
+#' @return 文字向量（「3 不適用」）；沒有時 character(0)
+#' @noRd
+label_na_in_range <- function(dfs, keywords, exclude = character(0), max = 6L) {
+  if (length(keywords) == 0) return(character(0))
+  pattern <- na_keyword_pattern(keywords)
+  out <- character(0)
+  memo <- new.env(parent = emptyenv())
+  for (df in dfs) {
+    for (col in setdiff(names(df), c(exclude, guess_id_cols(names(df))))) {
+      x <- df[[col]]
+      lab <- attr(x, "labels", exact = TRUE)
+      if (length(lab) == 0 || !is.numeric(lab)) next
+      key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
+      if (exists(key, envir = memo, inherits = FALSE)) next
+      assign(key, TRUE, envir = memo)
+      hit <- grepl(pattern, names(lab), ignore.case = TRUE, perl = TRUE)
+      taken <- unname(label_na_codes_of(x, keywords))
+      skipped <- hit & !(as.vector(unclass(lab)) %in% taken)
+      if (any(skipped)) {
+        out <- union(out, paste(num_to_text(as.vector(unclass(lab))[skipped]), trimws(names(lab)[skipped])))
+      }
+    }
+  }
+  utils::head(out, max)
 }
 
 #' 各欄依數值標籤的遺漏值代碼

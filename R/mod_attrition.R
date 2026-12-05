@@ -4,8 +4,8 @@
 mod_attrition_ui <- function(id) {
   ns <- shiny::NS(id)
   kit_run_tab_ui(
-    # 原文：標記流失（加一個流失直欄）
-    id, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff09",
+    # 原文：標記流失（加上流失直欄）
+    id, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e0a\u6d41\u5931\u76f4\u6b04\uff09",
     guide = kit_tab_guide(
       # 原文：以前期樣本為準，標記每個人在後期是否還有資料（有 = 留存，沒有 = 流失）。
       goal = "\u4ee5\u524d\u671f\u6a23\u672c\u70ba\u6e96\uff0c\u6a19\u8a18\u6bcf\u500b\u4eba\u5728\u5f8c\u671f\u662f\u5426\u9084\u6709\u8cc7\u6599\uff08\u6709 = \u7559\u5b58\uff0c\u6c92\u6709 = \u6d41\u5931\uff09\u3002",
@@ -14,8 +14,8 @@ mod_attrition_ui <- function(id) {
         "\u9078\u64c7\u524d\u671f\u6a23\u672c\uff08\u57fa\u6e96\uff09\u8207\u5f8c\u671f\u6a23\u672c\uff08\u6bd4\u5c0d\uff1b\u4e09\u6ce2\u6642\u5f8c\u671f\u53ef\u4ee5\u4e00\u6b21\u9078 t2\u3001t3\uff09",
         # 原文：選擇用來辨識同一個人的 ID 直欄（前後期直欄名稱不同時，可以分別指定）
         "\u9078\u64c7\u7528\u4f86\u8fa8\u8b58\u540c\u4e00\u500b\u4eba\u7684 ID \u76f4\u6b04\uff08\u524d\u5f8c\u671f\u76f4\u6b04\u540d\u7a31\u4e0d\u540c\u6642\uff0c\u53ef\u4ee5\u5206\u5225\u6307\u5b9a\uff09",
-        # 原文：按「標記流失（加一個流失直欄）」，看結果與預覽
-        "\u6309\u300c\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff09\u300d\uff0c\u770b\u7d50\u679c\u8207\u9810\u89bd",
+        # 原文：按「標記流失（加上流失直欄）」，看結果與預覽
+        "\u6309\u300c\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e0a\u6d41\u5931\u76f4\u6b04\uff09\u300d\uff0c\u770b\u7d50\u679c\u8207\u9810\u89bd",
         # 原文：下載 CSV 或 SAV
         "\u4e0b\u8f09 CSV \u6216 SAV"
       ),
@@ -46,7 +46,7 @@ mod_attrition_ui <- function(id) {
       ),
       shiny::column(
         5,
-        # 三波以上可以一次選好幾個後期（每個後期加一個流失直欄）
+        # 三波以上可以一次選好幾個後期（每個後期加上流失直欄）
         shiny::selectizeInput(
           # 原文：後期樣本（比對，可多選）
           ns("followup"), "\u5f8c\u671f\u6a23\u672c\uff08\u6bd4\u5c0d\uff0c\u53ef\u591a\u9078\uff09", choices = NULL, multiple = TRUE,
@@ -99,6 +99,8 @@ mod_attrition_ui <- function(id) {
       "\u62ec\u865f\u88e1\u662f\u300c\u4e0d\u91cd\u8907\u7684\u6bd4\u4f8b\u300d\uff0cID \u61c9\u8a72\u63a5\u8fd1 100%\u3002"
     ),
     shiny::uiOutput(ns("id_check")),
+    # ID 寫法不一致（001 和 1、a02 和 A02）：和串接頁一樣的選項
+    kit_advanced(id_normalize_input(ns)),
     result = TRUE
   )
 }
@@ -152,6 +154,10 @@ mod_attrition_server <- function(id, files, working, goto) {
       follow_keys <- input$followup %||% character(0)
       if (length(follow_keys) == 0) follow_keys <- ""
       pos <- match(c(input$baseline %||% "", follow_keys), files$keys())
+      # 好幾個後期：依波次先後排（attrition_t2 在 attrition_t3 前面），不照點選的順序
+      if (length(pos) > 2 && !anyNA(pos)) {
+        pos <- c(pos[1], attrition_follow_order(pos[-1], files$labels(), files$names()))
+      }
       dfs <- working$data()
       followups <- if (!anyNA(pos[-1])) dfs[pos[-1]]
       list(
@@ -176,9 +182,11 @@ mod_attrition_server <- function(id, files, working, goto) {
       }
     })
 
-    shiny::observeEvent(
-      list(input$baseline, input$followup, files$data(), input$id_per_file),
-      {
+    # ID 下拉選單要算每一欄的不重複比例：切到這一頁才算（在「檔案上傳」打波次名稱時不用每個字重算）
+    kit_when_visible(
+      kit_tab_visible(session, "attrition"),
+      shiny::reactive(list(input$baseline, input$followup, files$data(), input$id_per_file)),
+      function() {
         p <- picked()
         has_both <- !is.null(p$baseline) && !is.null(p$followup)
         per_file <- isTRUE(input$id_per_file)
@@ -201,8 +209,7 @@ mod_attrition_server <- function(id, files, working, goto) {
         if (per_file) {
           update_ids("follow_id_vars", p$followup, follow_cols)
         }
-      },
-      ignoreNULL = FALSE
+      }
     )
 
     # 後期用的 ID 欄：沒有分別指定時和前期相同
@@ -247,12 +254,14 @@ mod_attrition_server <- function(id, files, working, goto) {
                   # 原文：前期  | 後期 
                   paste0(c("\u524d\u671f ", rep("\u5f8c\u671f ", k)), shown), ids,
                   # 原文：前期
-                  c(list(ids), rep(list(follow), k)), base_name = "\u524d\u671f")
+                  c(list(ids), rep(list(follow), k)), base_name = "\u524d\u671f",
+                  # 和執行時一樣：前期和每個後期兩兩比
+                  id_normalize = input$id_normalize %||% character(0), pairwise = TRUE)
     })
 
     tab <- kit_run_tab_server(
-      # 原文：標記流失（加一個流失直欄）
-      input, output, session, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff09",
+      # 原文：標記流失（加上流失直欄）
+      input, output, session, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e0a\u6d41\u5931\u76f4\u6b04\uff09",
       # 主要按鈕：檔案不夠、前後期同一個檔、還沒選 ID 時停用
       ready = shiny::reactive({
         need <- kit_need_files(length(files$keys()), 2L)
@@ -298,7 +307,8 @@ mod_attrition_server <- function(id, files, working, goto) {
           kit_source_short(working$source(), kit_filter_state(working) == "on"))
       },
       stale_on = function() {
-        list(working$data(), input$baseline, input$followup, input$id_vars, follow_ids(), files$labels())
+        list(working$data(), input$baseline, input$followup, input$id_vars, follow_ids(), files$labels(),
+             input$id_normalize)
       },
       run = function() {
         if (length(files$keys()) < 2) {
@@ -322,25 +332,34 @@ mod_attrition_server <- function(id, files, working, goto) {
           wave_labels = files$labels()[p$pos],
           follow_shown = file_display_name(files$labels(), files$names())[follow_pos],
           # 後期的波次排在前期前面（例如前期選 t3、後期選 t1）：提醒可能選反了
-          order_reversed = reversed_reasons()
+          order_reversed = reversed_reasons(),
+          id_normalize = input$id_normalize %||% character(0)
         )
         out$id_vars <- input$id_vars
         out
       },
       done = function(out) {
+        # 好幾個 ID 直欄時數的是 ID 組合，不是人（和串接頁一樣）
+        multi_id <- length(out$id_vars) > 1
+        # 原文： 個 ID 組合 | 人
+        whole <- if (multi_id) " \u500b ID \u7d44\u5408" else " \u4eba"
+        # 原文： 個 | 人
+        each <- if (multi_id) " \u500b" else " \u4eba"
         if (length(out$flag_cols) > 1) {
           # 好幾個後期：每個後期的留存、流失人數
           w <- out$waves
           per_wave <- paste0(
-            # 原文：：留存  |  人、流失  |  人
-            w$flag_col, "\uff1a\u7559\u5b58 ", kit_num(w$n_keep), " \u4eba\u3001\u6d41\u5931 ", kit_num(w$n_lost), " \u4eba",
+            # 原文：：留存  | 、流失 
+            w$flag_col, "\uff1a\u7559\u5b58 ", kit_num(w$n_keep), each, "\u3001\u6d41\u5931 ", kit_num(w$n_lost), each,
             # 原文：；
             collapse = "\uff1b"
           )
           return(kit_done_status(
             paste0(
-              # 原文：流失直欄加好了（ |  個）：前期  |  人中，
-              "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff08", kit_num(nrow(w)), " \u500b\uff09\uff1a\u524d\u671f ", kit_num(nrow(out$result)), " \u4eba\u4e2d\uff0c",
+              # 原文：流失直欄加好了（ |  個）：前期 
+              "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff08", kit_num(nrow(w)), " \u500b\uff09\uff1a\u524d\u671f ", kit_num(nrow(out$result)), whole,
+              # 原文：中，
+              "\u4e2d\uff0c",
               # 原文：。
               per_wave, "\u3002", out$id_only_text
             ),
@@ -350,11 +369,13 @@ mod_attrition_server <- function(id, files, working, goto) {
         flag <- out$result[[out$flag_col]]
         kit_done_status(
           paste0(
-            # 原文：流失直欄加好了：前期  |  人中，留存 
-            "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff1a\u524d\u671f ", kit_num(nrow(out$result)), " \u4eba\u4e2d\uff0c\u7559\u5b58 ",
+            # 原文：流失直欄加好了：前期 
+            "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff1a\u524d\u671f ", kit_num(nrow(out$result)), whole,
+            # 原文：中，留存 
+            "\u4e2d\uff0c\u7559\u5b58 ",
             kit_num(sum(flag == 0L, na.rm = TRUE)),
-            # 原文： 人、流失  |  人。
-            " \u4eba\u3001\u6d41\u5931 ", kit_num(sum(flag == 1L, na.rm = TRUE)), " \u4eba\u3002",
+            # 原文：、流失  | 。
+            each, "\u3001\u6d41\u5931 ", kit_num(sum(flag == 1L, na.rm = TRUE)), each, "\u3002",
             # ID 多選了直欄：流失的人裡有幾人只用第一欄就配得上
             out$id_only_text
           ),
@@ -362,8 +383,8 @@ mod_attrition_server <- function(id, files, working, goto) {
         )
       },
       error = function(e) {
-        # 原文：標記流失（加一個流失直欄）
-        kit_error_status(e, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff09", kit_stop_link(e, ns, length(files$keys()), 2L))
+        # 原文：標記流失（加上流失直欄）
+        kit_error_status(e, "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e0a\u6d41\u5931\u76f4\u6b04\uff09", kit_stop_link(e, ns, length(files$keys()), 2L))
       },
       # 重點：狀態框下面一張人數表；預覽收在細節列
       result_ui = function(res) {
@@ -400,7 +421,8 @@ mod_attrition_server <- function(id, files, working, goto) {
             attrition_flag_names(files$labels()[follow_pos], follow_pos)
           } else {
             attrition_flag_name(NULL)
-          }
+          },
+          id_normalize = input$id_normalize %||% character(0)
         )
       },
       code_note = KIT_CODE_NOTE_JOIN
@@ -415,8 +437,8 @@ mod_attrition_server <- function(id, files, working, goto) {
         if (is.null(res)) NULL else reorder_key_first(res$result, res$id_vars)
       },
       filename_fn = timestamped_name("attrition"),
-      # 原文：標記流失（加一個流失直欄）
-      run_label = "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e00\u500b\u6d41\u5931\u76f4\u6b04\uff09",
+      # 原文：標記流失（加上流失直欄）
+      run_label = "\u6a19\u8a18\u6d41\u5931\uff08\u52a0\u4e0a\u6d41\u5931\u76f4\u6b04\uff09",
       code_cells = leftover_code_cells(working)
     )
 

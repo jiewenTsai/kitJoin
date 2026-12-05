@@ -62,7 +62,8 @@ code_kitsdata <- function(f, spec, na_applied = FALSE, text_fix = NULL, read_lin
     "# \u8f49\u6210\u9577\u683c\u5f0f\uff1a\u4e00\u500b\u6a6b\u5217\u4e00\u500b\u5b69\u5b50\u7684\u4e00\u500b\u6ce2\u6b21\u7684\u4e00\u984c",
     per_file_code(function(i) {
       code_kitsdata_long(f$obj[i], long[i], spec$cohort[[i]], kits_file_map(map, per_file, i),
-                         purrr::map(typed, i), identical(spec$value_labels, "label"))
+                         purrr::map(typed, i), identical(spec$value_labels, "label"),
+                         spec$id_normalize %||% character(0))
     }),
     "",
     # 原文：# 合併各檔，接上領域；有 item_id_out 的題改成輸出的題號 | # 合併各檔，接上領域
@@ -190,7 +191,8 @@ code_map_expr <- function(raw, score, keep = numeric(0)) {
 # 一個檔案：做出 kits 的欄（世代、孩子編號、性別、wave_m、age_m、visit_id），
 # 只留這些欄和題目欄，再 pivot_longer()
 # map 是這個檔案的對應欄位（各檔各選一欄時已換成這個檔案選的欄）
-code_kitsdata_long <- function(obj, long, cohort, map, typed = list(), labels = FALSE) {
+code_kitsdata_long <- function(obj, long, cohort, map, typed = list(), labels = FALSE,
+                               id_normalize = character(0)) {
   as_text <- if (labels) "as_label(" else "as_id("
   co <- if (identical(cohort$type, "column")) {
     paste0("cohort = ", as_text, r_col(cohort$value), ")")
@@ -208,7 +210,13 @@ code_kitsdata_long <- function(obj, long, cohort, map, typed = list(), labels = 
     num <- KITS_MAP_ROWS$type[KITS_MAP_ROWS$field == field] == "d"
     if (num && col == field) next
     fun <- if (num) "as.numeric(" else if (field == "sex") as_text else "as_id("
-    sets <- c(sets, paste0(field, " = ", fun, r_col(col), ")"))
+    v <- paste0(fun, r_col(col), ")")
+    # 孩子編號比對前去掉前導零、不分大小寫（第 1 步按了才有；同「橫向資料串接」）
+    if (field == "subj_id" && "zeros" %in% id_normalize) {
+      v <- paste0("sub(\"^0+(?=[0-9A-Za-z])\", \"\", trimws(", v, "), perl = TRUE)")
+    }
+    if (field == "subj_id" && "case" %in% id_normalize) v <- paste0("toupper(", v, ")")
+    sets <- c(sets, paste0(field, " = ", v))
   }
   rule <- kits_visit_rule(map)
   visit <- if (is.null(rule$parts)) {

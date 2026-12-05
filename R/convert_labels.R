@@ -1,6 +1,6 @@
 # 變項檔：SAV 轉 CSV 時一起輸出，CSV 轉 SAV 時把標籤貼回去（不碰 Shiny）
 #
-# 變項檔就是 labelled::generate_dictionary(details = "full") 的結果：一個變項一列，有變項標籤、
+# 變項檔就是 labelled::generate_dictionary(details = "full") 的結果（app 裡用 sav_dictionary_full() 算，內容相同）：一個變項一列，有變項標籤、
 # 數值標籤（「[1] 男; [2] 女」）與 SPSS 自訂遺漏值（na_values、na_range）。在 R 裡用同樣兩行
 # 就能做出一模一樣的檔案。讀回來時也接受 ②～⑦「下載 codebook」的格式（「1 = 男；2 = 女」）。
 
@@ -15,11 +15,36 @@ convert_dict_name <- function(out_name) {
 #' @param df read_sav(user_na = TRUE) 讀進來的資料（保留自訂遺漏值，na_values 才寫得出來）
 #' @noRd
 sav_dictionary <- function(df) {
-  dict <- labelled::convert_list_columns_to_character(labelled::generate_dictionary(df, details = "full"))
+  dict <- labelled::convert_list_columns_to_character(sav_dictionary_full(df))
   dict <- tibble::as_tibble(lapply(dict, unname))
   # 加一欄 SPSS 的測量水準（nominal、ordinal、scale；haven 與 labelled 都不讀，見 R/sav_measure.R）。
   # 和 codebook、寫 SAV 用同一個規則（col_measure_out()：1 男 2 女這種代碼是名義），兩個檔才不會打架
   dict$measure <- unname(purrr::map_chr(df[dict$variable], col_measure_out))
+  dict
+}
+
+#' 和 labelled::generate_dictionary(df, details = "full") 一樣的表，但快很多
+#'
+#' "full" 算 range 時先 lapply(x, is.null) 逐格看一次（20,000 列 × 300 欄要 30 秒）；
+#' 這裡用 details = "basic"（變項標籤、數值標籤、遺漏數），其餘欄每一直欄各算一次。
+#' 欄名、欄的順序和內容都和 "full" 相同（測試裡比對過）。
+#' @noRd
+sav_dictionary_full <- function(df) {
+  dict <- labelled::generate_dictionary(df, details = "basic")
+  data <- df[dict$variable]
+  # "full" 的 range：沒有值（全部遺漏，或 0 列）時是 NULL
+  one_range <- function(x) {
+    if (length(x) == 0 || all(is.na(x))) return(NULL)
+    r <- suppressWarnings(try(range(x, na.rm = TRUE), silent = TRUE))
+    if (inherits(r, "try-error")) NULL else r
+  }
+  dict$class <- unname(lapply(data, class))
+  dict$type <- unname(vapply(data, typeof, character(1)))
+  dict$na_values <- unname(lapply(data, labelled::na_values))
+  dict$na_range <- unname(lapply(data, labelled::na_range))
+  dict$n_na <- dict$missing
+  dict$unique_values <- unname(vapply(data, function(x) length(unique(x)), integer(1)))
+  dict$range <- unname(lapply(data, one_range))
   dict
 }
 
