@@ -590,6 +590,12 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       ""
     )
   }
+  # ID 一開始就是文字（某個檔案的 ID 是文字，或去前導 0 時先轉成文字），上面也不轉回數字：
+  # merge() 照文字排，註解也說「1、10、2…」
+  id_text <- is.null(restore) && (!is.null(normalize) || any(vapply(seq_along(f$obj), function(j) {
+    types <- vapply(id_cols[[j]], function(col) code_type_of(f, j, col), character(1))
+    any(!is.na(types) & sub("\\+labels$", "", types) == "character")
+  }, logical(1))))
   wide <- paste0("wide_", seq_along(f$obj))
   suffix <- join_suffix(f$wave)
   constant <- code_constant_cols(setdiff(constant_cols, by_vars), suffix)
@@ -662,6 +668,8 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
       # 原文：# 注意：多個 ID 直欄時 merge() 會把 ID 空白的橫列互相配對；請先刪掉 ID 空白的橫列
       "# \u6ce8\u610f\uff1a\u591a\u500b ID \u76f4\u6b04\u6642 merge() \u6703\u628a ID \u7a7a\u767d\u7684\u6a6b\u5217\u4e92\u76f8\u914d\u5c0d\uff1b\u8acb\u5148\u522a\u6389 ID \u7a7a\u767d\u7684\u6a6b\u5217"
     },
+    # 原文：# ID 是文字：merge() 照文字排（1、10、2…）
+    if (id_text) "# ID \u662f\u6587\u5b57\uff1amerge() \u7167\u6587\u5b57\u6392\uff081\u300110\u30012\u2026\uff09",
     # 原文：# 橫列順序可能和 app 的下載不同：app 照第一個檔案的順序，後面檔案才有的人接在後面
     "# \u6a6b\u5217\u9806\u5e8f\u53ef\u80fd\u548c app \u7684\u4e0b\u8f09\u4e0d\u540c\uff1aapp \u7167\u7b2c\u4e00\u500b\u6a94\u6848\u7684\u9806\u5e8f\uff0c\u5f8c\u9762\u6a94\u6848\u624d\u6709\u7684\u4eba\u63a5\u5728\u5f8c\u9762"
   )

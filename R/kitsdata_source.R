@@ -282,8 +282,33 @@ kits_wave_tag_out <- function(settings, tags) {
 }
 
 #' 錯誤訊息的第一行（去掉終端機的顏色碼），放進畫面上的一句話
+#'
+#' 各波同一題的型別不同（vctrs 的「Can't combine `a_t1` <double> and `a_t2` <character>」）
+#' 改用中文說：「a_t1 是數字、a_t2 是文字」；其他錯誤照舊用第一行。
 #' @noRd
 kits_error_text <- function(e) {
+  if (inherits(e, "vctrs_error_incompatible_type")) {
+    kind <- function(v) {
+      # 原文：類別
+      if (is.factor(v)) return("\u985e\u5225")
+      # 原文：日期
+      if (inherits(v, c("Date", "POSIXt"))) return("\u65e5\u671f")
+      # 原文：文字
+      if (is.character(v)) return("\u6587\u5b57")
+      # 原文：數字
+      if (typeof(v) %in% c("double", "integer")) return("\u6578\u5b57")
+      NA_character_
+    }
+    arg <- function(a) if (is.character(a) && length(a) == 1 && nzchar(a)) sub("^.*\\$", "", a) else NA_character_
+    xa <- arg(e$x_arg)
+    ya <- arg(e$y_arg)
+    xk <- kind(e$x)
+    yk <- kind(e$y)
+    if (!anyNA(c(xa, ya, xk, yk)) && xk != yk) {
+      # 原文： 是 | 、 |  是
+      return(paste0(xa, " \u662f", xk, "\u3001", ya, " \u662f", yk))
+    }
+  }
   msg <- gsub("\033\\[[0-9;]*m", "", conditionMessage(e))
   trimws(strsplit(msg, "\n", fixed = TRUE)[[1]][1])
 }

@@ -187,6 +187,15 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Fourteenth round: wording follow-up
+
+* kits: a single multi-wave wide file now points to its own 「轉成一個橫列一個波次」 button; a stack result
+  with wave names without numbers says to rename the waves and stack again (or use the wave files);
+  a type clash is described in Chinese; the finished box gives the actual codes as examples.
+* Missing values: unlabelled code-like values (97, 999) are mentioned next to labelled codes; when the
+  in-range rule keeps labelled codes such as 7 跳答, the status says so.
+* Join code: a comment says text IDs sort as text.
+
 ## Thirteenth round: real-data fixes
 
 * kits: the stack result as the source no longer shows 「像是多波寬檔」 and its button (which closed the

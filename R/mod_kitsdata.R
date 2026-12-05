@@ -659,6 +659,12 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       if (!has_files()) return(NULL)
       file_table(KITS_STEP1_MAIN)
     })
+    # 只有一個檔案、shape_ui 正提供「轉成一個橫列一個波次」（還沒按，或按了又還原）
+    pivot_offered <- function() {
+      b <- base()
+      if (length(b$keys) != 1) return(FALSE)
+      !is.null(detect()[[1]]$pivot) && is.null(tf_on()[[b$keys[1]]])
+    }
     # 單一世代、單一波次：世代與時間點先填好了
     output$single_note <- shiny::renderUI({
       if (!isTRUE(attr(guess(), "single"))) return(NULL)
@@ -670,10 +676,17 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         # 原文：kitsUI 要這兩直欄，這裡只用來組列次編號；只有一次施測的研究不用改，要改也可以。
         "kitsUI \u8981\u9019\u5169\u76f4\u6b04\uff0c\u9019\u88e1\u53ea\u7528\u4f86\u7d44\u5217\u6b21\u7de8\u865f\uff1b\u53ea\u6709\u4e00\u6b21\u65bd\u6e2c\u7684\u7814\u7a76\u4e0d\u7528\u6539\uff0c\u8981\u6539\u4e5f\u53ef\u4ee5\u3002",
         # 直欄名稱帶著兩種以上的波次記號（串接的結果：w1b14_1_t1、w2b16_1_t2）
+        # 上面 shape_ui 有「轉成一個橫列一個波次」可以按時（真正的多波寬檔），指向那個按鈕
         if (length(wt) >= 2) {
-          # 原文：這個檔案的直欄帶著波次記號（_ | 、_ | …）。要分波次的話，請改用各波的原檔，或 ④ 疊加的結果。
-          paste0("\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u5e36\u8457\u6ce2\u6b21\u8a18\u865f\uff08_", wt[1], "\u3001_", wt[2],
-                 "\u2026\uff09\u3002\u8981\u5206\u6ce2\u6b21\u7684\u8a71\uff0c\u8acb\u6539\u7528\u5404\u6ce2\u7684\u539f\u6a94\uff0c\u6216 \u2463 \u758a\u52a0\u7684\u7d50\u679c\u3002")
+          if (pivot_offered()) {
+            # 原文：這個檔案的直欄帶著波次記號（_ | 、_ | …）。要分波次的話，請按上面的「轉成一個橫列一個波次」。
+            paste0("\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u5e36\u8457\u6ce2\u6b21\u8a18\u865f\uff08_", wt[1], "\u3001_", wt[2],
+                   "\u2026\uff09\u3002\u8981\u5206\u6ce2\u6b21\u7684\u8a71\uff0c\u8acb\u6309\u4e0a\u9762\u7684\u300c\u8f49\u6210\u4e00\u500b\u6a6b\u5217\u4e00\u500b\u6ce2\u6b21\u300d\u3002")
+          } else {
+            # 原文：這個檔案的直欄帶著波次記號（_ | 、_ | …）。要分波次的話，請改用各波的原檔，或 ④ 疊加的結果。
+            paste0("\u9019\u500b\u6a94\u6848\u7684\u76f4\u6b04\u5e36\u8457\u6ce2\u6b21\u8a18\u865f\uff08_", wt[1], "\u3001_", wt[2],
+                   "\u2026\uff09\u3002\u8981\u5206\u6ce2\u6b21\u7684\u8a71\uff0c\u8acb\u6539\u7528\u5404\u6ce2\u7684\u539f\u6a94\uff0c\u6216 \u2463 \u758a\u52a0\u7684\u7d50\u679c\u3002")
+          }
         }
       )
     })
@@ -1470,8 +1483,11 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     # 轉換 ----
     spec <- shiny::reactive({
       s <- step1()
-      kits_spec(s$cohort, s$map, items(), kits_settings_undecided(settings()), s$typed,
-                codes_2(), s$per_file, input$value_labels %||% "code", id_norm())
+      out <- kits_spec(s$cohort, s$map, items(), kits_settings_undecided(settings()), s$typed,
+                       codes_2(), s$per_file, input$value_labels %||% "code", id_norm())
+      # 只給訊息用（時間點不是數字時怎麼改）；不影響轉換的結果
+      if (use_stack()) out$from_stack <- TRUE
+      out
     })
     missing_steps <- shiny::reactive({
       # 原文：第 1 步確認
@@ -1551,12 +1567,19 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
               # 原文：題有疑似遺漏值代碼
               out$warnings[!grepl("\u984c\u6709\u7591\u4f3c\u907a\u6f0f\u503c\u4ee3\u78bc", out$warnings, fixed = TRUE)],
               if (isTRUE(ack$codes > 0)) {
-                # 原文：第 3 步選了「它們是真的分數，不是遺漏」：作答檔裡有  |  格分數看起來像遺漏值代碼（例如 8888、9999），kits 會把它們當成真的分數。如果它們其實是遺漏，請回第 3 步按「改回來」，再到「遺漏值處理」改掉。
-                paste0("\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 8888\u30019999\uff09\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002",
-                       # 又選了「分數全部減 1」：代碼不會減，作答檔裡還是原來的代碼
-                       kits_codes_shift_note(
-                         sort(unique(unlist(purrr::map(settings()$codes[settings()$include], function(x) x$value)))),
-                         ack$shifted))
+                ack_vals <- sort(unique(unlist(purrr::map(settings()$codes[settings()$include], function(x) x$value))))
+                # 「例如」後面放作答檔裡真的有的代碼（最多 3 個）；拿不到時照舊寫 8888、9999
+                ex <- kits_id_text(utils::head(ack_vals, 3))
+                ex <- ex[!is.na(ex) & nzchar(ex)]
+                # 原文：、 | 8888、9999
+                ex <- if (length(ex) > 0) paste(ex, collapse = "\u3001") else "8888\u30019999"
+                paste0(
+                  # 原文：第 3 步選了「它們是真的分數，不是遺漏」：作答檔裡有  |  格分數看起來像遺漏值代碼（例如 
+                  "\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 ", ex,
+                  # 原文：），kits 會把它們當成真的分數。如果它們其實是遺漏，請回第 3 步按「改回來」，再到「遺漏值處理」改掉。
+                  "\uff09\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002",
+                  # 又選了「分數全部減 1」：代碼不會減，作答檔裡還是原來的代碼
+                  kits_codes_shift_note(ack_vals, ack$shifted))
               }
             )
           } else out$warnings, step1()$split_note, step1()$wave_spread, step1()$id_warn, step1()$empty_note),

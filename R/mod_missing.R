@@ -257,6 +257,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
       )
     })
 
+    # 「你的檔案裡出現的代碼」以外、沒有標籤又像遺漏值代碼的值（97、999）：「。你的檔案裡有像…」或 ""
+    # （代碼框下面那一行、依標籤的預覽、一格都沒換時的狀態框共用）
+    unlabelled_extra <- shiny::reactive(na_unlabelled_extra(files$data(), keywords()))
     # 依數值標籤：轉換前先列出每個欄位會轉換哪些代碼
     label_found <- shiny::reactive({
       label_na_table(
@@ -300,7 +303,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
         ))
       }
       shown <- utils::head(tbl, KIT_LABEL_NA_ROWS)
-      shiny::tags$details(
+      # 「依代碼清單」下面那一行在這個模式看不到：沒有標籤、像遺漏值代碼的值（97、999）在這裡也說
+      extra <- unlabelled_extra()
+      details <- shiny::tags$details(
         class = "kit-example",
         shiny::tags$summary(paste0(
           # 原文：偵測到  |  個直欄有遺漏值標籤，資料中共 
@@ -328,6 +333,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
           )
         }
       )
+      if (!nzchar(extra)) return(details)
+      shiny::tagList(details, shiny::tags$small(class = "kit-hint d-block", substring(extra, 2)))
     })
     # 舊結果失效時記下來：③～⑦ 才能告訴使用者「② 要重新執行」，而不是默默改用原始資料
     stale <- shiny::reactiveVal(FALSE)
@@ -488,6 +495,18 @@ mod_missing_server <- function(id, files, goto = NULL) {
             found_codes_hint(res$mode)
           )
         }
+        # 依數值標籤、有換到格子：標籤含關鍵字、但在範圍內而沒換的值（同一欄有「97 不知道」時的「7 跳答」）
+        # 也要說（一格都沒換時在上面 none 那一句說）。只說明，不叫人改用代碼清單（會套到每一個直欄）
+        in_range_msg <- if (is.null(none) && identical(res$mode, "labels") && length(res$in_range) > 0) {
+          paste0(
+            # 原文：依數值標籤：標籤含上面關鍵字的值（
+            "\u4f9d\u6578\u503c\u6a19\u7c64\uff1a\u6a19\u7c64\u542b\u4e0a\u9762\u95dc\u9375\u5b57\u7684\u503c\uff08",
+            # 原文：、
+            paste(res$in_range, collapse = "\u3001"),
+            # 原文：）在同一直欄其他選項的範圍內，可能是真的答案，所以沒有換成 NA，處理後的資料裡還留著這些值。
+            "\uff09\u5728\u540c\u4e00\u76f4\u6b04\u5176\u4ed6\u9078\u9805\u7684\u7bc4\u570d\u5167\uff0c\u53ef\u80fd\u662f\u771f\u7684\u7b54\u6848\uff0c\u6240\u4ee5\u6c92\u6709\u63db\u6210 NA\uff0c\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u88e1\u9084\u7559\u8457\u9019\u4e9b\u503c\u3002"
+          )
+        }
         # 轉完還有像遺漏值代碼的格子（例如只填了 9999，8888 不適用還在）：黃色提醒
         left <- res$left
         left_msg <- if (is.null(none) && !is.null(left) && left$n > 0) {
@@ -509,7 +528,7 @@ mod_missing_server <- function(id, files, goto = NULL) {
         }
         kit_done_status(
           # 1–9 的代碼被換掉的直欄放第一行（「7 沒有上網過_跳答」可能是一般選項）
-          warnings = c(na_small_codes_text(res$small, res$small_big), none, left_msg) %||% character(0),
+          warnings = c(na_small_codes_text(res$small, res$small_big), none, in_range_msg, left_msg) %||% character(0),
           # 原文：轉換完成： |  個檔案共替換  |  格為 NA。
           paste0("\u8f49\u63db\u5b8c\u6210\uff1a", kit_num(length(res$data)), " \u500b\u6a94\u6848\u5171\u66ff\u63db ", kit_num(n_cells), " \u683c\u70ba NA\u3002"),
           # 原文：另外，SPSS／Stata 使用者自訂遺漏值轉了  |  格（不在上面的格數裡）。
@@ -596,7 +615,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
         # 原文：你的檔案裡出現的代碼：
         "\u4f60\u7684\u6a94\u6848\u88e1\u51fa\u73fe\u7684\u4ee3\u78bc\uff1a", found,
         # 原文：。 | ，請把要換成 NA 的代碼填進上面的清單。
-        if (identical(mode, "labels")) "\u3002" else "\uff0c\u8acb\u628a\u8981\u63db\u6210 NA \u7684\u4ee3\u78bc\u586b\u9032\u4e0a\u9762\u7684\u6e05\u55ae\u3002"
+        if (identical(mode, "labels")) "\u3002" else "\uff0c\u8acb\u628a\u8981\u63db\u6210 NA \u7684\u4ee3\u78bc\u586b\u9032\u4e0a\u9762\u7684\u6e05\u55ae\u3002",
+        # 列出的代碼以外，還有沒有標籤的 97、999 時也說（和代碼框下面那一行一樣），放在最後
+        substring(unlabelled_extra(), 2)
       )
     }
 
@@ -628,8 +649,9 @@ mod_missing_server <- function(id, files, goto = NULL) {
       shiny::tags$small(
         class = "kit-hint d-block kit-codes-found",
         if (nzchar(found)) {
+          # 列出的代碼以外，還有沒有標籤、像遺漏值代碼的值（97、999）時，接在後面
           # 原文：你的檔案裡出現的代碼：
-          paste0("\u4f60\u7684\u6a94\u6848\u88e1\u51fa\u73fe\u7684\u4ee3\u78bc\uff1a", found)
+          paste0("\u4f60\u7684\u6a94\u6848\u88e1\u51fa\u73fe\u7684\u4ee3\u78bc\uff1a", found, unlabelled_extra())
         } else if (nzchar(runs)) {
           runs
         } else if (!is.null(na_zapped_text(zapped_now()))) {
@@ -939,8 +961,14 @@ na_small_codes <- function(dfs, converted, keywords) {
 
 # 沒有常用代碼、也沒有標籤標成遺漏的值時，資料裡像遺漏值代碼的值（kit_example_missing_codes() 的一串 9）：
 # 「你的檔案裡有像遺漏值代碼的值：97、999（…請先確認…）」；沒有時 ""
-na_unlabelled_code_text <- function(dfs) {
-  ex <- kit_example_missing_codes(dfs, n = 6, fallback = character(0))
+# skip：已經在「你的檔案裡出現的代碼」列出來的代碼（na_listed_code_values()）：不再列，只留沒有標籤的
+na_unlabelled_code_text <- function(dfs, skip = NULL) {
+  ex <- if (is.null(skip)) {
+    kit_example_missing_codes(dfs, n = 6, fallback = character(0))
+  } else {
+    all <- kit_example_missing_codes(dfs, n = Inf, fallback = character(0))
+    utils::head(all[!suppressWarnings(as.numeric(all)) %in% skip], 6)
+  }
   if (length(ex) == 0) return("")
   paste0(
     # 原文：你的檔案裡有像遺漏值代碼的值：
@@ -950,6 +978,33 @@ na_unlabelled_code_text <- function(dfs) {
     # 原文：（沒有數值標籤說它們是遺漏值，請先確認不是真的值）
     "\uff08\u6c92\u6709\u6578\u503c\u6a19\u7c64\u8aaa\u5b83\u5011\u662f\u907a\u6f0f\u503c\uff0c\u8acb\u5148\u78ba\u8a8d\u4e0d\u662f\u771f\u7684\u503c\uff09"
   )
+}
+
+# 「你的檔案裡出現的代碼」會列的代碼：常用代碼，以及數值標籤標成遺漏的值（預設關鍵字和使用者填的關鍵字）
+# 給 na_unlabelled_code_text(skip = ) 用：那一行已經有的代碼不再說「沒有數值標籤」
+na_listed_code_values <- function(dfs, keywords = character(0)) {
+  words <- union(parse_na_keywords(kit_na_label_keywords_default()), keywords)
+  out <- parse_na_codes(kit_na_codes_default())$codes
+  memo <- new.env(parent = emptyenv())
+  for (df in dfs) {
+    for (col in names(df)) {
+      lab <- attr(df[[col]], "labels", exact = TRUE)
+      if (length(lab) == 0 || !is.numeric(lab)) next
+      key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
+      if (exists(key, envir = memo, inherits = FALSE)) next
+      assign(key, TRUE, envir = memo)
+      codes <- label_na_codes_of(df[[col]], words)
+      if (is.numeric(codes)) out <- union(out, as.numeric(unname(codes)))
+    }
+  }
+  out
+}
+
+# 「你的檔案裡出現的代碼：…」後面接上沒有標籤、像遺漏值代碼的值（97、999）；沒有時 ""
+na_unlabelled_extra <- function(dfs, keywords = character(0)) {
+  extra <- na_unlabelled_code_text(dfs, skip = na_listed_code_values(dfs, keywords))
+  # 原文：。
+  if (nzchar(extra)) paste0("\u3002", extra) else ""
 }
 
 # 狀態框第一行：1–9 的代碼被換成空白的直欄，最多列 KIT_SMALL_CODE_COLS 個；沒有時 NULL

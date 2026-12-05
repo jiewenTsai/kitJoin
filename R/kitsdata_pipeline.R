@@ -1270,7 +1270,7 @@ kits_prepare <- function(dfs, file_names, spec, pivot_args = NULL) {
   per_file <- spec$per_file %||% list()
   warnings <- c(warnings, kits_side_codes_warning(dfs, kits_side_cols(map, per_file),
                                                   spec$na_codes))
-  num <- kits_number_problems(dfs, file_names, map, per_file)
+  num <- kits_number_problems(dfs, file_names, map, per_file, from_stack = isTRUE(spec$from_stack))
   if (length(num$problems) > 0) return(list(problems = num$problems))
   warnings <- c(warnings, num$warnings)
 
@@ -1413,9 +1413,10 @@ kits_side_codes_warning <- function(dfs, cols, na_codes = NULL) {
 
 #' wave_m、age_m 對應到文字欄、裡面有不是數字的值（例如 12m）：wave_m 擋下，age_m 提醒
 #' （那些格當成空白）
+#' @param from_stack TRUE 時資料來源是 ④ 疊加的結果（擋下的訊息說怎麼改波次名稱再疊加）
 #' @return list(problems, warnings)
 #' @noRd
-kits_number_problems <- function(dfs, file_names, map, per_file = list()) {
+kits_number_problems <- function(dfs, file_names, map, per_file = list(), from_stack = FALSE) {
   problems <- character(0)
   warnings <- character(0)
   for (field in c("wave_m", "age_m")) {
@@ -1440,6 +1441,10 @@ kits_number_problems <- function(dfs, file_names, map, per_file = list()) {
           paste0("\u3002\u6642\u9593\u9ede\u8981\u662f\u6578\u5b57\uff1a\u8acb\u5728\u9019\u4e00\u9801\u6700\u4e0a\u9762\u6309\u300c\u53d6\u51fa\u6578\u5b57\u7576\u6642\u9593\u9ede\u300d\uff08W1 \u2192 1\uff09\uff0c",
                  # 原文：或把這一個直欄選在「波次標籤」（在「還有性別、實際月齡、波次標籤」裡），時間點另外選一個數字直欄。
                  "\u6216\u628a\u9019\u4e00\u500b\u76f4\u6b04\u9078\u5728\u300c\u6ce2\u6b21\u6a19\u7c64\u300d\uff08\u5728\u300c\u9084\u6709\u6027\u5225\u3001\u5be6\u969b\u6708\u9f61\u3001\u6ce2\u6b21\u6a19\u7c64\u300d\u88e1\uff09\uff0c\u6642\u9593\u9ede\u53e6\u5916\u9078\u4e00\u500b\u6578\u5b57\u76f4\u6b04\u3002")
+        } else if (isTRUE(from_stack)) {
+          # ④ 疊加的結果沒有另一個數字的時間點直欄（波次名稱 pre、post 不帶數字）：說真正的出路
+          # 原文：。時間點要是數字：④ 疊加的結果裡沒有數字的時間點直欄。請到「檔案上傳」把波次名稱改成帶數字的（例如 t1、t2、2019），到「直向波次疊加」再按一次「執行疊加」，回到這一頁按「取出數字當時間點」；或把資料來源改成「上傳的檔案」，用各波的原檔。
+          "\u3002\u6642\u9593\u9ede\u8981\u662f\u6578\u5b57\uff1a\u2463 \u758a\u52a0\u7684\u7d50\u679c\u88e1\u6c92\u6709\u6578\u5b57\u7684\u6642\u9593\u9ede\u76f4\u6b04\u3002\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u628a\u6ce2\u6b21\u540d\u7a31\u6539\u6210\u5e36\u6578\u5b57\u7684\uff08\u4f8b\u5982 t1\u3001t2\u30012019\uff09\uff0c\u5230\u300c\u76f4\u5411\u6ce2\u6b21\u758a\u52a0\u300d\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u758a\u52a0\u300d\uff0c\u56de\u5230\u9019\u4e00\u9801\u6309\u300c\u53d6\u51fa\u6578\u5b57\u7576\u6642\u9593\u9ede\u300d\uff1b\u6216\u628a\u8cc7\u6599\u4f86\u6e90\u6539\u6210\u300c\u4e0a\u50b3\u7684\u6a94\u6848\u300d\uff0c\u7528\u5404\u6ce2\u7684\u539f\u6a94\u3002"
         } else {
           # 原文：。時間點要是數字：請回原檔改，或把這一個直欄選在「波次標籤」（在「還有性別、實際月齡、波次標籤」裡），時間點另外選一個數字直欄。
           "\u3002\u6642\u9593\u9ede\u8981\u662f\u6578\u5b57\uff1a\u8acb\u56de\u539f\u6a94\u6539\uff0c\u6216\u628a\u9019\u4e00\u500b\u76f4\u6b04\u9078\u5728\u300c\u6ce2\u6b21\u6a19\u7c64\u300d\uff08\u5728\u300c\u9084\u6709\u6027\u5225\u3001\u5be6\u969b\u6708\u9f61\u3001\u6ce2\u6b21\u6a19\u7c64\u300d\u88e1\uff09\uff0c\u6642\u9593\u9ede\u53e6\u5916\u9078\u4e00\u500b\u6578\u5b57\u76f4\u6b04\u3002"

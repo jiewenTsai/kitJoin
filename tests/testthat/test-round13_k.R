@@ -154,7 +154,8 @@ test_that("單一檔案、直欄帶著兩種以上的波次記號：多說一句
     note <- kd_out(output, "single_note")
     expect_match(note, "時間點先填 0", fixed = TRUE)
     expect_match(note, "（_t1、_t2…）", fixed = TRUE)
-    expect_match(note, "各波的原檔，或 ④ 疊加的結果", fixed = TRUE)
+    # 第十四輪：這個檔案上面有「轉成一個橫列一個波次」可以按，改成指向那個按鈕
+    expect_match(note, "請按上面的「轉成一個橫列一個波次」", fixed = TRUE)
   })
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = kd_upload(o), tabs = "kitsdata")
