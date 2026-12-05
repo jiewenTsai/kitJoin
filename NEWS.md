@@ -168,6 +168,25 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
 * 檔案格式轉換: codebook download right after upload; .dta files can be converted; a SAV given as the
   variables file gets a clear message; the measure in _variables.csv matches the codebook.
 
+## Eighth round: errors, ambiguity, speed and memory
+
+* IDs: attrition, stack and kits warn when IDs match only after removing leading zeros (001 and 1)
+  or ignoring case, and offer the join page's options. Stack maps a different ID column name per
+  wave into one.
+* A duplicate upload means identical content; the same file name with different content is a note,
+  not a stop. Messages say 「移除」.
+* Reading: semicolon CSV with decimal commas (4,5 → 4.5); unnamed empty columns dropped and renamed
+  columns listed; Chinese column names kept in DTA; date columns listed as dates in the filter.
+* Wording: filter status per file; 「不適用」 found in label mode is treated as a code; 「加上流失直欄」;
+  attrition counts the same before and after running; blank IDs named; long-to-wide says the ID
+  columns are too many instead of suggesting the other direction; wide-to-long preselects item groups
+  only; type mismatches name the columns; a 0-row file no longer shows an R error on the kits page.
+* Speed: SAV dictionary 32 s → 0.3 s on 20000×300; long-to-wide with many names 139 s → 5 s;
+  attrition and kits no longer recompute on each keystroke in the wave names; faster codebook.
+* Memory: each page's result (join, stack, attrition, kits, reshape) is kept in a per-session temp
+  file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
+  falls from about 790 MB to 410 MB. Downloads are unchanged.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

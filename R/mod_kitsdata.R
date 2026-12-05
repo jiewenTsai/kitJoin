@@ -325,7 +325,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       if (use_stack()) {
         # 原文：④ 疊加的結果
         return(list(keys = "stack", names = "\u2463 \u758a\u52a0\u7684\u7d50\u679c",
-                    dfs = list(stack_res()$result)))
+                    # ④ 的結果存在暫存檔（kit_store_result()）：選了它才讀進來
+                    dfs = list(kit_read_result(stack_res()$result))))
       }
       keys <- files$keys()
       on <- !keys %in% skip()
@@ -1479,6 +1480,8 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
           ))
         }
         # 長格式不在這裡做出來：下載時才一段一段寫進 .csv.gz（省記憶體）
+        # prep 寫進暫存檔，記憶體只留把手；下載時才讀（kitsdata_prep_writer()）
+        if (!is.null(out$prep)) out$prep <- kit_store_result(session, "kitsdata", out$prep)
         out
       },
       done = function(out) {
@@ -1596,6 +1599,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
     )
     clear_error_on_new_files(tab, files)
     result <- tab$result
+    kit_store_release(session, result, "kitsdata")
 
     output$summary <- shiny::renderTable(result()$summary, digits = 0, format.args = list(big.mark = ","))
     output$preview <- shiny::renderTable(
@@ -1711,7 +1715,8 @@ kits_size_text <- function(bytes) {
 }
 
 # 下載：一段一段寫出長格式，顯示進度
-# 作答檔下載鈕的 content：按下載時才讀 result()$prep（kitDesign::kit_download_writer()）。
+# 作答檔下載鈕的 content：按下載時才讀 result()$prep（kitDesign::kit_download_writer()）；
+# prep 存在暫存檔（kit_store_result()），這時才從檔案讀回來。
 # 寫在模組外面，函式的環境裡只有 result 與 write，沒有結果本身：Shiny 會一直留著登記過的下載，
 # 在 result_ui() 裡直接寫 function(file) ... res$prep 的話，結果清掉後那份資料還留在記憶體。
 kitsdata_prep_writer <- function(result, write) {
@@ -1720,7 +1725,7 @@ kitsdata_prep_writer <- function(result, write) {
   kit_download_writer(
     function() {
       r <- result()
-      if (is.null(r)) NULL else r$prep
+      if (is.null(r)) NULL else kit_read_result(r$prep)
     },
     function(prep, file) kitsdata_download(prep, file, write),
     empty = KIT_DOWNLOAD_CLEARED

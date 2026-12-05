@@ -44,7 +44,7 @@ test_that("kitsUI 分數表：顯示預設按鈕，轉換後可下載並看到�
       set_preset_inputs(session)
       session$setInputs(run = 1)
       expect_match(output$status$html, "轉換完成")
-      expect_equal(dim(result()$result), c(6, 13))
+      expect_equal(dim(kit_read_result(result()$result)), c(6, 13))
       expect_match(output$downloads$html, "download_csv")
       expect_match(output$preview_meta, "11 橫列 × 17 直欄.*6 橫列 × 13 直欄")
       expect_match(output$result_details$html, "空白格從哪裡來")
@@ -66,7 +66,7 @@ test_that("一般資料不顯示 kitsUI 預設按鈕；id_cols 預設為其餘�
     expect_null(output$preset)
     expect_match(output$id_note$html, "辨認每一橫列的直欄（1 直欄）：id")
     session$setInputs(run = 1)
-    expect_named(result()$result, c("id", "x_a", "x_b", "y_a", "y_b"))
+    expect_named(kit_read_result(result()$result), c("id", "x_a", "x_b", "y_a", "y_b"))
     expect_no_match(output$code$html, "id_cols =")
   })
 })
@@ -113,8 +113,8 @@ test_that("寬轉長（暫時控制項）與換方向後結果失效", {
       `longer-values_drop_na` = FALSE
     )
     session$setInputs(run = 1)
-    expect_named(result()$result, c("id", "wave", "score"))
-    expect_equal(result()$result$wave, c("t1", "t2", "t1", "t2"))
+    expect_named(kit_read_result(result()$result), c("id", "wave", "score"))
+    expect_equal(kit_read_result(result()$result)$wave, c("t1", "t2", "t1", "t2"))
     expect_match(output$code$html, 'names_prefix = "score_"')
     expect_match(output$code$html, "pivot_longer")
 
@@ -139,8 +139,8 @@ test_that("選第二個檔案、② 處理後的資料也會被使用", {
     )
     expect_match(output$source_note$html, "遺漏值處理")
     session$setInputs(run = 1)
-    expect_equal(result()$result$a, NA_real_)
-    expect_equal(result()$result$b, 2)
+    expect_equal(kit_read_result(result()$result)$a, NA_real_)
+    expect_equal(kit_read_result(result()$result)$b, 2)
     expect_match(output$code$html, "data_2")
   })
 })
@@ -202,7 +202,7 @@ test_that("轉換前提示格式；方向相反時提醒；寬轉長的程式碼
     )
     expect_match(output$code$html, "starts_with")
     session$setInputs(run = 1)
-    expect_equal(dim(result()$result), c(4, 4))
+    expect_equal(dim(kit_read_result(result()$result)), c(4, 4))
 
     # 自己選 ID：sex 每個值一列 → 還是寬格式
     session$setInputs(guess_id = "sex")
@@ -226,7 +226,7 @@ test_that("寬轉長分頁：點選去掉開頭，結果與程式碼一致", {
     session$setInputs(`longer-cols` = c("score.t1", "score.t2"), `longer-names_to` = "wave",
                       `longer-name_start` = "score.t")
     session$setInputs(run = 1)
-    expect_equal(result()$result$wave, c("1", "2", "1", "2"))
+    expect_equal(kit_read_result(result()$result)$wave, c("1", "2", "1", "2"))
     expect_match(output$code$html, "names_prefix 是 app")
   })
 })

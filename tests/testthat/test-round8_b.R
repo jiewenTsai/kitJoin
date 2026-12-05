@@ -82,7 +82,7 @@ test_that("1 疊加：ID 只差在前導零時黃色提醒；勾了就是同一�
     session$setInputs(id_normalize = "zeros")
     session$setInputs(run = 2)
     expect_match(output$status$html, "alert-success")
-    expect_equal(length(unique(tab$result()$result$id)), 20)
+    expect_equal(length(unique(kit_read_result(tab$result()$result)$id)), 20)
   })
 })
 
@@ -132,7 +132,7 @@ test_that("2 疊加頁：勾「各檔的 ID 直欄名稱不同」、選好後結
     session$setInputs(id_f1 = "ID", id_f2 = "id", id_f3 = "編號")
     session$setInputs(run = 1)
     expect_match(output$status$html, "alert-success")
-    expect_identical(names(tab$result()$result), c("wave", "ID", "q1"))
+    expect_identical(names(kit_read_result(tab$result()$result)), c("wave", "ID", "q1"))
   })
   shiny::testServer(mod_stack_server, args = r8b_args(r8b_names()), {
     session$setInputs(id_per_file = FALSE, run = 1)

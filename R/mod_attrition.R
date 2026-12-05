@@ -336,6 +336,13 @@ mod_attrition_server <- function(id, files, working, goto) {
           id_normalize = input$id_normalize %||% character(0)
         )
         out$id_vars <- input$id_vars
+        # 只有一個後期時，狀態框要留存、流失人數：存檔前先數好
+        if (length(out$flag_cols) <= 1 && !is.null(out$flag_col)) {
+          flag <- out$result[[out$flag_col]]
+          out$flag_n <- c(keep = sum(flag == 0L, na.rm = TRUE), lost = sum(flag == 1L, na.rm = TRUE))
+        }
+        # 結果寫進暫存檔，記憶體只留把手（前幾橫列、列數、欄數；kit_store_result()）
+        out$result <- kit_store_result(session, "attrition", out$result)
         out
       },
       done = function(out) {
@@ -357,7 +364,7 @@ mod_attrition_server <- function(id, files, working, goto) {
           return(kit_done_status(
             paste0(
               # 原文：流失直欄加好了（ |  個）：前期 
-              "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff08", kit_num(nrow(w)), " \u500b\uff09\uff1a\u524d\u671f ", kit_num(nrow(out$result)), whole,
+              "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff08", kit_num(nrow(w)), " \u500b\uff09\uff1a\u524d\u671f ", kit_num(out$result$nrow), whole,
               # 原文：中，
               "\u4e2d\uff0c",
               # 原文：。
@@ -366,16 +373,15 @@ mod_attrition_server <- function(id, files, working, goto) {
             warnings = out$warnings, notes = out$notes
           ))
         }
-        flag <- out$result[[out$flag_col]]
         kit_done_status(
           paste0(
             # 原文：流失直欄加好了：前期 
-            "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff1a\u524d\u671f ", kit_num(nrow(out$result)), whole,
+            "\u6d41\u5931\u76f4\u6b04\u52a0\u597d\u4e86\uff1a\u524d\u671f ", kit_num(out$result$nrow), whole,
             # 原文：中，留存 
             "\u4e2d\uff0c\u7559\u5b58 ",
-            kit_num(sum(flag == 0L, na.rm = TRUE)),
+            kit_num(out$flag_n[["keep"]]),
             # 原文：、流失  | 。
-            each, "\u3001\u6d41\u5931 ", kit_num(sum(flag == 1L, na.rm = TRUE)), each, "\u3002",
+            each, "\u3001\u6d41\u5931 ", kit_num(out$flag_n[["lost"]]), each, "\u3002",
             # ID 多選了直欄：流失的人裡有幾人只用第一欄就配得上
             out$id_only_text
           ),
@@ -400,7 +406,7 @@ mod_attrition_server <- function(id, files, working, goto) {
           "\u7d50\u679c\u9810\u89bd",
           shiny::tags$p(
             class = "kit-hint",
-            kit_rows_note(nrow(res$result), ncol(res$result), KIT_PREVIEW_ROWS, KIT_PREVIEW_COLS)
+            kit_rows_note(res$result$nrow, res$result$ncol, KIT_PREVIEW_ROWS, KIT_PREVIEW_COLS)
           ),
           shiny::tags$div(class = "kit-table-scroll", shiny::tableOutput(ns("preview")))
         )
@@ -429,12 +435,15 @@ mod_attrition_server <- function(id, files, working, goto) {
     )
     clear_error_on_new_files(tab, files)
     result <- tab$result
+    kit_store_release(session, result, "attrition")
 
     kit_download_server(
       session, output,
       data_fn = function() {
         res <- result()
-        if (is.null(res)) NULL else reorder_key_first(res$result, res$id_vars)
+        if (is.null(res)) return(NULL)
+        id_vars <- res$id_vars
+        kit_result_view(res$result, function(df) reorder_key_first(df, id_vars))
       },
       filename_fn = timestamped_name("attrition"),
       # 原文：標記流失（加上流失直欄）
@@ -448,7 +457,7 @@ mod_attrition_server <- function(id, files, working, goto) {
     output$preview <- shiny::renderTable({
       res <- result()
       kit_preview_table(
-        res$result,
+        kit_result_head(res$result),
         priority_cols = c(res$id_vars, res$flag_cols %||% res$flag_col)
       )
     }, striped = TRUE, spacing = "s")

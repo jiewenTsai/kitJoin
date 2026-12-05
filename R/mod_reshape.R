@@ -544,6 +544,8 @@ mod_reshape_server <- function(id, files, working, goto) {
         }
         out$direction <- input$direction
         out$before <- c(nrow(df), ncol(df))
+        # 結果寫進暫存檔，記憶體只留把手（前幾橫列、列數、欄數；kit_store_result()）
+        out$result <- kit_store_result(session, "reshape", out$result)
         out
       },
       done = function(out) {
@@ -606,6 +608,7 @@ mod_reshape_server <- function(id, files, working, goto) {
     )
     clear_error_on_new_files(tab, files)
     result <- tab$result
+    kit_store_release(session, result, "reshape")
 
     output$blocked <- shiny::renderUI({
       dup <- blocked()
@@ -649,14 +652,14 @@ mod_reshape_server <- function(id, files, working, goto) {
         # 原文：轉換前  | ；轉換後
         "\u8f49\u63db\u524d ", kit_dims(res$before[1], res$before[2]), "\uff1b\u8f49\u63db\u5f8c",
         kit_rows_note(
-          nrow(res$result), ncol(res$result), KIT_RESHAPE_PREVIEW_ROWS, KIT_PREVIEW_COLS
+          res$result$nrow, res$result$ncol, KIT_RESHAPE_PREVIEW_ROWS, KIT_PREVIEW_COLS
         )
       )
     })
     output$preview <- shiny::renderTable({
       res <- result()
       kit_preview_table(
-        res$result, priority_cols = res$id_cols, n = KIT_RESHAPE_PREVIEW_ROWS
+        kit_result_head(res$result), priority_cols = res$id_cols, n = KIT_RESHAPE_PREVIEW_ROWS
       )
     }, striped = TRUE, spacing = "s")
 
@@ -701,7 +704,8 @@ run_wider <- function(df, args, blocked) {
 #' @noRd
 reshape_done_status <- function(out) {
   # 原文：轉換完成：結果共  | 。
-  msg <- paste0("\u8f49\u63db\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
+  dims <- kit_result_dims(out$result)
+  msg <- paste0("\u8f49\u63db\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(dims[1], dims[2]), "\u3002")
   w <- out$warnings %||% character(0)
   rest <- c(w[-seq_len(min(2L, length(w)))], out$summary)
   note <- out$note %||% character(0)

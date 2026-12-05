@@ -301,7 +301,8 @@ watch_combine_links <- function(input, goto) {
 #' 檔案內容就是畫面上這份結果（結果更新時按鈕會重畫、網址跟著換）。
 #'
 #' @param session,output 模組的 session 與 output
-#' @param data_fn 回傳要匯出的資料框；沒有結果時回傳 NULL
+#' @param data_fn 回傳要匯出的資料框，或 kit_store_result() 的把手（按下載時才讀檔）；
+#'   沒有結果時回傳 NULL
 #' @param filename_fn function(ext) 回傳下載檔名
 #' @param run_label 產生結果的按鈕名稱（給提示用）
 #' @param code_cells 傳回結果裡還有幾格像遺漏值代碼的函式（沒經過「遺漏值處理」時用
@@ -357,14 +358,17 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         )
       ))
     }
-    renamed <- sav_renamed_cols(names(df))
+    # 把手只有直欄名稱與前幾橫列：畫按鈕不用讀檔
+    renamed <- sav_renamed_cols(kit_result_names(df))
     rm(df)
     n_codes <- if (is.function(code_cells)) code_cells() else 0
     # The writers read the data when the button is pressed (kit_download_writer()), so the
     # registered downloads do not keep a copy of the result after it is cleared.
+    # A stored result (kit_store_result()) is read from its file only then.
+    read_data <- function() kit_read_result(data_fn())
     button <- function(id, label, ext, writer, class) {
       kit_download_button(
-        session, id, label, filename_fn(ext), kit_download_writer(data_fn, writer, empty = KIT_DOWNLOAD_CLEARED), class
+        session, id, label, filename_fn(ext), kit_download_writer(read_data, writer, empty = KIT_DOWNLOAD_CLEARED), class
       )
     }
     write_sav_notify <- sav_notify_writer(session)
@@ -396,7 +400,7 @@ kit_download_server <- function(session, output, data_fn, filename_fn, run_label
         # 原文：下載 codebook
         session, "download_codebook", "\u4e0b\u8f09 codebook",
         sub("\\.csv$", "_codebook.csv", filename_fn("csv")),
-        kit_download_writer(data_fn, function(df, file) write_kit_csv(codebook_table(df), file),
+        kit_download_writer(read_data, function(df, file) write_kit_csv(codebook_table(df), file),
                             empty = KIT_DOWNLOAD_CLEARED),
         kit_btn_class("secondary")
       ),

@@ -166,7 +166,7 @@ test_that("2 串接頁：用遺漏值處理後的資料時，結果標上 kit_na
   shiny::testServer(mod_join_server, args = r7_args(dfs, source = "na"), {
     session$setInputs(id_per_file = FALSE, by_vars = "id", method = "full_join")
     session$setInputs(run = 1)
-    expect_true(isTRUE(attr(tab$result()$result, "kit_na_processed")))
+    expect_true(isTRUE(attr(kit_read_result(tab$result()$result), "kit_na_processed")))
   })
 })
 

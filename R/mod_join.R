@@ -311,11 +311,13 @@ mod_join_server <- function(id, files, working, goto) {
         out$by_vars <- spec$by_vars
         # codebook 用：資料做過遺漏值處理時，「有來但沒填」包含換成空白的代碼（codebook_table()）
         attr(out$result, "kit_na_processed") <- identical(working$source(), "na")
+        # 結果寫進暫存檔，記憶體只留把手（前幾橫列、列數、欄數；kit_store_result()）
+        out$result <- kit_store_result(session, "join", out$result)
         out
       },
       done = function(out) {
         # 原文：串接完成：結果共  | 。
-        msg <- paste0("\u4e32\u63a5\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
+        msg <- paste0("\u4e32\u63a5\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(out$result$nrow, out$result$ncol), "\u3002")
         if (length(out$order_warning) > 0) {
           # 第一個檔案不是最早的一波：黃色，附上到「檔案上傳」的連結
           return(kit_status("warning", msg, warnings = out$warnings, notes = out$notes,
@@ -383,6 +385,7 @@ mod_join_server <- function(id, files, working, goto) {
     )
     clear_error_on_new_files(tab, files)
     result <- tab$result
+    kit_store_release(session, result, "join")
     shiny::observeEvent(input$run_confirm, {
       shiny::removeModal()
       tab$run(confirm_large = TRUE)
@@ -392,7 +395,9 @@ mod_join_server <- function(id, files, working, goto) {
       session, output,
       data_fn = function() {
         res <- result()
-        if (is.null(res)) NULL else reorder_key_first(res$result, res$by_vars)
+        if (is.null(res)) return(NULL)
+        by_vars <- res$by_vars
+        kit_result_view(res$result, function(df) reorder_key_first(df, by_vars))
       },
       filename_fn = timestamped_name("joined"),
       # 原文：執行串接
@@ -404,11 +409,11 @@ mod_join_server <- function(id, files, working, goto) {
       result()$people, digits = 0, format.args = list(big.mark = ",")
     )
     output$preview_meta <- shiny::renderText({
-      df <- shiny::req(result())$result   # 結果被清掉（例如 ② 重新執行）時不顯示
-      kit_rows_note(nrow(df), ncol(df), KIT_PREVIEW_ROWS, KIT_PREVIEW_COLS)
+      h <- shiny::req(result())$result   # 結果被清掉（例如 ② 重新執行）時不顯示
+      kit_rows_note(h$nrow, h$ncol, KIT_PREVIEW_ROWS, KIT_PREVIEW_COLS)
     })
     output$preview <- shiny::renderTable(
-      kit_preview_table(result()$result, priority_cols = result()$by_vars),
+      kit_preview_table(kit_result_head(result()$result), priority_cols = result()$by_vars),
       striped = TRUE, spacing = "s"
     )
     output$audit_checks <- shiny::renderTable(

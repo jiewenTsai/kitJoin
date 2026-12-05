@@ -101,6 +101,8 @@ code_tidy_text <- function(code) {
 #' 結果的列數、欄數：結果裡第一個資料框（result、data 或 data 的第 1 個檔案）
 #' @noRd
 result_dims <- function(res) {
+  # 存成暫存檔的結果（kit_store_result()）：把手記著列數、欄數
+  if (inherits(res$result, "kit_result")) return(kit_result_dims(res$result))
   cand <- list(res$result, res$data, if (is.list(res$data) && !is.data.frame(res$data)) res$data[[1]], res)
   for (x in cand) if (is.data.frame(x)) return(c(nrow(x), ncol(x)))
   c(NA_integer_, NA_integer_)
