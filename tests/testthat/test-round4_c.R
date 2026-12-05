@@ -233,7 +233,7 @@ test_that("7 畫面：選轉成 SAV 時，按鈕旁說 codebook 在哪裡下載"
     session$setInputs(file = data.frame(name = "a.csv", size = file.size(csv), type = "",
                                         datapath = csv, stringsAsFactors = FALSE))
     session$setInputs(target = "sav")
-    expect_match(output$dict_ui$html, "完整的 codebook 在轉換後按「下載 codebook」", fixed = TRUE)
+    expect_match(output$dict_ui$html, "完整的 codebook 選好檔案就可以按「下載 codebook」", fixed = TRUE)
     session$setInputs(target = "csv.gz")
     expect_null(output$dict_ui)
   })

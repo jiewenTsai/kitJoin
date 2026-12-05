@@ -9,8 +9,8 @@ mod_convert_ui <- function(id) {
     # 原文：開始轉換
     id, "\u958b\u59cb\u8f49\u63db",
     guide = kit_tab_guide(
-      # 原文：把一個 CSV、CSV.GZ 或 SPSS（.sav）檔轉成另一種格式（也可以轉成 Stata 的 .dta）。
-      goal = "\u628a\u4e00\u500b CSV\u3001CSV.GZ \u6216 SPSS\uff08.sav\uff09\u6a94\u8f49\u6210\u53e6\u4e00\u7a2e\u683c\u5f0f\uff08\u4e5f\u53ef\u4ee5\u8f49\u6210 Stata \u7684 .dta\uff09\u3002",
+      # 原文：把一個 CSV、CSV.GZ、SPSS（.sav）或 Stata（.dta）檔轉成另一種格式。
+      goal = "\u628a\u4e00\u500b CSV\u3001CSV.GZ\u3001SPSS\uff08.sav\uff09\u6216 Stata\uff08.dta\uff09\u6a94\u8f49\u6210\u53e6\u4e00\u7a2e\u683c\u5f0f\u3002",
       steps = kit_steps(
         # 原文：按「選擇檔案…」選一個檔案
         "\u6309\u300c\u9078\u64c7\u6a94\u6848\u2026\u300d\u9078\u4e00\u500b\u6a94\u6848",
@@ -24,8 +24,8 @@ mod_convert_ui <- function(id) {
         "\u5167\u5bb9\u76f8\u540c\u3001\u683c\u5f0f\u4e0d\u540c\u7684\u65b0\u6a94\u3002",
         # 原文：這一頁和其他分頁無關：這裡上傳的檔案不會出現在其他分頁。
         "\u9019\u4e00\u9801\u548c\u5176\u4ed6\u5206\u9801\u7121\u95dc\uff1a\u9019\u88e1\u4e0a\u50b3\u7684\u6a94\u6848\u4e0d\u6703\u51fa\u73fe\u5728\u5176\u4ed6\u5206\u9801\u3002",
-        # 原文：只換格式，不處理遺漏值。SAV 轉 CSV 時會多一個變項檔。轉換後可以下載 codebook。
-        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3002SAV \u8f49 CSV \u6642\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\u3002\u8f49\u63db\u5f8c\u53ef\u4ee5\u4e0b\u8f09 codebook\u3002",
+        # 原文：只換格式，不處理遺漏值。SAV 轉 CSV 時會多一個變項檔。選好檔案就可以下載 codebook，不用轉換。
+        "\u53ea\u63db\u683c\u5f0f\uff0c\u4e0d\u8655\u7406\u907a\u6f0f\u503c\u3002SAV \u8f49 CSV \u6642\u6703\u591a\u4e00\u500b\u8b8a\u9805\u6a94\u3002\u9078\u597d\u6a94\u6848\u5c31\u53ef\u4ee5\u4e0b\u8f09 codebook\uff0c\u4e0d\u7528\u8f49\u63db\u3002",
         # 原文：要把 9999 這類代碼改成遺漏值：在「檔案上傳」加入檔案，到「遺漏值處理」按「執行轉換」。
         "\u8981\u628a 9999 \u9019\u985e\u4ee3\u78bc\u6539\u6210\u907a\u6f0f\u503c\uff1a\u5728\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\uff0c\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
       ),
@@ -45,7 +45,7 @@ mod_convert_ui <- function(id) {
       # 原文：要轉換的檔案
       "\u8981\u8f49\u63db\u7684\u6a94\u6848",
       multiple = FALSE,
-      accept = c(".csv", ".csv.gz", ".gz", ".sav", ".zsav"),
+      accept = c(".csv", ".csv.gz", ".gz", ".sav", ".zsav", ".dta"),
       # 原文：選擇檔案…
       buttonLabel = "\u9078\u64c7\u6a94\u6848\u2026",
       # 原文：尚未選擇檔案
@@ -55,11 +55,13 @@ mod_convert_ui <- function(id) {
     shiny::tags$small(
       class = "kit-hint",
       sprintf(
-        # 原文：支援 CSV（.csv）、CSV.GZ（.csv.gz、.gz）與 SPSS（.sav）。單檔上限 %d MB。
-        "\u652f\u63f4 CSV\uff08.csv\uff09\u3001CSV.GZ\uff08.csv.gz\u3001.gz\uff09\u8207 SPSS\uff08.sav\uff09\u3002\u55ae\u6a94\u4e0a\u9650 %d MB\u3002",
+        # 原文：支援 CSV（.csv）、CSV.GZ（.csv.gz、.gz）、SPSS（.sav）與 Stata（.dta）。單檔上限 %d MB。
+        "\u652f\u63f4 CSV\uff08.csv\uff09\u3001CSV.GZ\uff08.csv.gz\u3001.gz\uff09\u3001SPSS\uff08.sav\uff09\u8207 Stata\uff08.dta\uff09\u3002\u55ae\u6a94\u4e0a\u9650 %d MB\u3002",
         kit_max_upload_mb()
       )
     ),
+    # 選好檔案就能下載 codebook（不用轉換）
+    shiny::uiOutput(ns("codebook_ui")),
     shiny::uiOutput(ns("target_ui")),
     shiny::uiOutput(ns("dict_ui")),
     gate = FALSE, result = TRUE, downloads = FALSE, details = FALSE, code = TRUE
@@ -87,6 +89,25 @@ mod_convert_server <- function(id) {
       if (is.null(input$file)) NA_character_ else convert_kind(input$file$name)
     })
 
+    # 選好檔案就能下載 codebook：不用先轉換（SAV 沒有「轉成 SAV」，以前要轉一次才拿得到）
+    output$codebook_ui <- shiny::renderUI({
+      if (is.null(input$file) || is.na(kind())) return(NULL)
+      shiny::tags$div(
+        class = "kit-downloads mb-2",
+        kit_download_button(
+          # 原文：下載 codebook
+          session, "download_upload_codebook", "\u4e0b\u8f09 codebook", convert_codebook_name(input$file$name),
+          function(file) convert_upload_codebook(shiny::isolate(input$file$datapath), shiny::isolate(input$file$name), file),
+          class = kit_btn_class("secondary")
+        ),
+        shiny::tags$small(
+          class = "kit-hint",
+          # 原文：不用轉換：這個檔案的每個直欄一個橫列，有變項標籤、數值標籤、測量水準與有效筆數。
+          "\u4e0d\u7528\u8f49\u63db\uff1a\u9019\u500b\u6a94\u6848\u7684\u6bcf\u500b\u76f4\u6b04\u4e00\u500b\u6a6b\u5217\uff0c\u6709\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u3001\u6e2c\u91cf\u6c34\u6e96\u8207\u6709\u6548\u7b46\u6578\u3002"
+        )
+      )
+    })
+
     # 只列出另外兩種格式
     output$target_ui <- shiny::renderUI({
       choices <- convert_targets(kind())
@@ -96,9 +117,9 @@ mod_convert_server <- function(id) {
           ns("target"), "\u8f49\u6210",
           choices = choices, selected = choices[[1]], width = "100%"
         ),
-        if (identical(kind(), "sav")) {
-          # 轉成 DTA 時標籤留在 DTA 裡，不用這一塊
-          shiny::conditionalPanel("input.target != 'dta'", ns = ns, kit_callout(
+        if (isTRUE(kind() %in% c("sav", "dta"))) {
+          # 轉成 DTA、SAV 時標籤留在轉出來的檔裡，不用這一塊
+          shiny::conditionalPanel("input.target != 'dta' && input.target != 'sav'", ns = ns, kit_callout(
             # 原文：數值標籤轉成文字（例如 1 → 男）
             shiny::checkboxInput(ns("labels_as_text"), "\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff08\u4f8b\u5982 1 \u2192 \u7537\uff09"),
             shiny::tags$small(
@@ -196,7 +217,7 @@ mod_convert_server <- function(id) {
           # 原文： → 
           input$file$name, " \u2192 ", toupper(input$target),
           # 原文：（數值標籤轉成文字）
-          if (identical(kind(), "sav") && !identical(input$target, "dta") && isTRUE(input$labels_as_text)) "\uff08\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff09",
+          if (isTRUE(kind() %in% c("sav", "dta")) && !isTRUE(input$target %in% c("dta", "sav")) && isTRUE(input$labels_as_text)) "\uff08\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff09",
           # 原文：（標籤來自  | ）
           if (!is.null(use_dict())) paste0("\uff08\u6a19\u7c64\u4f86\u81ea ", input$dict$name, "\uff09")
         )

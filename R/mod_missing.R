@@ -11,16 +11,16 @@ mod_missing_ui <- function(id) {
     id, "\u57f7\u884c\u8f49\u63db",
     guide = kit_tab_guide(
       goal = paste0(
-        # 原文：把代表遺漏的代碼（例如 7777、9999，或 SPSS 數值標籤寫著「遺漏值」「跳答」的 98、99）
-        "\u628a\u4ee3\u8868\u907a\u6f0f\u7684\u4ee3\u78bc\uff08\u4f8b\u5982 7777\u30019999\uff0c\u6216 SPSS \u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u300c\u8df3\u7b54\u300d\u7684 98\u300199\uff09",
+        # 原文：把代表遺漏的代碼（例如 9999，或 SPSS 數值標籤寫著「遺漏值」「跳答」的 98、99）
+        "\u628a\u4ee3\u8868\u907a\u6f0f\u7684\u4ee3\u78bc\uff08\u4f8b\u5982 9999\uff0c\u6216 SPSS \u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u503c\u300d\u300c\u8df3\u7b54\u300d\u7684 98\u300199\uff09",
         # 原文：改成真正的遺漏值（NA），避免它們在分析時被當成數字。資料裡有這類代碼就要做；沒有才可以跳過。
         "\u6539\u6210\u771f\u6b63\u7684\u907a\u6f0f\u503c\uff08NA\uff09\uff0c\u907f\u514d\u5b83\u5011\u5728\u5206\u6790\u6642\u88ab\u7576\u6210\u6578\u5b57\u3002\u8cc7\u6599\u88e1\u6709\u9019\u985e\u4ee3\u78bc\u5c31\u8981\u505a\uff1b\u6c92\u6709\u624d\u53ef\u4ee5\u8df3\u904e\u3002"
       ),
       steps = kit_steps(
         # 原文：選擇判斷方式：用一組代碼套用到所有直欄，或依 SPSS 數值標籤逐直欄判斷
         "\u9078\u64c7\u5224\u65b7\u65b9\u5f0f\uff1a\u7528\u4e00\u7d44\u4ee3\u78bc\u5957\u7528\u5230\u6240\u6709\u76f4\u6b04\uff0c\u6216\u4f9d SPSS \u6578\u503c\u6a19\u7c64\u9010\u76f4\u6b04\u5224\u65b7",
-        # 原文：確認代碼（已預填常用的 7777、9999 等）或遺漏值標籤的關鍵字
-        "\u78ba\u8a8d\u4ee3\u78bc\uff08\u5df2\u9810\u586b\u5e38\u7528\u7684 7777\u30019999 \u7b49\uff09\u6216\u907a\u6f0f\u503c\u6a19\u7c64\u7684\u95dc\u9375\u5b57",
+        # 原文：確認代碼（已預填常用代碼；你的檔案裡真的出現的代碼列在代碼框下面）或遺漏值標籤的關鍵字
+        "\u78ba\u8a8d\u4ee3\u78bc\uff08\u5df2\u9810\u586b\u5e38\u7528\u4ee3\u78bc\uff1b\u4f60\u7684\u6a94\u6848\u88e1\u771f\u7684\u51fa\u73fe\u7684\u4ee3\u78bc\u5217\u5728\u4ee3\u78bc\u6846\u4e0b\u9762\uff09\u6216\u907a\u6f0f\u503c\u6a19\u7c64\u7684\u95dc\u9375\u5b57",
         # 原文：確認不要處理的直欄（ID 已預先排除）
         "\u78ba\u8a8d\u4e0d\u8981\u8655\u7406\u7684\u76f4\u6b04\uff08ID \u5df2\u9810\u5148\u6392\u9664\uff09",
         # 原文：按「執行轉換」，檢查每個直欄替換了幾格
@@ -33,8 +33,8 @@ mod_missing_ui <- function(id) {
       # 原文：每個檔案各自轉換；橫列數與直欄不變，只有遺漏值代碼變成空白（NA）。可以直接下載處理後的檔案。
       output = "\u6bcf\u500b\u6a94\u6848\u5404\u81ea\u8f49\u63db\uff1b\u6a6b\u5217\u6578\u8207\u76f4\u6b04\u4e0d\u8b8a\uff0c\u53ea\u6709\u907a\u6f0f\u503c\u4ee3\u78bc\u8b8a\u6210\u7a7a\u767d\uff08NA\uff09\u3002\u53ef\u4ee5\u76f4\u63a5\u4e0b\u8f09\u8655\u7406\u5f8c\u7684\u6a94\u6848\u3002",
       note = paste0(
-        # 原文：轉換後無法再區分遺漏原因（例如 7777 不適用、9999 拒答）；分析需要區分時請保留原檔。
-        "\u8f49\u63db\u5f8c\u7121\u6cd5\u518d\u5340\u5206\u907a\u6f0f\u539f\u56e0\uff08\u4f8b\u5982 7777 \u4e0d\u9069\u7528\u30019999 \u62d2\u7b54\uff09\uff1b\u5206\u6790\u9700\u8981\u5340\u5206\u6642\u8acb\u4fdd\u7559\u539f\u6a94\u3002",
+        # 原文：轉換後無法再區分遺漏原因（例如哪一格是不適用、哪一格是拒答）；分析需要區分時請保留原檔。
+        "\u8f49\u63db\u5f8c\u7121\u6cd5\u518d\u5340\u5206\u907a\u6f0f\u539f\u56e0\uff08\u4f8b\u5982\u54ea\u4e00\u683c\u662f\u4e0d\u9069\u7528\u3001\u54ea\u4e00\u683c\u662f\u62d2\u7b54\uff09\uff1b\u5206\u6790\u9700\u8981\u5340\u5206\u6642\u8acb\u4fdd\u7559\u539f\u6a94\u3002",
         # 原文：SAV 檔中 SPSS 已設定為遺漏的值，讀入時就已經是 NA。
         "SAV \u6a94\u4e2d SPSS \u5df2\u8a2d\u5b9a\u70ba\u907a\u6f0f\u7684\u503c\uff0c\u8b80\u5165\u6642\u5c31\u5df2\u7d93\u662f NA\u3002"
       ),
@@ -56,8 +56,8 @@ mod_missing_ui <- function(id) {
       # 原文：怎麼判斷遺漏值？
       ns("na_mode"), "\u600e\u9ebc\u5224\u65b7\u907a\u6f0f\u503c\uff1f",
       choices = c(
-        # 原文：依代碼清單：同一組代碼套用到所有直欄（例如 7777、9999）
-        "\u4f9d\u4ee3\u78bc\u6e05\u55ae\uff1a\u540c\u4e00\u7d44\u4ee3\u78bc\u5957\u7528\u5230\u6240\u6709\u76f4\u6b04\uff08\u4f8b\u5982 7777\u30019999\uff09" = "codes",
+        # 原文：依代碼清單：同一組代碼套用到所有直欄（例如 9999）
+        "\u4f9d\u4ee3\u78bc\u6e05\u55ae\uff1a\u540c\u4e00\u7d44\u4ee3\u78bc\u5957\u7528\u5230\u6240\u6709\u76f4\u6b04\uff08\u4f8b\u5982 9999\uff09" = "codes",
         # 原文：依 SPSS 數值標籤：每一個直欄只轉換標籤寫著「遺漏、跳答、不適用…」的值
         "\u4f9d SPSS \u6578\u503c\u6a19\u7c64\uff1a\u6bcf\u4e00\u500b\u76f4\u6b04\u53ea\u8f49\u63db\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u3001\u8df3\u7b54\u3001\u4e0d\u9069\u7528\u2026\u300d\u7684\u503c" = "labels"
       ),
@@ -115,11 +115,8 @@ mod_missing_ui <- function(id) {
       choices = NULL, multiple = TRUE, options = list(create = FALSE),
       width = "60%"
     ),
-    shiny::tags$small(
-      class = "kit-hint",
-      # 原文：已預先排除名稱像 ID 的直欄（例如 id、w3id、學號），因為 ID 可能剛好等於 7777 或 9999。
-      "\u5df2\u9810\u5148\u6392\u9664\u540d\u7a31\u50cf ID \u7684\u76f4\u6b04\uff08\u4f8b\u5982 id\u3001w3id\u3001\u5b78\u865f\uff09\uff0c\u56e0\u70ba ID \u53ef\u80fd\u525b\u597d\u7b49\u65bc 7777 \u6216 9999\u3002"
-    ),
+    # 「ID 可能剛好等於…」：用檔案裡真的出現的代碼（output$id_hint）
+    shiny::uiOutput(ns("id_hint")),
     shiny::checkboxInput(
       # 原文：後面的分頁（篩選與摘要、串接、疊加、流失樣本、kits 作答檔、長/寬格式轉換）使用處理後的資料
       ns("use_downstream"), "\u5f8c\u9762\u7684\u5206\u9801\uff08\u7be9\u9078\u8207\u6458\u8981\u3001\u4e32\u63a5\u3001\u758a\u52a0\u3001\u6d41\u5931\u6a23\u672c\u3001kits \u4f5c\u7b54\u6a94\u3001\u9577/\u5bec\u683c\u5f0f\u8f49\u63db\uff09\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599",
@@ -166,11 +163,13 @@ mod_missing_server <- function(id, files, goto = NULL) {
 
     output$by_col_parsed <- shiny::renderUI({
       p <- by_col()
+      # 檔案裡沒有的直欄不算進「個別設定 N 直欄」，另外列在下面
+      known <- setdiff(names(p$map), p$unknown)
       msgs <- c(
-        if (length(p$map) > 0) {
+        if (length(known) > 0) {
           # 原文：個別設定  |  直欄：
-          paste0("\u500b\u5225\u8a2d\u5b9a ", kit_num(length(p$map)), " \u76f4\u6b04\uff1a",
-                 paste(utils::head(vapply(names(p$map), function(v) {
+          paste0("\u500b\u5225\u8a2d\u5b9a ", kit_num(length(known)), " \u76f4\u6b04\uff1a",
+                 paste(utils::head(vapply(known, function(v) {
                    # 原文： →  | 不處理
                    paste0(v, " \u2192 ", if (length(p$map[[v]]) == 0) "\u4e0d\u8655\u7406"
                           # 原文：、
@@ -178,14 +177,14 @@ mod_missing_server <- function(id, files, goto = NULL) {
                  # 原文：；
                  }, character(1)), 5), collapse = "\uff1b"),
                  # 原文：…
-                 if (length(p$map) > 5) "\u2026" else "")
+                 if (length(known) > 5) "\u2026" else "")
         }
       )
       warn <- c(
         # 原文：格式不對，這幾行不會用： | ； | 。每行要寫「直欄: 代碼」，中間要有冒號，例如 emo1: 9999。
         if (length(p$invalid) > 0) paste0("\u683c\u5f0f\u4e0d\u5c0d\uff0c\u9019\u5e7e\u884c\u4e0d\u6703\u7528\uff1a", paste(p$invalid, collapse = "\uff1b"), "\u3002\u6bcf\u884c\u8981\u5beb\u300c\u76f4\u6b04: \u4ee3\u78bc\u300d\uff0c\u4e2d\u9593\u8981\u6709\u5192\u865f\uff0c\u4f8b\u5982 emo1: 9999\u3002"),
-        # 原文：檔案裡沒有這些直欄： | 、
-        if (length(p$unknown) > 0) paste0("\u6a94\u6848\u88e1\u6c92\u6709\u9019\u4e9b\u76f4\u6b04\uff1a", paste(p$unknown, collapse = "\u3001"))
+        # 原文：檔案裡沒有這些直欄，不會用： | 、 | 。請檢查直欄名稱（大小寫要一樣）。
+        if (length(p$unknown) > 0) paste0("\u6a94\u6848\u88e1\u6c92\u6709\u9019\u4e9b\u76f4\u6b04\uff0c\u4e0d\u6703\u7528\uff1a", paste(p$unknown, collapse = "\u3001"), "\u3002\u8acb\u6aa2\u67e5\u76f4\u6b04\u540d\u7a31\uff08\u5927\u5c0f\u5beb\u8981\u4e00\u6a23\uff09\u3002")
       )
       if (length(msgs) == 0 && length(warn) == 0) return(NULL)
       shiny::tagList(
@@ -214,6 +213,7 @@ mod_missing_server <- function(id, files, goto = NULL) {
       parse_na_keywords(input$keywords %||% kit_na_label_keywords_default())
     )
     mode <- shiny::reactive(if (identical(input$na_mode, "labels")) "labels" else "codes")
+    default_keywords <- function() parse_na_keywords(kit_na_label_keywords_default())
 
     # 新的一批檔案：SPSS 數值標籤標的遺漏值遠多於 KIT 代碼時，改用「依數值標籤」（na_mode_suggestion()）
     auto_note <- shiny::reactiveVal(NULL)
@@ -253,8 +253,14 @@ mod_missing_server <- function(id, files, goto = NULL) {
           # 原文：沒有找到數值標籤含這些字的值，按「執行轉換」不會換掉任何格子。
           "\u6c92\u6709\u627e\u5230\u6578\u503c\u6a19\u7c64\u542b\u9019\u4e9b\u5b57\u7684\u503c\uff0c\u6309\u300c\u57f7\u884c\u8f49\u63db\u300d\u4e0d\u6703\u63db\u6389\u4efb\u4f55\u683c\u5b50\u3002",
           if (any_labels) {
-            # 原文：檔案裡有數值標籤：請看預覽裡遺漏值代碼的標籤寫什麼字，把那個字加進上面的關鍵字；或改用「依代碼清單」。
-            "\u6a94\u6848\u88e1\u6709\u6578\u503c\u6a19\u7c64\uff1a\u8acb\u770b\u9810\u89bd\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5beb\u4ec0\u9ebc\u5b57\uff0c\u628a\u90a3\u500b\u5b57\u52a0\u9032\u4e0a\u9762\u7684\u95dc\u9375\u5b57\uff1b\u6216\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
+            words <- na_label_words_found(files$data(), keywords = union(default_keywords(), keywords()), skip = keywords())
+            if (length(words) > 0) {
+              # 原文：你的檔案裡遺漏值代碼的標籤寫著： | 、 | 。請把這些字加進上面的關鍵字（用逗號分隔）。
+              paste0("\u4f60\u7684\u6a94\u6848\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5beb\u8457\uff1a", paste(words, collapse = "\u3001"), "\u3002\u8acb\u628a\u9019\u4e9b\u5b57\u52a0\u9032\u4e0a\u9762\u7684\u95dc\u9375\u5b57\uff08\u7528\u9017\u865f\u5206\u9694\uff09\u3002")
+            } else {
+              # 原文：檔案裡有數值標籤：請看預覽裡遺漏值代碼的標籤寫什麼字，把那個字加進上面的關鍵字；或改用「依代碼清單」。
+              "\u6a94\u6848\u88e1\u6709\u6578\u503c\u6a19\u7c64\uff1a\u8acb\u770b\u9810\u89bd\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5beb\u4ec0\u9ebc\u5b57\uff0c\u628a\u90a3\u500b\u5b57\u52a0\u9032\u4e0a\u9762\u7684\u95dc\u9375\u5b57\uff1b\u6216\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
+            }
           } else {
             # 原文：這些檔案沒有數值標籤（CSV 檔都沒有），請改用「依代碼清單」。
             "\u9019\u4e9b\u6a94\u6848\u6c92\u6709\u6578\u503c\u6a19\u7c64\uff08CSV \u6a94\u90fd\u6c92\u6709\uff09\uff0c\u8acb\u6539\u7528\u300c\u4f9d\u4ee3\u78bc\u6e05\u55ae\u300d\u3002"
@@ -350,6 +356,10 @@ mod_missing_server <- function(id, files, goto = NULL) {
         # 原文：請先到「檔案上傳」加入檔案。
         if (length(dfs) == 0) kit_abort("\u8acb\u5148\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\u3002")
         exclude <- input$exclude_cols %||% character(0)
+        # ID 以外的直欄全部放進「不要處理的直欄」：一格都不會換，狀態框直接說
+        cols_all <- unique(unlist(purrr::map(dfs, names)))
+        non_id <- setdiff(cols_all, guess_id_cols(cols_all))
+        all_excluded <- length(non_id) > 0 && all(non_id %in% exclude)
         user <- NULL
         if (user_na_on()) {
           user <- purrr::map(dfs, replace_user_na, exclude = exclude)
@@ -392,7 +402,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
           summary = na_summary_table(shown, dfs, converted),
           user_na = if (!is.null(user)) purrr::map(user, "detail"),
           settings = current_settings(),
-          mode = mode()
+          mode = mode(),
+          all_excluded = all_excluded
         )
       },
       done = done_status <- function(res) {
@@ -405,7 +416,14 @@ mod_missing_server <- function(id, files, goto = NULL) {
           if (is.null(d)) 0L else as.integer(sum(d[["\u5408\u8a08"]]))
         }))
         # 一格都沒換：多半是關鍵字或代碼不對，用黃色提醒，不要讓人以為處理好了
-        none <- if (n_cells == 0 && n_user == 0) {
+        none <- if (n_cells == 0 && n_user == 0 && isTRUE(res$all_excluded)) {
+          paste0(
+            # 原文：沒有任何格子換成 NA：「不要處理的直欄」選了全部的直欄（ID 以外），所以沒有直欄會處理。
+            "\u6c92\u6709\u4efb\u4f55\u683c\u5b50\u63db\u6210 NA\uff1a\u300c\u4e0d\u8981\u8655\u7406\u7684\u76f4\u6b04\u300d\u9078\u4e86\u5168\u90e8\u7684\u76f4\u6b04\uff08ID \u4ee5\u5916\uff09\uff0c\u6240\u4ee5\u6c92\u6709\u76f4\u6b04\u6703\u8655\u7406\u3002",
+            # 原文：請把要處理的直欄從那一格拿掉（ID 留著），再按一次「執行轉換」。
+            "\u8acb\u628a\u8981\u8655\u7406\u7684\u76f4\u6b04\u5f9e\u90a3\u4e00\u683c\u62ff\u6389\uff08ID \u7559\u8457\uff09\uff0c\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
+          )
+        } else if (n_cells == 0 && n_user == 0) {
           paste0(
             # 原文：沒有任何格子換成 NA。
             "\u6c92\u6709\u4efb\u4f55\u683c\u5b50\u63db\u6210 NA\u3002",
@@ -428,10 +446,13 @@ mod_missing_server <- function(id, files, goto = NULL) {
             "\u9084\u6709 ", kit_num(left$n), " \u683c\u770b\u8d77\u4f86\u662f\u907a\u6f0f\u503c\u4ee3\u78bc\uff0c\u6c92\u6709\u63db\u6210 NA",
             # 原文：（ | ）
             if (nzchar(left$codes)) paste0("\uff08", left$codes, "\uff09"),
-            # 原文：。如果它們也代表遺漏，請把代碼加進上面的清單
-            "\u3002\u5982\u679c\u5b83\u5011\u4e5f\u4ee3\u8868\u907a\u6f0f\uff0c\u8acb\u628a\u4ee3\u78bc\u52a0\u9032\u4e0a\u9762\u7684\u6e05\u55ae",
-            # 原文：，或改用「依 SPSS 數值標籤」
-            if (!identical(res$mode, "labels")) "\uff0c\u6216\u6539\u7528\u300c\u4f9d SPSS \u6578\u503c\u6a19\u7c64\u300d",
+            if (identical(res$mode, "labels")) {
+              # 原文：。如果它們也代表遺漏，請把它們的標籤字加進上面的關鍵字
+              "\u3002\u5982\u679c\u5b83\u5011\u4e5f\u4ee3\u8868\u907a\u6f0f\uff0c\u8acb\u628a\u5b83\u5011\u7684\u6a19\u7c64\u5b57\u52a0\u9032\u4e0a\u9762\u7684\u95dc\u9375\u5b57"
+            } else {
+              # 原文：。如果它們也代表遺漏，請把代碼加進上面的清單，或改用「依 SPSS 數值標籤」
+              "\u3002\u5982\u679c\u5b83\u5011\u4e5f\u4ee3\u8868\u907a\u6f0f\uff0c\u8acb\u628a\u4ee3\u78bc\u52a0\u9032\u4e0a\u9762\u7684\u6e05\u55ae\uff0c\u6216\u6539\u7528\u300c\u4f9d SPSS \u6578\u503c\u6a19\u7c64\u300d"
+            },
             # 原文：，再按一次「執行轉換」。
             "\uff0c\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
           )
@@ -505,6 +526,17 @@ mod_missing_server <- function(id, files, goto = NULL) {
     found_codes_hint <- function(mode) {
       dfs <- files$data()
       if (length(dfs) == 0) return("")
+      if (identical(mode, "labels")) {
+        words <- na_label_words_found(dfs, keywords = union(default_keywords(), keywords()), skip = keywords())
+        if (length(words) > 0) {
+          return(paste0(
+            # 原文：你的檔案裡遺漏值代碼的標籤寫著： | 、
+            "\u4f60\u7684\u6a94\u6848\u88e1\u907a\u6f0f\u503c\u4ee3\u78bc\u7684\u6a19\u7c64\u5beb\u8457\uff1a", paste(words, collapse = "\u3001"),
+            # 原文：。請把這些字加進上面的關鍵字（用逗號分隔），再按一次「執行轉換」。
+            "\u3002\u8acb\u628a\u9019\u4e9b\u5b57\u52a0\u9032\u4e0a\u9762\u7684\u95dc\u9375\u5b57\uff08\u7528\u9017\u865f\u5206\u9694\uff09\uff0c\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
+          ))
+        }
+      }
       found <- na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), max = 6L)
       if (!nzchar(found)) return("")
       paste0(
@@ -546,6 +578,21 @@ mod_missing_server <- function(id, files, goto = NULL) {
           # 原文：你的檔案裡沒有找到常用的遺漏值代碼，也沒有數值標籤寫著「遺漏、不適用…」的值；有自己的代碼請填在上面。
           "\u4f60\u7684\u6a94\u6848\u88e1\u6c92\u6709\u627e\u5230\u5e38\u7528\u7684\u907a\u6f0f\u503c\u4ee3\u78bc\uff0c\u4e5f\u6c92\u6709\u6578\u503c\u6a19\u7c64\u5beb\u8457\u300c\u907a\u6f0f\u3001\u4e0d\u9069\u7528\u2026\u300d\u7684\u503c\uff1b\u6709\u81ea\u5df1\u7684\u4ee3\u78bc\u8acb\u586b\u5728\u4e0a\u9762\u3002"
         }
+      )
+    })
+
+    output$id_hint <- shiny::renderUI({
+      dfs <- files$data()
+      found <- if (length(dfs) > 0) {
+        na_codes_found_text(dfs, keywords = keywords(), hits = upload_code_hits(files), labels = FALSE)
+      } else {
+        ""
+      }
+      if (!nzchar(found)) found <- "9999"
+      shiny::tags$small(
+        class = "kit-hint d-block",
+        # 原文：已預先排除名稱像 ID 的直欄（例如 id、w3id、學號），因為 ID 可能剛好等於遺漏值代碼（例如  | ）。
+        paste0("\u5df2\u9810\u5148\u6392\u9664\u540d\u7a31\u50cf ID \u7684\u76f4\u6b04\uff08\u4f8b\u5982 id\u3001w3id\u3001\u5b78\u865f\uff09\uff0c\u56e0\u70ba ID \u53ef\u80fd\u525b\u597d\u7b49\u65bc\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 ", found, "\uff09\u3002")
       )
     })
 
@@ -687,8 +734,8 @@ mod_missing_server <- function(id, files, goto = NULL) {
           # 原文：後面的分頁會用這一頁的結果；改了設定要再按一次「執行轉換」。
           "\u5f8c\u9762\u7684\u5206\u9801\u6703\u7528\u9019\u4e00\u9801\u7684\u7d50\u679c\uff1b\u6539\u4e86\u8a2d\u5b9a\u8981\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u8f49\u63db\u300d\u3002"
         } else {
-          # 原文：已處理，但沒有勾選「後面的分頁使用處理後的資料」，後面的分頁仍用原始資料。要用處理後的資料，請勾選上面的選項（不用重新執行）。
-          "\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u4ecd\u7528\u539f\u59cb\u8cc7\u6599\u3002\u8981\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\uff0c\u8acb\u52fe\u9078\u4e0a\u9762\u7684\u9078\u9805\uff08\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff09\u3002"
+          # 原文：已處理，但沒有勾選「後面的分頁使用處理後的資料」，後面的分頁仍用原始資料。要用處理後的資料，請勾選上面的選項（遺漏值不用重新執行；篩選過的話，篩選要再按一次「執行篩選」）。
+          "\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u4ecd\u7528\u539f\u59cb\u8cc7\u6599\u3002\u8981\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\uff0c\u8acb\u52fe\u9078\u4e0a\u9762\u7684\u9078\u9805\uff08\u907a\u6f0f\u503c\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff1b\u7be9\u9078\u904e\u7684\u8a71\uff0c\u7be9\u9078\u8981\u518d\u6309\u4e00\u6b21\u300c\u57f7\u884c\u7be9\u9078\u300d\uff09\u3002"
         },
         kit_combine_choices(ns)
       ), button = kit_combine_buttons(ns))

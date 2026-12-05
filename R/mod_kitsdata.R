@@ -639,8 +639,11 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       if (identical(unit_default(), "index")) shiny::updateSelectInput(session, "wave_unit", selected = "index")
     })
     wave_unit <- shiny::reactive(input$wave_unit %||% unit_default())
+    # 這一句單位選「月」時最要緊，單位選什麼都顯示
+    # 原文：這裡的月齡是每個檔案（每一波）一個值，不是每個孩子自己的月齡；孩子自己的月齡放在「還有性別、實際月齡、波次標籤」裡的「實際月齡」。
+    per_file_note <- "\u9019\u88e1\u7684\u6708\u9f61\u662f\u6bcf\u500b\u6a94\u6848\uff08\u6bcf\u4e00\u6ce2\uff09\u4e00\u500b\u503c\uff0c\u4e0d\u662f\u6bcf\u500b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61\uff1b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61\u653e\u5728\u300c\u9084\u6709\u6027\u5225\u3001\u5be6\u969b\u6708\u9f61\u3001\u6ce2\u6b21\u6a19\u7c64\u300d\u88e1\u7684\u300c\u5be6\u969b\u6708\u9f61\u300d\u3002"
     output$wave_unit_note <- shiny::renderUI({
-      if (identical(wave_unit(), "month")) return(NULL)
+      if (identical(wave_unit(), "month")) return(shiny::tags$small(class = "kit-hint", per_file_note))
       shiny::tagList(
         shiny::tags$small(
           class = "kit-hint",
@@ -658,8 +661,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
             "kitsUI \u628a wave_m \u7576\u6210\u6708\u9f61\uff1a\u5716\u7684\u6642\u9593\u8ef8\u3001\u7528 wave_m \u6311\u984c\u76ee\u53c3\u6578\u3001\u4ee5\u6708\u8a08\u7b97\u7684\u7d50\u679c\uff08\u4f8b\u5982\u5e7e\u500b\u6708\u5927\u6709\u4e00\u534a\u5b69\u5b50\u901a\u904e\uff09",
             # 原文：都照月來算。用年或波次序號時，看這些結果要自己換算。
             "\u90fd\u7167\u6708\u4f86\u7b97\u3002\u7528\u5e74\u6216\u6ce2\u6b21\u5e8f\u865f\u6642\uff0c\u770b\u9019\u4e9b\u7d50\u679c\u8981\u81ea\u5df1\u63db\u7b97\u3002",
-            # 原文：這裡的月齡是每個檔案（每一波）一個值，不是每個孩子自己的月齡；孩子自己的月齡放在「還有性別、實際月齡、波次標籤」裡的「實際月齡」。
-            "\u9019\u88e1\u7684\u6708\u9f61\u662f\u6bcf\u500b\u6a94\u6848\uff08\u6bcf\u4e00\u6ce2\uff09\u4e00\u500b\u503c\uff0c\u4e0d\u662f\u6bcf\u500b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61\uff1b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61\u653e\u5728\u300c\u9084\u6709\u6027\u5225\u3001\u5be6\u969b\u6708\u9f61\u3001\u6ce2\u6b21\u6a19\u7c64\u300d\u88e1\u7684\u300c\u5be6\u969b\u6708\u9f61\u300d\u3002"
+            per_file_note
           )
         )
       )
@@ -699,16 +701,16 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
       spread <- if (has_files()) step1()$wave_spread
       wave_btn <- if (length(spread) > 0) {
         if (wave_acked()) {
-          # 原文：已確認時間點是每個孩子的月齡。 | 改回來
-          shiny::tags$div(class = "kit-hint", "\u5df2\u78ba\u8a8d\u6642\u9593\u9ede\u662f\u6bcf\u500b\u5b69\u5b50\u7684\u6708\u9f61\u3002",
+          # 原文：已確認時間點這一欄沒選錯。 | 改回來
+          shiny::tags$div(class = "kit-hint", "\u5df2\u78ba\u8a8d\u6642\u9593\u9ede\u9019\u4e00\u6b04\u6c92\u9078\u932f\u3002",
                           # 原文：改回來
                           shiny::actionLink(ns("unack_wave"), "\u6539\u56de\u4f86"))
         } else {
           shiny::tags$div(
             # 原文：不改的話，要先按這個才能轉換：
             shiny::tags$span(class = "kit-hint", "\u4e0d\u6539\u7684\u8a71\uff0c\u8981\u5148\u6309\u9019\u500b\u624d\u80fd\u8f49\u63db\uff1a"),
-            # 原文：我確定時間點是每個孩子的月齡
-            shiny::actionButton(ns("ack_wave"), "\u6211\u78ba\u5b9a\u6642\u9593\u9ede\u662f\u6bcf\u500b\u5b69\u5b50\u7684\u6708\u9f61", class = "btn-default btn-choice")
+            # 原文：我確定時間點這一欄沒選錯
+            shiny::actionButton(ns("ack_wave"), "\u6211\u78ba\u5b9a\u6642\u9593\u9ede\u9019\u4e00\u6b04\u6c92\u9078\u932f", class = "btn-default btn-choice")
           )
         }
       }
@@ -719,7 +721,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
         if (length(notes) > 0) kit_callout(warn = TRUE, lapply(notes, shiny::tags$div), wave_btn)
       )
     })
-    # 「我確定時間點是每個孩子的月齡」：記下當時那一句；時間點改了（那一句變了）就要再按一次
+    # 「我確定時間點這一欄沒選錯」：記下當時那一句；時間點改了（那一句變了）就要再按一次
     wave_ack <- shiny::reactiveVal(NULL)
     wave_acked <- shiny::reactive({
       spread <- step1()$wave_spread
@@ -1453,7 +1455,7 @@ mod_kitsdata_server <- function(id, files, working, goto, na_codes = NULL, stack
               if (isTRUE(ack$codes > 0)) {
                 # 原文：第 3 步選了「它們是真的分數，不是遺漏」：作答檔裡有  |  格分數看起來像遺漏值代碼（例如 8888、9999），kits 會把它們當成真的分數。如果它們其實是遺漏，請回第 3 步按「改回來」，再到「遺漏值處理」改掉。
                 paste0("\u7b2c 3 \u6b65\u9078\u4e86\u300c\u5b83\u5011\u662f\u771f\u7684\u5206\u6578\uff0c\u4e0d\u662f\u907a\u6f0f\u300d\uff1a\u4f5c\u7b54\u6a94\u88e1\u6709 ", kit_num(ack$codes), " \u683c\u5206\u6578\u770b\u8d77\u4f86\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u4f8b\u5982 8888\u30019999\uff09\uff0ckits \u6703\u628a\u5b83\u5011\u7576\u6210\u771f\u7684\u5206\u6578\u3002\u5982\u679c\u5b83\u5011\u5176\u5be6\u662f\u907a\u6f0f\uff0c\u8acb\u56de\u7b2c 3 \u6b65\u6309\u300c\u6539\u56de\u4f86\u300d\uff0c\u518d\u5230\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u6539\u6389\u3002",
-                       # 又選了「分數全部減 1」：代碼也跟著減
+                       # 又選了「分數全部減 1」：代碼不會減，作答檔裡還是原來的代碼
                        kits_codes_shift_note(
                          sort(unique(unlist(purrr::map(settings()$codes[settings()$include], function(x) x$value)))),
                          ack$shifted))

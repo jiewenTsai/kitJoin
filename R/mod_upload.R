@@ -118,10 +118,15 @@ mod_upload_server <- function(id, goto) {
       purrr::map_chr(keys(), function(k) labels[[k]] %||% "")
     })
 
-    next_label <- function(taken) {
-      k <- length(records()) + 1L
+    next_label <- function(taken, k = length(records()) + 1L) {
       while (paste0("t", k) %in% taken) k <- k + 1L
       paste0("t", k)
+    }
+    # 重複加入的檔案：原來的名稱加 _2（t1_2），不佔別的檔案的編號
+    copy_label <- function(base, taken) {
+      k <- 2L
+      while (paste0(base, "_", k) %in% taken) k <- k + 1L
+      paste0(base, "_", k)
     }
 
     move <- function(key, step) {
@@ -146,7 +151,18 @@ mod_upload_server <- function(id, goto) {
       shiny::observeEvent(input[[paste0("up_", key)]], move(key, -1L))
       shiny::observeEvent(input[[paste0("down_", key)]], move(key, 1L))
       shiny::observeEvent(input[[paste0("remove_", key)]], {
-        records(purrr::discard(records(), function(r) r$key == key))
+        recs <- purrr::discard(records(), function(r) r$key == key)
+        # 移除了原來的那一個：複本的名稱（t1_2）改回 t1
+        now <- purrr::map_chr(recs, function(r) labels[[r$key]] %||% "")
+        for (i in seq_along(recs)) {
+          base <- sub("_[0-9]+$", "", now[i])
+          if (grepl("^[tT][0-9]+_[0-9]+$", now[i]) && !base %in% now) {
+            labels[[recs[[i]]$key]] <- base
+            now[i] <- base
+            shiny::updateTextInput(session, paste0("label_", recs[[i]]$key), value = base)
+          }
+        }
+        records(recs)
       })
     }
 
@@ -219,12 +235,19 @@ mod_upload_server <- function(id, goto) {
         taken <- purrr::map_chr(recs, function(r) {
           shiny::isolate(labels[[r$key]]) %||% ""
         })
-        # 檔名有波次編號（emo_w3.sav）時照檔名取名（t3），不照上傳的順序
+        # 檔名有波次編號（emo_w3.sav）時照檔名取名（t3），不照上傳的順序。
+        # 同一個檔案又加一次：名稱是原來的加 _2（t1_2），不佔別的檔案的編號（emo_w2 還是 t2）。
+        # 沒有編號的檔案也不先拿走這一批後面的檔案檔名裡的編號
         num <- wave_number_from_name(name)
+        later <- wave_number_from_name(uploads$name[-seq_len(i)])
+        reserved <- paste0("t", later[!is.na(later)])
+        same_label <- if (!is.null(same)) shiny::isolate(labels[[same$key]]) %||% "" else ""
         labels[[key]] <- if (!is.na(num) && !paste0("t", num) %in% taken) {
           paste0("t", num)
+        } else if (nzchar(same_label)) {
+          copy_label(same_label, taken)
         } else {
-          next_label(taken)
+          next_label(c(taken, reserved), length(recs) + 1L)
         }
         # 預設遺漏值代碼的格數：上傳頁、② 都要用，讀檔時算一次（count_code_cells(hits =)）
         read$code_hits <- code_hits_by_col(read$data)
@@ -370,6 +393,9 @@ mod_upload_server <- function(id, goto) {
       action <- if (length(order_problem) > 0) sort_button()
       problem <- check_wave_labels(current_labels(), purrr::map_chr(recs, "name"))
       if (!is.null(problem)) {
+        # 這一頁就是「檔案上傳」：不說「請到「檔案上傳」」，說在下面的表格改
+        # 原文：請到「檔案上傳」 | 請在下面的表格
+        problem <- gsub("\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d", "\u8acb\u5728\u4e0b\u9762\u7684\u8868\u683c", problem, fixed = TRUE)
         # 原文：波次名稱要修改，改好以後才能串接或疊加。
         return(kit_status("error", "\u6ce2\u6b21\u540d\u7a31\u8981\u4fee\u6539\uff0c\u6539\u597d\u4ee5\u5f8c\u624d\u80fd\u4e32\u63a5\u6216\u758a\u52a0\u3002", warnings = c(problem, order_problem), action = action))
       }
@@ -426,13 +452,24 @@ mod_upload_server <- function(id, goto) {
     })
     need_missing <- shiny::reactive(has_codes() && !missing_done() && !missing_unticked())
     # 主要按鈕：要先處理遺漏值時到 ②；2 個以上的檔案時是「並排」「疊起來」兩個按鈕
+    # 同一個檔案加了兩次（duplicate_file_problems()）：串接、疊加、流失樣本用它停下來
+    duplicates <- shiny::reactive(duplicate_file_problems(records(), short = TRUE))
     next_target <- shiny::reactive({
       n <- length(records())
-      if (n == 0) NULL else if (need_missing()) "missing" else if (n >= 2) "combine"
+      if (n == 0 || length(duplicates()) > 0) NULL else if (need_missing()) "missing" else if (n >= 2) "combine"
     })
     output$next_step <- shiny::renderUI({
       n <- length(records())
       if (n == 0) return(NULL)
+      # 重複的檔案還在：先移除，不放「下一步」的按鈕
+      if (length(duplicates()) > 0) {
+        return(kit_next_step(text = shiny::tagList(
+          # 原文：先移除重複的檔案
+          shiny::tags$strong("\u5148\u79fb\u9664\u91cd\u8907\u7684\u6a94\u6848"),
+          # 原文：：在上面的清單按「移除」，留下一個就好，再往下做。
+          "\uff1a\u5728\u4e0a\u9762\u7684\u6e05\u55ae\u6309\u300c\u79fb\u9664\u300d\uff0c\u7559\u4e0b\u4e00\u500b\u5c31\u597d\uff0c\u518d\u5f80\u4e0b\u505a\u3002"
+        )))
+      }
       link <- function(id, text) shiny::actionLink(ns(id), text)
       item <- list(
         missing = if (need_missing()) shiny::tags$li(
@@ -448,8 +485,8 @@ mod_upload_server <- function(id, goto) {
         missing_unticked = shiny::tags$li(
           # 原文：「遺漏值處理」已處理，但沒有勾選「後面的分頁使用處理後的資料」，後面的分頁還是用原始資料 → 
           "\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u5df2\u8655\u7406\uff0c\u4f46\u6c92\u6709\u52fe\u9078\u300c\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u8655\u7406\u5f8c\u7684\u8cc7\u6599\u300d\uff0c\u5f8c\u9762\u7684\u5206\u9801\u9084\u662f\u7528\u539f\u59cb\u8cc7\u6599 \u2192 ",
-          # 原文：回「遺漏值處理」勾選 | （不用重新執行）
-          link("goto_missing", "\u56de\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u52fe\u9078"), "\uff08\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff09"
+          # 原文：回「遺漏值處理」勾選 | （遺漏值不用重新執行；篩選過的話，篩選要再按一次執行）
+          link("goto_missing", "\u56de\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u52fe\u9078"), "\uff08\u907a\u6f0f\u503c\u4e0d\u7528\u91cd\u65b0\u57f7\u884c\uff1b\u7be9\u9078\u904e\u7684\u8a71\uff0c\u7be9\u9078\u8981\u518d\u6309\u4e00\u6b21\u57f7\u884c\uff09"
         ),
         missing_one = shiny::tags$li(
           # 原文：只改遺漏值代碼 → 到  | 遺漏值處理 | ，處理後直接下載
@@ -577,7 +614,10 @@ mod_upload_server <- function(id, goto) {
       code_hits = shiny::reactive(purrr::map(records(), "code_hits")),
       encodings = shiny::reactive(purrr::map_chr(records(), "encoding")),
       # 讀檔時保留了 SPSS／Stata 的使用者自訂遺漏值（「用 R 怎麼做」的讀檔程式碼跟著寫）
-      user_na = shiny::reactive(isTRUE(input$user_na))
+      user_na = shiny::reactive(isTRUE(input$user_na)),
+      # 同一個檔案加了兩次：每一對一句（「第 1 個 emo_w1.sav 和第 2 個 emo_w1.sav 是同一個檔案」）；
+      # 沒有時 character(0)
+      duplicates = duplicates
     )
 
     output$code <- shiny::renderUI(
@@ -716,9 +756,10 @@ wave_order_problems <- function(names, labels) {
 #' 同一個檔案加了兩次：檔名相同，或內容完全相同（直欄名稱、橫列數、每一格都一樣）
 #'
 #' @param recs 上傳頁的檔案清單（每個元素有 name、data）
+#' @param short TRUE 時是短的說法（給別的分頁）：「第 1 個 a.sav 和第 2 個 a.sav 是同一個檔案」
 #' @return 每一對一句：「這兩個檔案一樣（a.sav 和 b.sav：檔名相同），要移除一個嗎？……」
 #' @noRd
-duplicate_file_problems <- function(recs) {
+duplicate_file_problems <- function(recs, short = FALSE) {
   n <- length(recs)
   if (n < 2) return(character(0))
   out <- character(0)
@@ -735,6 +776,15 @@ duplicate_file_problems <- function(recs) {
         "\u5167\u5bb9\u5b8c\u5168\u76f8\u540c"
       }
       if (is.null(why)) next
+      if (isTRUE(short)) {
+        out <- c(out, paste0(
+          # 原文：第  |  個  |  和第  |  個  |  是同一個檔案
+          "\u7b2c ", i, " \u500b ", a$name, " \u548c\u7b2c ", j, " \u500b ", b$name, " \u662f\u540c\u4e00\u500b\u6a94\u6848",
+          # 原文：（內容完全相同）
+          if (!identical(a$name, b$name)) "\uff08\u5167\u5bb9\u5b8c\u5168\u76f8\u540c\uff09"
+        ))
+        next
+      }
       out <- c(out, paste0(
         # 原文：這兩個檔案一樣（第  |  個  |  和第  |  個  | ：
         "\u9019\u5169\u500b\u6a94\u6848\u4e00\u6a23\uff08\u7b2c ", i, " \u500b ", a$name, " \u548c\u7b2c ", j, " \u500b ", b$name, "\uff1a", why,

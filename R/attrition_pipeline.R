@@ -196,6 +196,12 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
     flag_col = flag_col,
     summary = summary_tbl,
     n_lost_id_only = n_lost_id_only,
+    # 一次標好幾個後期時（build_attrition_waves()）合成一張表用的數字
+    counts = list(
+      n_base = nrow(baseline_df), n_follow = n_follow_unique,
+      n_keep = sum(flag == 0L, na.rm = TRUE), n_lost = n_lost,
+      n_id_only = n_lost_id_only, n_na = n_na
+    ),
     id_only_text = if (n_lost_id_only > 0) attrition_id_only_text(n_lost_id_only, extra$first),
     warnings = c(
       if (!is.null(extra)) extra_key_warning_text(extra),
@@ -246,6 +252,135 @@ build_attrition <- function(baseline_df, followup_df, id_vars,
   )
 }
 
+#' 一次標好幾個後期時的流失欄名稱：每個後期一個（attrition_t2、attrition_t3）
+#'
+#' 名稱撞在一起時（例如波次名稱都看不出編號，都叫 attrition）改用上傳順序的編號
+#' （attrition_2、attrition_3），還是撞的話再加 _2、_3。
+#' @param follow_labels 各後期的波次名稱
+#' @param follow_pos 各後期在上傳順序裡是第幾個
+#' @noRd
+attrition_flag_names <- function(follow_labels, follow_pos = seq_along(follow_labels)) {
+  follow_labels <- as.character(follow_labels %||% character(0))
+  out <- vapply(follow_labels, attrition_flag_name, character(1), USE.NAMES = FALSE)
+  clash <- out %in% out[duplicated(out)]
+  out[clash] <- paste0("attrition_", follow_pos[clash])
+  make.unique(out, sep = "_")
+}
+
+#' 一次標好幾個後期（三波時前期 t1、後期 t2 和 t3）：每個後期在前期加一個流失直欄
+#'
+#' 依序呼叫 build_attrition()，前期的資料一路加上 attrition_t2、attrition_t3。只有一個後期時
+#' 和 build_attrition() 完全一樣（多一個 flag_cols）。
+#' @param followup_dfs 各後期的資料框（list）
+#' @param follow_id_vars 後期的 ID 直欄（每個後期都用同一組）
+#' @param flag_names 各後期的流失欄名稱（attrition_flag_names()）
+#' @param wave_labels 前期、各後期的波次名稱（c("t1", "t2", "t3")）；可不給
+#' @param follow_shown 各後期給使用者看的稱呼（「t3（emo_w3.sav）」）；可不給
+#' @param order_reversed 各後期的 attrition_reversed_reason()（list；NULL 表示順序沒問題）
+#' @return build_attrition() 的結果，加上 flag_cols；好幾個後期時 summary 是每個後期一個直欄的表，
+#'   waves 是每個後期的人數（狀態框用）
+#' @noRd
+build_attrition_waves <- function(baseline_df, followup_dfs, id_vars,
+                                  follow_id_vars = id_vars, flag_names = NULL,
+                                  wave_labels = NULL, follow_shown = NULL,
+                                  order_reversed = NULL) {
+  k <- length(followup_dfs)
+  # 原文：請選擇後期樣本。
+  if (k == 0) kit_abort("\u8acb\u9078\u64c7\u5f8c\u671f\u6a23\u672c\u3002")
+  flag_names <- flag_names %||% attrition_flag_names(rep("", k), seq_len(k) + 1L)
+  labels_of <- function(i) if (length(wave_labels) == k + 1) wave_labels[c(1, i + 1)]
+  if (k == 1) {
+    out <- build_attrition(
+      baseline_df, followup_dfs[[1]], id_vars, follow_id_vars = follow_id_vars,
+      flag_name = flag_names[1], wave_labels = labels_of(1),
+      order_reversed = order_reversed[[1]] %||% FALSE
+    )
+    out$flag_cols <- out$flag_col
+    return(out)
+  }
+  shown <- follow_shown %||% flag_names
+  # 後期的 ID 直欄名稱不一樣（w2_id、w3id）：這裡一次只能用同一組，先說怎麼辦
+  for (i in seq_len(k)) {
+    lacking <- setdiff(follow_id_vars, names(followup_dfs[[i]]))
+    if (length(lacking) > 0) {
+      kit_abort(
+        # 原文：後期  |  沒有  | 、 |  直欄。
+        "\u5f8c\u671f ", shown[i], " \u6c92\u6709 ", paste(lacking, collapse = "\u3001"), " \u76f4\u6b04\u3002",
+        # 原文：各後期的 ID 直欄名稱不一樣時，請一次選一個後期樣本，分開執行。
+        "\u5404\u5f8c\u671f\u7684 ID \u76f4\u6b04\u540d\u7a31\u4e0d\u4e00\u6a23\u6642\uff0c\u8acb\u4e00\u6b21\u9078\u4e00\u500b\u5f8c\u671f\u6a23\u672c\uff0c\u5206\u958b\u57f7\u884c\u3002"
+      )
+    }
+  }
+  current <- baseline_df
+  runs <- vector("list", k)
+  for (i in seq_len(k)) {
+    runs[[i]] <- build_attrition(
+      current, followup_dfs[[i]], id_vars, follow_id_vars = follow_id_vars,
+      flag_name = flag_names[i], wave_labels = labels_of(i),
+      order_reversed = order_reversed[[i]] %||% FALSE
+    )
+    current <- runs[[i]]$result
+  }
+  flag_cols <- vapply(runs, function(r) r$flag_col, character(1))
+  # 每次都一樣的提醒（前期的 ID 重複、ID 多選了直欄…）只說一次；只有某個後期才有的，前面寫出是哪個後期
+  merge_msgs <- function(field) {
+    all <- lapply(runs, function(r) r[[field]] %||% character(0))
+    common <- Reduce(intersect, all)
+    c(common, unlist(lapply(seq_len(k), function(i) {
+      own <- setdiff(all[[i]], common)
+      # 原文：後期  | ：
+      if (length(own) > 0) paste0("\u5f8c\u671f ", shown[i], "\uff1a", own)
+    })))
+  }
+  cnt <- lapply(runs, `[[`, "counts")
+  num <- function(field) vapply(cnt, function(x) as.numeric(x[[field]]), numeric(1))
+  any_id_only <- any(num("n_id_only") > 0)
+  id_first <- if (any_id_only) extra_key_info(list(baseline_df, followup_dfs[[1]]), id_vars)$first
+  rows <- list(
+    # 原文：前期樣本橫列數
+    "\u524d\u671f\u6a23\u672c\u6a6b\u5217\u6578" = num("n_base"),
+    # 原文：後期樣本不重複 ID 數
+    "\u5f8c\u671f\u6a23\u672c\u4e0d\u91cd\u8907 ID \u6578" = num("n_follow"),
+    # 原文：留存（= 0）
+    "\u7559\u5b58\uff08= 0\uff09" = num("n_keep"),
+    # 原文：流失（= 1）
+    "\u6d41\u5931\uff08= 1\uff09" = num("n_lost")
+  )
+  if (any_id_only) {
+    # 原文：流失中只用  | 第一個 ID 直欄 |  就配得上（可能不是真的流失）
+    rows[[paste0("\u6d41\u5931\u4e2d\u53ea\u7528 ", id_first %||% "\u7b2c\u4e00\u500b ID \u76f4\u6b04", " \u5c31\u914d\u5f97\u4e0a\uff08\u53ef\u80fd\u4e0d\u662f\u771f\u7684\u6d41\u5931\uff09")]] <- num("n_id_only")
+  }
+  # 原文：ID 空白無法比對（流失直欄空白）
+  rows[["ID \u7a7a\u767d\u7121\u6cd5\u6bd4\u5c0d\uff08\u6d41\u5931\u76f4\u6b04\u7a7a\u767d\uff09"]] <- num("n_na")
+  # 原文：項目
+  summary_tbl <- tibble::tibble("\u9805\u76ee" = names(rows))
+  for (i in seq_len(k)) {
+    summary_tbl[[flag_cols[i]]] <- vapply(rows, function(v) v[i], numeric(1), USE.NAMES = FALSE)
+  }
+  id_only <- unlist(lapply(seq_len(k), function(i) {
+    # 原文：後期  | ：
+    if (length(runs[[i]]$id_only_text) > 0) paste0("\u5f8c\u671f ", shown[i], "\uff1a", runs[[i]]$id_only_text)
+  }))
+  list(
+    result = current,
+    flag_col = flag_cols[1],
+    flag_cols = flag_cols,
+    summary = summary_tbl,
+    n_lost_id_only = sum(num("n_id_only")),
+    id_only_text = if (length(id_only) > 0) paste(id_only, collapse = ""),
+    waves = tibble::tibble(
+      shown = shown, flag_col = flag_cols,
+      n_keep = num("n_keep"), n_lost = num("n_lost")
+    ),
+    warnings = merge_msgs("warnings"),
+    notes = c(
+      merge_msgs("notes"),
+      # 原文：輸出直欄數：前期全部直欄，加上  | 、 | ，共  |  個。
+      paste0("\u8f38\u51fa\u76f4\u6b04\u6578\uff1a\u524d\u671f\u5168\u90e8\u76f4\u6b04\uff0c\u52a0\u4e0a ", paste(flag_cols, collapse = "\u3001"), "\uff0c\u5171 ", kit_num(ncol(current)), " \u500b\u3002")
+    )
+  )
+}
+
 #' 流失欄的變項標籤：「t1 到 t2 是否流失」；沒有波次名稱時「前期到後期是否流失」
 #' @noRd
 attrition_var_label <- function(wave_labels) {
@@ -260,10 +395,13 @@ attrition_var_label <- function(wave_labels) {
 
 #' 流失欄的名稱：attrition_ 加上後期的波次名稱（例如 attrition_t3）
 #'
-#' 波次名稱只留英文字母、數字與底線；沒有波次名稱或留下來是空的時用 attrition。
+#' 中文數字先改成阿拉伯數字（第三波 → attrition_3），再只留英文字母、數字與底線；
+#' 沒有波次名稱或留下來是空的時用 attrition。
 #' @noRd
 attrition_flag_name <- function(follow_label) {
-  label <- gsub("[^A-Za-z0-9_]", "", follow_label %||% "")
+  label <- follow_label %||% ""
+  if (length(label) == 1 && !is.na(label)) label <- chinese_numerals_to_digits(as.character(label))
+  label <- gsub("[^A-Za-z0-9_]", "", label)
   if (length(label) != 1 || is.na(label) || !nzchar(label)) return("attrition")
   paste0("attrition_", label)
 }

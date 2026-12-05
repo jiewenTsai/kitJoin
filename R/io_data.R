@@ -132,6 +132,29 @@ codebook_table <- function(df,
   # 不是串接的結果時沒有這個屬性，codebook 照舊
   absent_n <- attr(df, "kit_absent_n", exact = TRUE)
   if (length(absent_n) == 0 || is.null(names(absent_n))) absent_n <- NULL
+  # 「有來但沒填」怎麼算，要看資料做過遺漏值處理沒有：
+  # 做過（mod_join_server() 標上 kit_na_processed）：換成空白的代碼（含 8888 不適用）都算「沒填」；
+  # 沒做過、資料裡還有像遺漏值代碼的值：代碼算成有效值，另外一欄數有來、填代碼的格數
+  processed <- isTRUE(attr(df, "kit_na_processed", exact = TRUE))
+  code_n <- if (!is.null(absent_n) && !processed) {
+    vapply(names(df), function(col) {
+      if (col %in% id_cols || !col %in% names(absent_n)) return(0)
+      x <- df[[col]]
+      raw <- if (haven::is.labelled(x)) as.vector(unclass(x)) else x
+      sum(codebook_na_like_counts(x, raw, is.na(x), codes, keywords)$n)
+    }, numeric(1))
+  }
+  has_codes <- any(code_n > 0)
+  blank_col <- if (processed) {
+    # 原文：其中有來但沒填（含換成空白的代碼，例如不適用）
+    "\u5176\u4e2d\u6709\u4f86\u4f46\u6c92\u586b\uff08\u542b\u63db\u6210\u7a7a\u767d\u7684\u4ee3\u78bc\uff0c\u4f8b\u5982\u4e0d\u9069\u7528\uff09"
+  } else if (has_codes) {
+    # 原文：其中有來但沒填（不含代碼）
+    "\u5176\u4e2d\u6709\u4f86\u4f46\u6c92\u586b\uff08\u4e0d\u542b\u4ee3\u78bc\uff09"
+  } else {
+    # 原文：其中有來但沒填
+    "\u5176\u4e2d\u6709\u4f86\u4f46\u6c92\u586b"
+  }
   rows <- lapply(names(df), function(col) {
     x <- df[[col]]
     labels <- attr(x, "labels", exact = TRUE)
@@ -178,8 +201,12 @@ codebook_table <- function(df,
       n_absent <- if (col %in% names(absent_n)) min(absent_n[[col]], sum(missing)) else NA_integer_
       # 原文：其中這一波沒來
       out[["\u5176\u4e2d\u9019\u4e00\u6ce2\u6c92\u4f86"]] <- as.integer(n_absent)
-      # 原文：其中有來但沒填
-      out[["\u5176\u4e2d\u6709\u4f86\u4f46\u6c92\u586b"]] <- as.integer(sum(missing) - n_absent)
+      out[[blank_col]] <- as.integer(sum(missing) - n_absent)
+      # 還沒做遺漏值處理：有來、填的是遺漏值代碼（9999 未填答…）的格數，和「疑似遺漏值代碼」同一套算法
+      if (has_codes) {
+        # 原文：有來但填遺漏值代碼（目前算成有效值）
+        out[["\u6709\u4f86\u4f46\u586b\u907a\u6f0f\u503c\u4ee3\u78bc\uff08\u76ee\u524d\u7b97\u6210\u6709\u6548\u503c\uff09"]] <- if (is.na(n_absent)) NA_integer_ else as.integer(code_n[[col]])
+      }
     }
     dplyr::bind_cols(out, tibble::tibble(
       # 原文：不同的值
@@ -202,22 +229,10 @@ codebook_table <- function(df,
 #' @return 「8888 不適用（3 格）、9999（5 格）：目前算成有效值」；沒有時 ""
 #' @noRd
 codebook_na_like <- function(x, raw, missing, codes, keywords) {
-  by_label <- tryCatch(label_na_codes_of(x, keywords), error = function(e) NULL)
-  valid <- raw[!missing]
-  if (length(valid) == 0) return("")
-  if (is.numeric(valid)) {
-    cand <- unique(c(if (inherits(x, c("Date", "POSIXt"))) numeric(0) else codes,
-                     if (is.numeric(by_label)) by_label))
-    valid <- as.numeric(valid)
-  } else if (is.character(valid) && length(by_label) > 0 && !is.numeric(by_label)) {
-    cand <- unique(trimws(as.character(by_label)))
-    valid <- trimws(valid)
-  } else {
-    return("")
-  }
-  n <- vapply(cand, function(v) sum(valid == v, na.rm = TRUE), numeric(1))
-  cand <- cand[n > 0]
-  n <- n[n > 0]
+  found <- codebook_na_like_counts(x, raw, missing, codes, keywords)
+  cand <- found$cand
+  n <- found$n
+  by_label <- found$by_label
   if (length(cand) == 0) return("")
   ord <- order(cand)
   cand <- cand[ord]
@@ -236,6 +251,28 @@ codebook_na_like <- function(x, raw, missing, codes, keywords) {
   text <- ifelse(is.na(label_of) | !nzchar(trimws(label_of %||% "")), value, paste(value, trimws(label_of)))
   # 原文：（ |  格） | 、 | ：目前算成有效值
   paste0(paste0(text, "\uff08", kit_num(n), " \u683c\uff09", collapse = "\u3001"), "\uff1a\u76ee\u524d\u7b97\u6210\u6709\u6548\u503c")
+}
+
+#' 還算在有效值裡、像遺漏值代碼的值和各自的格數（codebook_na_like() 和「有來但填遺漏值代碼」共用）
+#' @return list(cand, n, by_label)：沒有時 cand、n 是空的
+#' @noRd
+codebook_na_like_counts <- function(x, raw, missing, codes, keywords) {
+  by_label <- tryCatch(label_na_codes_of(x, keywords), error = function(e) NULL)
+  none <- list(cand = numeric(0), n = numeric(0), by_label = by_label)
+  valid <- raw[!missing]
+  if (length(valid) == 0) return(none)
+  if (is.numeric(valid)) {
+    cand <- unique(c(if (inherits(x, c("Date", "POSIXt"))) numeric(0) else codes,
+                     if (is.numeric(by_label)) by_label))
+    valid <- as.numeric(valid)
+  } else if (is.character(valid) && length(by_label) > 0 && !is.numeric(by_label)) {
+    cand <- unique(trimws(as.character(by_label)))
+    valid <- trimws(valid)
+  } else {
+    return(none)
+  }
+  n <- vapply(cand, function(v) sum(valid == v, na.rm = TRUE), numeric(1))
+  list(cand = cand[n > 0], n = unname(n[n > 0]), by_label = by_label)
 }
 
 #' Stata 合法的欄名：英文字母或底線開頭，只有英數字與底線，最多 32 字元，不重複

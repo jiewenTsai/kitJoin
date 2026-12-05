@@ -38,7 +38,8 @@ test_that("遺漏值處理一格都沒換時是黃色提醒，不是綠色完成
     session$setInputs(`upload-files` = up_df(paths))
     session$setInputs(`missing-na_mode` = "labels", `missing-keywords` = "找不到的字",
                       `missing-use_downstream` = TRUE)
-    expect_match(output[["missing-label_found"]]$html, "把那個字加進上面的關鍵字")
+    # 第七輪 A：列出檔案裡遺漏值代碼的標籤字
+    expect_match(output[["missing-label_found"]]$html, "加進上面的關鍵字")
     expect_no_match(output[["missing-label_found"]]$html, "CSV 檔都沒有")
     session$setInputs(`missing-run` = 1)
     html <- output[["missing-status"]]$html
@@ -94,7 +95,7 @@ test_that("ID 多選、第一欄自己就能分辨每個人而多加的欄讓人
   )
   w <- extra_key_warning(dfs, c("id", "sex"))
   expect_match(w, "只用 id 時有 3 人")
-  expect_match(w, "只剩 2 人")
+  expect_match(w, "只剩 2 個 ID 組合")
   dfs[[2]]$sex[1] <- 1
   expect_null(extra_key_warning(dfs, c("id", "sex")))
   expect_null(extra_key_warning(dfs, "id"))

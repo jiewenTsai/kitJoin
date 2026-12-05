@@ -7,7 +7,7 @@
 #' 變項檔的檔名：w1.csv → w1_variables.csv（.csv.gz 的變項檔也是 .csv，Excel 才開得了）
 #' @noRd
 convert_dict_name <- function(out_name) {
-  paste0(sub("[.](csv[.]gz|csv|gz|zsav|sav)$", "", out_name, ignore.case = TRUE), "_variables.csv")
+  paste0(sub("[.](csv[.]gz|csv|gz|zsav|sav|dta)$", "", out_name, ignore.case = TRUE), "_variables.csv")
 }
 
 #' 變項檔的內容：labelled::generate_dictionary(details = "full")，清單欄轉成文字
@@ -17,8 +17,9 @@ convert_dict_name <- function(out_name) {
 sav_dictionary <- function(df) {
   dict <- labelled::convert_list_columns_to_character(labelled::generate_dictionary(df, details = "full"))
   dict <- tibble::as_tibble(lapply(dict, unname))
-  # 加一欄 SPSS 的測量水準（nominal、ordinal、scale；haven 與 labelled 都不讀，見 R/sav_measure.R）
-  dict$measure <- unname(purrr::map_chr(df[dict$variable], col_measure))
+  # 加一欄 SPSS 的測量水準（nominal、ordinal、scale；haven 與 labelled 都不讀，見 R/sav_measure.R）。
+  # 和 codebook、寫 SAV 用同一個規則（col_measure_out()：1 男 2 女這種代碼是名義），兩個檔才不會打架
+  dict$measure <- unname(purrr::map_chr(df[dict$variable], col_measure_out))
   dict
 }
 
@@ -95,7 +96,19 @@ parse_missing <- function(values, range) {
 #'   values 是數值標籤的值（文字），labels 是對應的標籤
 #' @noRd
 read_variables_file <- function(path, name) {
-  dict <- read_csv_auto(path)$data
+  # 變項檔一定是 CSV：上傳了 SAV、Excel 等檔時，說是變項檔放錯了（不說「CSV 讀不了」）
+  if (!grepl("[.]csv$", tolower(name %||% ""))) {
+    # 原文：變項檔  | 不是 CSV。變項檔要是 CSV：轉換時一起輸出的 _variables.csv，或下載的 codebook（_codebook.csv）。
+    kit_abort("\u8b8a\u9805\u6a94 ", name, " \u4e0d\u662f CSV\u3002\u8b8a\u9805\u6a94\u8981\u662f CSV\uff1a\u8f49\u63db\u6642\u4e00\u8d77\u8f38\u51fa\u7684 _variables.csv\uff0c\u6216\u4e0b\u8f09\u7684 codebook\uff08_codebook.csv\uff09\u3002",
+              if (grepl("[.]z?sav$", tolower(name))) {
+                # 原文：SAV 檔請放在上面的「要轉換的檔案」。
+                "SAV \u6a94\u8acb\u653e\u5728\u4e0a\u9762\u7684\u300c\u8981\u8f49\u63db\u7684\u6a94\u6848\u300d\u3002"
+              })
+  }
+  dict <- tryCatch(read_csv_auto(path)$data, error = function(e) {
+    # 原文：無法讀取變項檔  | ：它看起來不是文字格式的 CSV。變項檔要是 CSV（_variables.csv 或 codebook 的 CSV）。
+    kit_abort("\u7121\u6cd5\u8b80\u53d6\u8b8a\u9805\u6a94 ", name, "\uff1a\u5b83\u770b\u8d77\u4f86\u4e0d\u662f\u6587\u5b57\u683c\u5f0f\u7684 CSV\u3002\u8b8a\u9805\u6a94\u8981\u662f CSV\uff08_variables.csv \u6216 codebook \u7684 CSV\uff09\u3002")
+  })
   cols <- names(dict)
   low <- tolower(trimws(cols))
   text <- function(field) {
@@ -240,6 +253,29 @@ code_convert <- function(name, target, labels_as_text = FALSE, dict_name = NULL)
   if (is.na(kind) || !target %in% convert_targets(kind)) return(NULL)
   out <- convert_out_name(name, target)
   write_fun <- if (target == "csv") "write_excel_csv" else "write_csv"
+  if (kind == "dta") {
+    read <- paste0("data <- read_dta(", r_str(name), ")")
+    if (target == "sav") {
+      return(code_lines(
+        "library(haven)", "",
+        read,
+        # 原文：# SPSS 檔：變項標籤、數值標籤留著
+        "# SPSS \u6a94\uff1a\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\u7559\u8457",
+        paste0("write_sav(zap_missing(data), ", r_str(out), ")")
+      ))
+    }
+    return(code_lines(
+      "library(haven)", "library(readr)", "library(labelled)", "",
+      read, "",
+      # 原文：# 變項檔：一個變項一個橫列（變項標籤、數值標籤）
+      "# \u8b8a\u9805\u6a94\uff1a\u4e00\u500b\u8b8a\u9805\u4e00\u500b\u6a6b\u5217\uff08\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\uff09",
+      "vars <- generate_dictionary(data, details = \"full\")",
+      paste0("write_excel_csv(convert_list_columns_to_character(vars), ",
+             r_str(convert_dict_name(out)), ", na = \"\")"), "",
+      if (labels_as_text) "data_out <- as_factor(zap_missing(data))" else "data_out <- zap_labels(zap_missing(data))",
+      paste0(write_fun, "(data_out, ", r_str(out), ", na = \"\")")
+    ))
+  }
   if (target == "dta") {
     read <- if (kind == "sav") {
       paste0("data <- zap_missing(read_sav(", r_str(name), "))")
@@ -348,6 +384,6 @@ code_convert <- function(name, target, labels_as_text = FALSE, dict_name = NULL)
 #' 變項檔和 codebook 的關係：格式轉換的兩個方向（SAV 轉 CSV、CSV 轉 SAV）都用這一句
 #' @noRd
 convert_dict_note <- function() {
-  # 原文：變項檔（_variables.csv）是精簡的 codebook，只記標籤；完整的 codebook 在轉換後按「下載 codebook」。CSV 轉 SAV 時，兩種都可以上傳，依直欄名稱貼回標籤。
-  "\u8b8a\u9805\u6a94\uff08_variables.csv\uff09\u662f\u7cbe\u7c21\u7684 codebook\uff0c\u53ea\u8a18\u6a19\u7c64\uff1b\u5b8c\u6574\u7684 codebook \u5728\u8f49\u63db\u5f8c\u6309\u300c\u4e0b\u8f09 codebook\u300d\u3002CSV \u8f49 SAV \u6642\uff0c\u5169\u7a2e\u90fd\u53ef\u4ee5\u4e0a\u50b3\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002"
+  # 原文：變項檔（_variables.csv）是精簡的 codebook，只記標籤；完整的 codebook 選好檔案就可以按「下載 codebook」。CSV 轉 SAV 時，兩種都可以上傳，依直欄名稱貼回標籤。
+  "\u8b8a\u9805\u6a94\uff08_variables.csv\uff09\u662f\u7cbe\u7c21\u7684 codebook\uff0c\u53ea\u8a18\u6a19\u7c64\uff1b\u5b8c\u6574\u7684 codebook \u9078\u597d\u6a94\u6848\u5c31\u53ef\u4ee5\u6309\u300c\u4e0b\u8f09 codebook\u300d\u3002CSV \u8f49 SAV \u6642\uff0c\u5169\u7a2e\u90fd\u53ef\u4ee5\u4e0a\u50b3\uff0c\u4f9d\u76f4\u6b04\u540d\u7a31\u8cbc\u56de\u6a19\u7c64\u3002"
 }

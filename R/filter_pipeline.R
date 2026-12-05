@@ -224,6 +224,41 @@ filter_none_excluded_note <- function(res) {
   )
 }
 
+#' 條件的值在「遺漏值處理」已經換成空白：「emo1：9999 已經在「遺漏值處理」換成空白；……」
+#'
+#' 等於、不等於、是其中之一這類條件的值，原始資料裡有、篩選用的資料裡一格都沒有時才說
+#' （例如遺漏值處理把 9999 換成 NA 以後，條件 emo1 等於 9999 一個人都篩不到）。
+#' @param specs 各檔設定（filter_spec_clean()）
+#' @param raw 各檔原始上傳的資料（和 specs 同順序）
+#' @param dfs 各檔篩選用的資料（遺漏值處理後的資料）
+#' @return 文字向量；沒有時 character(0)
+#' @noRd
+filter_na_code_notes <- function(specs, raw, dfs) {
+  out <- character(0)
+  for (i in seq_along(specs)) {
+    sp <- specs[[i]]
+    if (is.null(sp) || !isTRUE(sp$active) || i > length(raw) || i > length(dfs)) next
+    for (cond in sp$conds) {
+      if (!is.null(cond$problem) || !isTRUE(cond$op %in% c("eq", "ne", "in", "not_in"))) next
+      before <- raw[[i]][[cond$col]]
+      now <- dfs[[i]][[cond$col]]
+      if (!is.numeric(before) || !is.numeric(now)) next
+      before <- as.numeric(unclass(before))
+      now <- as.numeric(unclass(now))
+      vals <- suppressWarnings(as.numeric(cond$value))
+      for (v in unique(vals[!is.na(vals)])) {
+        if (any(before == v, na.rm = TRUE) && !any(now == v, na.rm = TRUE)) {
+          out <- c(out, paste0(
+            # 原文：： |  已經在「遺漏值處理」換成空白；要找沒填的人，條件選「是空白」。
+            cond$col, "\uff1a", num_to_text(v), " \u5df2\u7d93\u5728\u300c\u907a\u6f0f\u503c\u8655\u7406\u300d\u63db\u6210\u7a7a\u767d\uff1b\u8981\u627e\u6c92\u586b\u7684\u4eba\uff0c\u689d\u4ef6\u9078\u300c\u662f\u7a7a\u767d\u300d\u3002"
+          ))
+        }
+      }
+    }
+  }
+  unique(out)
+}
+
 # ── 條件 ─────────────────────────────────────────────────────────────────────
 
 #' 畫面上的一個條件整理成固定的樣子，並檢查有沒有填完

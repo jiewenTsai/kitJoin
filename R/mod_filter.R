@@ -625,6 +625,11 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         if (length(d) == 0) kit_abort("\u8acb\u5148\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u52a0\u5165\u6a94\u6848\u3002")
         s <- specs_now()[keys]
         out <- filter_files(unname(d[keys]), unname(s), shown_names())
+        # 條件的值在「遺漏值處理」已經換成空白（例如 emo1 等於 9999）：篩不到人，說一聲
+        raw <- files$data()
+        if (length(raw) == length(keys)) {
+          out$warnings <- c(filter_na_code_notes(unname(s), raw, unname(d[keys])), out$warnings)
+        }
         c(out, list(keys = keys, names = shown_names(), files = files$names(), specs = s))
       },
       done = function(res) filter_done_status(res, use_downstream()),
@@ -871,7 +876,10 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
 
     sum_res <- shiny::reactiveVal(NULL)
     sum_err <- shiny::reactiveVal(NULL)
+    # 換了檔案、舊的摘要清掉時說一聲（不然表格不見了，不知道要再按）
+    sum_note <- shiny::reactiveVal(NULL)
     shiny::observeEvent(input$sum_run, {
+      sum_note(NULL)
       src <- sum_src()
       out <- tryCatch({
         # 原文：請先到「檔案上傳」加入檔案。
@@ -896,7 +904,7 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
           length(labs) <= 3
         })]
         list(table = tbl, filtered = src$filtered, skipped = attr(tbl, "skipped"), labelled = labelled,
-             in_groups = in_groups)
+             in_groups = in_groups, key = src$key)
       }, error = function(e) e)
       if (inherits(out, "error")) {
         sum_res(NULL)
@@ -910,6 +918,11 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
     shiny::observeEvent(
       list(sum_src(), input$sum_groups, input$sum_vars, input$sum_stats),
       {
+        prev <- sum_res()
+        if (!is.null(prev) && !identical(prev$key, sum_src()$key)) {
+          # 原文：換了檔案，請再按「計算摘要」。
+          sum_note("\u63db\u4e86\u6a94\u6848\uff0c\u8acb\u518d\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002")
+        }
         sum_res(NULL)
         sum_err(NULL)
       },
@@ -920,6 +933,8 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
       if (!is.null(err)) return(shiny::tags$div(class = "mt-3", kit_callout(warn = TRUE, err)))
       r <- sum_res()
       if (is.null(r)) {
+        note <- sum_note()
+        if (!is.null(note)) return(shiny::tags$div(class = "mt-3", kit_callout(note)))
         # 原文：選好變項後按「計算摘要」。
         return(shiny::tags$p(class = "kit-hint mt-2", "\u9078\u597d\u8b8a\u9805\u5f8c\u6309\u300c\u8a08\u7b97\u6458\u8981\u300d\u3002"))
       }

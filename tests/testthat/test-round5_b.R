@@ -45,7 +45,8 @@ test_that("1 順序判斷：看波次名稱，看不出先後時看檔名", {
 
 test_that("1 串接、疊加：第一個檔案不是最早的一波時，結果的提醒放最前面", {
   dfs <- list(tibble::tibble(id = 1:3, x = 1:3), tibble::tibble(id = 1:5, x = 1:5))
-  out <- join_waves(dfs, c("w2.sav", "w1.sav"), c("t2", "t1"), "id")
+  # 第七輪起向後追蹤樣本會停下來（test-round7_b.R）；全樣本照樣黃色提醒
+  out <- join_waves(dfs, c("w2.sav", "w1.sav"), c("t2", "t1"), "id", method = "full_join")
   expect_match(out$order_warning, "不是最早的一波")
   expect_identical(out$warnings[1], out$order_warning)
   ok <- join_waves(rev(dfs), c("w1.sav", "w2.sav"), c("t1", "t2"), "id")
@@ -64,7 +65,8 @@ test_that("1、4 依序加入 w3、w2、w1：串接頁執行前就黃色提醒�
     note <- output[["join-order_note"]]$html
     expect_match(note, "不是最早的一波")
     expect_match(note, "join-goto_upload_order")
-    session$setInputs(`join-by_vars` = "id", `join-method` = "left_join")
+    # 向後追蹤樣本第七輪起停下來（test-round7_b.R）；全樣本照樣黃色
+    session$setInputs(`join-by_vars` = "id", `join-method` = "full_join")
     session$setInputs(`join-run` = 1)
     html <- output[["join-status"]]$html
     expect_match(html, "alert-warning")

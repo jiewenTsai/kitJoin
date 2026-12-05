@@ -168,7 +168,7 @@ test_that("3 時間點選 age_m（單位月）：要按「我確定」才能轉�
     kd_cells(session, "wave_m", c("age_m", "age_m", "age_m"))
     kd_cells(session, "subj_id", c("id", "id", "id"))
     kd_set(session, wave_unit = "month")
-    expect_match(kd_out(output, "step1_problems"), "我確定時間點是每個孩子的月齡", fixed = TRUE)
+    expect_match(kd_out(output, "step1_problems"), "我確定時間點這一欄沒選錯", fixed = TRUE)
     kd_click(session, "ok1")
     kd_pick(session, "emo")
     kd_click(session, "ok2")
@@ -180,7 +180,7 @@ test_that("3 時間點選 age_m（單位月）：要按「我確定」才能轉�
     expect_match(status, "還不能轉換", fixed = TRUE)
     expect_match(status, "像每個孩子的實際月齡", fixed = TRUE)
     kd_click(session, "ack_wave")
-    expect_match(kd_out(output, "step1_problems"), "已確認時間點是每個孩子的月齡", fixed = TRUE)
+    expect_match(kd_out(output, "step1_problems"), "已確認時間點這一欄沒選錯", fixed = TRUE)
     kd_click(session, "run")
     expect_match(kd_out(output, "status"), "完成")
     # 改回 1、2、3：不用再確認

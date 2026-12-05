@@ -486,7 +486,8 @@ kits_pick_cols <- function(cols, text) {
   cols[Reduce(`|`, lapply(pre, function(p) startsWith(tolower(cols), tolower(p))))]
 }
 
-#' 遺漏值代碼當成分數，又選了「分數全部減 m」：代碼也跟著減（例如 9999 變 9998）
+#' 遺漏值代碼當成分數，又選了「分數全部減 m」：代碼不在計分對照裡，不會減，
+#' 作答檔裡還是原來的代碼（kits_apply_maps() 只改對照裡有的原分數）
 #' @param vals 代碼的值
 #' @param shifted 已經減掉的分數（0 或 NULL 時沒有減）
 #' @return 一句提醒，或 NULL
@@ -494,18 +495,14 @@ kits_pick_cols <- function(cols, text) {
 kits_codes_shift_note <- function(vals, shifted) {
   m <- shifted %||% 0
   if (m == 0 || length(vals) == 0) return(NULL)
-  v <- suppressWarnings(as.numeric(utils::head(vals, 2)))
+  v <- suppressWarnings(as.numeric(utils::head(vals, 3)))
   v <- v[is.finite(v)]
-  ex <- if (length(v) > 0) paste0(
-    # 原文：（例如  | 、 |  變成  | ）
-    "\uff08\u4f8b\u5982 ", paste(kits_id_text(v), collapse = "\u3001"), " \u8b8a\u6210 ",
-    paste(kits_id_text(v - m), collapse = "\u3001"), "\uff09"
-  )
+  if (length(v) == 0) return(NULL)
   paste0(
-    # 原文：你也選了「分數全部減  | 」：這些代碼也跟著減了
-    "\u4f60\u4e5f\u9078\u4e86\u300c\u5206\u6578\u5168\u90e8\u6e1b ", kits_id_text(m), "\u300d\uff1a\u9019\u4e9b\u4ee3\u78bc\u4e5f\u8ddf\u8457\u6e1b\u4e86",
-    # 原文：，作答檔裡不會是原來的代碼。
-    ex, "\uff0c\u4f5c\u7b54\u6a94\u88e1\u4e0d\u6703\u662f\u539f\u4f86\u7684\u4ee3\u78bc\u3002"
+    # 原文：你也選了「分數全部減  | 」：代碼不會減，作答檔裡還是 
+    "\u4f60\u4e5f\u9078\u4e86\u300c\u5206\u6578\u5168\u90e8\u6e1b ", kits_id_text(m), "\u300d\uff1a\u4ee3\u78bc\u4e0d\u6703\u6e1b\uff0c\u4f5c\u7b54\u6a94\u88e1\u9084\u662f ",
+    # 原文：、 | 。
+    paste(kits_id_text(v), collapse = "\u3001"), "\u3002"
   )
 }
 

@@ -31,6 +31,12 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
   id_cols <- id_cols %||% rep(list(by_vars), length(dfs))
   check_join_inputs(dfs, file_names, wave_labels, by_vars, id_cols)
   names_shown <- file_display_name(wave_labels, file_names)
+  # 第一個檔案不是最早的一波（看波次名稱或檔名，看得出先後）：向後追蹤樣本會以較晚的一波為準，
+  # 少掉只在較早波次出現的人。結果不對，停下來（全勤、全樣本只是直欄順序不同，照樣黃色提醒）
+  order_info <- wave_order_info(wave_labels, file_names)
+  if (identical(method, "left_join") && !is.null(order_info)) {
+    kit_abort(wave_order_stop_text(order_info), class = "kit_wave_order")
+  }
   id_normalize <- intersect(id_normalize, c("zeros", "case"))
   constant_cols <- setdiff(constant_cols, by_vars)
 
@@ -102,7 +108,7 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
 
   stats <- join_stats(dfs, by_vars, method, result)
   # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：向後追蹤樣本會以 t3 為準
-  order_warning <- wave_order_text(wave_order_info(wave_labels, file_names), method)
+  order_warning <- wave_order_text(order_info, method)
   # ID 組合對不上（id 相同、sex 不同）：「沒有納入」的人其實在第一個檔案，只是 ID 組合不一樣
   id_mismatch <- !is.null(extra)
   summary <- join_plain_summary(stats, names_shown, method, result, id_mismatch,
@@ -132,7 +138,10 @@ join_waves <- function(dfs, file_names, wave_labels, by_vars,
     result = result,
     audit = join_audit_tables(stats, steps, names_shown, method),
     summary = summary,
-    people = join_people_table(stats, names_shown, method, id_mismatch),
+    people = join_people_table(
+      stats, names_shown, method, id_mismatch,
+      first_keys = if (id_mismatch) join_first_keys(dfs, by_vars, extra$first)
+    ),
     warnings = c(order_warning, if (id_mismatch) extra_key_warning_text(extra), split_warning,
                  dup_key_warnings(stats, names_shown), warnings),
     notes = notes,
@@ -209,6 +218,22 @@ wave_order_text <- function(info, method = "left_join") {
     why,
     # 原文：請到「檔案上傳」把最早的一波排到第一個（可以按「照檔名排順序」）。
     "\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u628a\u6700\u65e9\u7684\u4e00\u6ce2\u6392\u5230\u7b2c\u4e00\u500b\uff08\u53ef\u4ee5\u6309\u300c\u7167\u6a94\u540d\u6392\u9806\u5e8f\u300d\uff09\u3002"
+  )
+}
+
+#' 向後追蹤樣本、第一個檔案不是最早的一波時停下來的說明
+#'
+#' 和 wave_order_text() 同一個開頭，再說結果會少人、怎麼改（排順序或改選全樣本）。
+#' @param info wave_order_info() 的結果
+#' @noRd
+wave_order_stop_text <- function(info) {
+  paste0(
+    # 原文：排在第一個的檔案是  | ，不是最早的一波（最早是  | ）。
+    "\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\u662f ", info$first, "\uff0c\u4e0d\u662f\u6700\u65e9\u7684\u4e00\u6ce2\uff08\u6700\u65e9\u662f ", info$earliest, "\uff09\u3002",
+    # 原文：「向後追蹤樣本」只保留  |  有的人，只在較早波次出現的人會被拿掉，結果會少人。
+    "\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u53ea\u4fdd\u7559 ", info$first, " \u6709\u7684\u4eba\uff0c\u53ea\u5728\u8f03\u65e9\u6ce2\u6b21\u51fa\u73fe\u7684\u4eba\u6703\u88ab\u62ff\u6389\uff0c\u7d50\u679c\u6703\u5c11\u4eba\u3002",
+    # 原文：請到「檔案上傳」把最早的一波排到第一個（可以按「照檔名排順序」），或改選「全樣本」。
+    "\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u628a\u6700\u65e9\u7684\u4e00\u6ce2\u6392\u5230\u7b2c\u4e00\u500b\uff08\u53ef\u4ee5\u6309\u300c\u7167\u6a94\u540d\u6392\u9806\u5e8f\u300d\uff09\uff0c\u6216\u6539\u9078\u300c\u5168\u6a23\u672c\u300d\u3002"
   )
 }
 
@@ -958,9 +983,13 @@ join_plain_summary <- function(stats, names_shown, method, result, id_mismatch =
 #'
 #' 「結果中這一波空白」= 結果裡有這個人、但這個檔案沒有他（那一波的欄位是空白）。
 #' 「沒有納入」= 這個檔案有他、但結果沒有（向後追蹤樣本：不在第一個檔案；全勤樣本：不是每個檔案都有）。
-#' @param id_mismatch ID 組合對不上（extra_key_info()）時，「沒有納入」改叫「沒有納入（ID 組合對不上）」
+#' @param id_mismatch ID 組合對不上（extra_key_info()）時，「沒有納入」拆成兩欄：
+#'   「沒有納入：其他波沒來」（只用第一個 ID 直欄也配不到）和「沒有納入：ID 組合對不上」
+#'   （只用第一個 ID 直欄就配得上，是同一個人、但其他 ID 直欄的值不一樣）
+#' @param first_keys join_first_keys() 的結果；id_mismatch 時用來拆「沒有納入」
 #' @noRd
-join_people_table <- function(stats, names_shown, method, id_mismatch = FALSE) {
+join_people_table <- function(stats, names_shown, method, id_mismatch = FALSE,
+                              first_keys = NULL) {
   sets <- stats$key_sets
   kept <- switch(method,
     left_join = sets[[1]],
@@ -979,9 +1008,37 @@ join_people_table <- function(stats, names_shown, method, id_mismatch = FALSE) {
     # 原文：沒有納入
     "\u6c92\u6709\u7d0d\u5165" = purrr::map_int(sets, function(s) sum(!s %in% kept))
   )
-  # 原文：沒有納入（ID 組合對不上）
-  if (id_mismatch) names(tbl)[5] <- "\u6c92\u6709\u7d0d\u5165\uff08ID \u7d44\u5408\u5c0d\u4e0d\u4e0a\uff09"
+  if (id_mismatch && !is.null(first_keys)) {
+    # 只用第一個 ID 直欄時會留下的人
+    firsts <- purrr::map(first_keys, function(k) unique(k$first[!is.na(k$first)]))
+    kept_first <- switch(method,
+      left_join = firsts[[1]],
+      inner_join = Reduce(intersect, firsts),
+      full_join = Reduce(union, firsts)
+    )
+    n_mismatch <- purrr::map_int(seq_along(sets), function(i) {
+      out_keys <- sets[[i]][!sets[[i]] %in% kept]
+      k <- first_keys[[i]]
+      first_of <- k$first[match(out_keys, k$full)]
+      sum(!is.na(first_of) & first_of %in% kept_first)
+    })
+    n_out <- tbl[[5]]
+    tbl <- tbl[1:4]
+    # 原文：沒有納入：其他波沒來
+    tbl[["\u6c92\u6709\u7d0d\u5165\uff1a\u5176\u4ed6\u6ce2\u6c92\u4f86"]] <- as.integer(n_out - n_mismatch)
+    # 原文：沒有納入：ID 組合對不上
+    tbl[["\u6c92\u6709\u7d0d\u5165\uff1aID \u7d44\u5408\u5c0d\u4e0d\u4e0a"]] <- as.integer(n_mismatch)
+  }
   tbl
+}
+
+#' 各檔案的完整 ID 組合和第一個 ID 直欄的值（拆「沒有納入」用）
+#' @return list，每個檔案一個 list(full, first)
+#' @noRd
+join_first_keys <- function(dfs, by_vars, first) {
+  purrr::map(dfs, function(df) {
+    list(full = key_strings(df, by_vars), first = key_strings(df, first))
+  })
 }
 
 #' ID 重複時的提醒（每個有重複的檔案一句）
@@ -1131,8 +1188,9 @@ extra_key_warning_text <- function(info) {
     "ID \u9078\u4e86 ", all_text, "\u3002\u53ea\u7528 ", first, " \u5c31\u80fd\u5206\u8fa8\u6bcf\u500b\u4eba\uff0c\u4f46 ", rest_text, " \u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u5b8c\u5168\u4e00\u6a23\uff1a\u53ea\u7528 ", first,
     # 原文： 時有  |  人每個檔案都有，加上  |  後只剩 
     " \u6642\u6709 ", kit_num(info$n_one), " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a ", rest_text, " \u5f8c\u53ea\u5269 ", kit_num(info$n_all),
-    # 原文： 人，其他人會被當成不同的人。如果  |  不是 ID 的一部分，請只選  | ， | 會照樣留在資料裡。
-    " \u4eba\uff0c\u5176\u4ed6\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c ", rest_text, " \u4e0d\u662f ID \u7684\u4e00\u90e8\u5206\uff0c\u8acb\u53ea\u9078 ", first, "\uff0c", keep_text, "\u6703\u7167\u6a23\u7559\u5728\u8cc7\u6599\u88e1\u3002"
+    # 單位和狀態框的摘要一樣用「ID 組合」（不寫「人」）
+    # 原文： 個 ID 組合，其他人會被當成不同的人。如果  |  不是 ID 的一部分，請只選  | ， | 會照樣留在資料裡。
+    " \u500b ID \u7d44\u5408\uff0c\u5176\u4ed6\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\u3002\u5982\u679c ", rest_text, " \u4e0d\u662f ID \u7684\u4e00\u90e8\u5206\uff0c\u8acb\u53ea\u9078 ", first, "\uff0c", keep_text, "\u6703\u7167\u6a23\u7559\u5728\u8cc7\u6599\u88e1\u3002"
   )
 }
 
@@ -1156,8 +1214,8 @@ extra_key_stop_text <- function(info) {
     "ID \u9078\u4e86 ", all_text, "\uff1a\u53ea\u7528 ", first, " \u6642\u6709 ", kit_num(info$n_one),
     # 原文： 人每個檔案都有，加上  |  後只剩 
     " \u4eba\u6bcf\u500b\u6a94\u6848\u90fd\u6709\uff0c\u52a0\u4e0a ", rest_text, " \u5f8c\u53ea\u5269 ", kit_num(info$n_all),
-    # 原文： 人，不到一半。 |  在各檔案的值不一樣，同一個人會被當成不同的人，結果不能用。
-    " \u4eba\uff0c\u4e0d\u5230\u4e00\u534a\u3002", rest_text, " \u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u4e00\u6a23\uff0c\u540c\u4e00\u500b\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\uff0c\u7d50\u679c\u4e0d\u80fd\u7528\u3002",
+    # 原文： 個 ID 組合，不到一半。 |  在各檔案的值不一樣，同一個人會被當成不同的人，結果不能用。
+    " \u500b ID \u7d44\u5408\uff0c\u4e0d\u5230\u4e00\u534a\u3002", rest_text, " \u5728\u5404\u6a94\u6848\u7684\u503c\u4e0d\u4e00\u6a23\uff0c\u540c\u4e00\u500b\u4eba\u6703\u88ab\u7576\u6210\u4e0d\u540c\u7684\u4eba\uff0c\u7d50\u679c\u4e0d\u80fd\u7528\u3002",
     # 原文：請只選  |  當 ID， |  會照樣留在資料裡。
     "\u8acb\u53ea\u9078 ", first, " \u7576 ID\uff0c", rest_text, " \u6703\u7167\u6a23\u7559\u5728\u8cc7\u6599\u88e1\u3002"
   )

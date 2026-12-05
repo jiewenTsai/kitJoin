@@ -558,7 +558,9 @@ test_that("C4：wave_m 不寫死「施測月齡」；單位可以選，預設是
   expect_match(ui, "波次的單位")
   expect_match(ui, '<option value="month" selected>')
   shiny::testServer(kit_server, {
-    expect_null(output[["kitsdata-wave_unit_note"]])
+    # 第七輪起單位是月時也說「月齡是每個檔案一個值」（原本這時不顯示）
+    expect_match(output[["kitsdata-wave_unit_note"]]$html, "\u4e0d\u662f\u6bcf\u500b\u5b69\u5b50\u81ea\u5df1\u7684\u6708\u9f61")
+    expect_no_match(output[["kitsdata-wave_unit_note"]]$html, "kitsUI 把 wave_m 當成月齡")
     session$setInputs(`kitsdata-wave_unit` = "year")
     expect_match(output[["kitsdata-wave_unit_note"]]$html, "kitsUI 把 wave_m 當成月齡")
   })

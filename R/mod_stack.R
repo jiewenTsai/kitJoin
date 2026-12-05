@@ -55,10 +55,13 @@ mod_stack_server <- function(id, files, working, goto) {
     })
 
     # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：執行前就提醒，附上到「檔案上傳」的連結
+    # 同一個檔上傳兩次：也在這裡先說（執行時會停下來）
     output$order_note <- shiny::renderUI({
       text <- wave_order_text(wave_order_info(files$labels(), files$names()), "stack")
-      if (is.null(text)) return(NULL)
-      kit_callout(warn = TRUE, text, " ", wave_order_link(ns, "goto_upload_order"))
+      shiny::tagList(
+        dup_files_callout(ns, upload_duplicates(files)),
+        if (!is.null(text)) kit_callout(warn = TRUE, text, " ", wave_order_link(ns, "goto_upload_order"))
+      )
     })
 
     tab <- kit_run_tab_server(
@@ -86,7 +89,11 @@ mod_stack_server <- function(id, files, working, goto) {
       stale_on = function() list(working$data(), files$labels()),
       # 原文：正在疊加資料…
       progress = "\u6b63\u5728\u758a\u52a0\u8cc7\u6599\u2026",
-      run = function() stack_waves(working$data(), files$names(), files$labels()),
+      run = function() {
+        # 同一個檔上傳兩次：wave 直欄會對錯，停下來
+        dup_files_stop(upload_duplicates(files))
+        stack_waves(working$data(), files$names(), files$labels())
+      },
       done = function(out) {
         # 原文：疊加完成：結果共  | 。
         msg <- paste0("\u758a\u52a0\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(nrow(out$result), ncol(out$result)), "\u3002")
@@ -98,7 +105,7 @@ mod_stack_server <- function(id, files, working, goto) {
         kit_done_status(msg, warnings = out$warnings, points = out$summary)
       },
       # 原文：疊加
-      error = function(e) kit_error_status(e, "\u758a\u52a0", kit_upload_todo(ns, length(files$keys()), 2L)),
+      error = function(e) kit_error_status(e, "\u758a\u52a0", kit_stop_link(e, ns, length(files$keys()), 2L)),
       # 重點都在狀態框裡（各檔列數、wave 欄、只在部分波次的欄）；預覽與詳細核對收在細節列
       details_ui = function(res) {
         shiny::tagList(

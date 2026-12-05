@@ -332,7 +332,8 @@ wider_summary <- function(data, result, args, new_names) {
 #' 長轉寬選的直欄看起來選錯了：值是編號或文字、新直欄名稱來自人的特徵（例如性別）
 #'
 #' 只提醒、不擋。值的直欄：欄名像 ID，或每個橫列都不一樣（像編號）；或是文字直欄。
-#' 新直欄名稱的直欄：只有 3 個以下的值、不像波次或題號，而且同一個人（ID）每一橫列都一樣。
+#' 新直欄名稱的直欄：只有 3 個以下的值、不像波次或題號，而且同一個人（ID）每一橫列都一樣；
+#' 或值很多（4 個以上）、不像波次或題號，而且每個人只有一個值（例如 age_m）。
 #' @noRd
 wider_choice_warnings <- function(data, args) {
   # 原文：、
@@ -385,6 +386,23 @@ wider_choice_warnings <- function(data, args) {
         "\u800c\u4e14\u540c\u4e00\u500b\u4eba\u6bcf\u4e00\u6a6b\u5217\u90fd\u4e00\u6a23\uff0c\u770b\u8d77\u4f86\u662f\u4eba\u7684\u7279\u5fb5\uff08\u4f8b\u5982\u6027\u5225\uff09\uff0c\u4e0d\u662f\u6ce2\u6b21\u6216\u984c\u865f\u3002",
         # 原文：這樣轉出來的新直欄就叫  | ，通常不是你要的。
         "\u9019\u6a23\u8f49\u51fa\u4f86\u7684\u65b0\u76f4\u6b04\u5c31\u53eb ", shown(lev), "\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
+        # 原文：「哪一個直欄的值變成新的直欄名稱」通常選波次（例如 wave）或題號（例如 item_id）。
+        "\u300c\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31\u300d\u901a\u5e38\u9078\u6ce2\u6b21\uff08\u4f8b\u5982 wave\uff09\u6216\u984c\u865f\uff08\u4f8b\u5982 item_id\uff09\u3002"
+      )
+    }
+  }
+  # 值很多、而且每個人只有一個值（例如 age_m）：像人的特徵，不是波次或題號。
+  # 轉出來每個人只有一欄有值，其他都是空的
+  ids <- setdiff(guess_id_cols(names(data)), nf)
+  if (length(out_names) == 0 && length(lev) > 3 && !time_like && length(ids) > 0) {
+    has <- !is.na(data[[nf]])
+    one_each <- vctrs::vec_unique_count(data[has, c(ids[1], nf)]) == vctrs::vec_unique_count(data[has, ids[1]])
+    if (one_each) {
+      out_names <- paste0(
+        # 原文：新直欄名稱來自  | ，它每個人不一樣，像人的特徵，不是波次或題號。
+        "\u65b0\u76f4\u6b04\u540d\u7a31\u4f86\u81ea ", nf, "\uff0c\u5b83\u6bcf\u500b\u4eba\u4e0d\u4e00\u6a23\uff0c\u50cf\u4eba\u7684\u7279\u5fb5\uff0c\u4e0d\u662f\u6ce2\u6b21\u6216\u984c\u865f\u3002",
+        # 原文：這樣會轉出  |  個新直欄，每個人只有一欄有值，其他都是空的，通常不是你要的。
+        "\u9019\u6a23\u6703\u8f49\u51fa ", kit_num(length(lev)), " \u500b\u65b0\u76f4\u6b04\uff0c\u6bcf\u500b\u4eba\u53ea\u6709\u4e00\u6b04\u6709\u503c\uff0c\u5176\u4ed6\u90fd\u662f\u7a7a\u7684\uff0c\u901a\u5e38\u4e0d\u662f\u4f60\u8981\u7684\u3002",
         # 原文：「哪一個直欄的值變成新的直欄名稱」通常選波次（例如 wave）或題號（例如 item_id）。
         "\u300c\u54ea\u4e00\u500b\u76f4\u6b04\u7684\u503c\u8b8a\u6210\u65b0\u7684\u76f4\u6b04\u540d\u7a31\u300d\u901a\u5e38\u9078\u6ce2\u6b21\uff08\u4f8b\u5982 wave\uff09\u6216\u984c\u865f\uff08\u4f8b\u5982 item_id\uff09\u3002"
       )
@@ -626,13 +644,49 @@ reshape_guess_format <- function(df, id_col = NULL) {
   out
 }
 
-#' 寬轉長時先幫忙選好的直欄：看起來是寬格式、而且只猜到一組同一開頭的直欄時，就是那一組
+#' 寬轉長時先幫忙選好的直欄（看起來是寬格式時）
+#'
+#' 有分波次的組（emo1_w1…、sex_w1…）：全部分波次的組一起選（成長模型通常要每一波的變項都轉）；
+#' 沒有分波次的組：選直欄最多的那一組（一樣多時不猜）。
 #' @param g reshape_guess_format() 的結果（可以是 NULL）
-#' @return 直欄名稱；沒有時 character(0)
+#' @return 直欄名稱；猜不到時 character(0)
 #' @noRd
 reshape_longer_preselect <- function(g) {
-  if (is.null(g) || !identical(g$suggest, "longer") || nrow(g$groups) != 1) return(character(0))
-  g$groups$cols[[1]]
+  pick <- reshape_longer_preselect_groups(g)
+  if (length(pick) == 0) return(character(0))
+  unique(unlist(g$groups$cols[pick]))
+}
+
+#' 寬轉長先選好的是哪幾組（g$groups 的列號）；猜不到時 integer(0)
+#' @noRd
+reshape_longer_preselect_groups <- function(g) {
+  if (is.null(g) || !identical(g$suggest, "longer") || nrow(g$groups) == 0) return(integer(0))
+  gr <- g$groups
+  wave <- reshape_groups_wave_like(gr)
+  if (any(wave)) return(which(wave))
+  if (nrow(gr) == 1 || gr$n[1] > gr$n[2]) return(1L)
+  integer(0)
+}
+
+#' 先選好了哪些直欄的一句說明（給畫面用）；沒有先選時 NULL
+#' @param g reshape_guess_format() 的結果
+#' @noRd
+reshape_longer_preselect_note <- function(g) {
+  pick <- reshape_longer_preselect_groups(g)
+  if (length(pick) == 0) return(NULL)
+  cols <- reshape_longer_preselect(g)
+  # 原文： 開頭  |  直欄
+  shown <- paste0(g$groups$prefix[pick], " \u958b\u982d ", kit_num(g$groups$n[pick]), " \u76f4\u6b04")
+  paste0(
+    # 原文：寬轉長已先選好要轉的直欄：
+    "\u5bec\u8f49\u9577\u5df2\u5148\u9078\u597d\u8981\u8f49\u7684\u76f4\u6b04\uff1a",
+    # 原文：、
+    paste(shown, collapse = "\u3001"),
+    # 原文：（共  |  直欄）
+    if (length(pick) > 1) paste0("\uff08\u5171 ", kit_num(length(cols)), " \u76f4\u6b04\uff09"),
+    # 原文：。不對的話在下面改。
+    "\u3002\u4e0d\u5c0d\u7684\u8a71\u5728\u4e0b\u9762\u6539\u3002"
+  )
 }
 
 # 同一個 ID 內會變的欄（只看常見的欄名，最多 3 欄）

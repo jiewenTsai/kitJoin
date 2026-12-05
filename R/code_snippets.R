@@ -738,22 +738,77 @@ code_stack <- function(f) {
   )
 }
 
+#' 流失樣本的程式碼
+#'
+#' @param follow_i 後期是第幾個檔案；可以好幾個（三波時 t2、t3），每個後期加一個流失直欄
+#' @param flag_name 各後期的流失直欄名稱（和 follow_i 一樣長；只給一個時共用）
+#' @noRd
 code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_vars,
                            flag_name = "attrition") {
   if (length(id_vars) == 0) id_vars <- "id"
   if (length(follow_id_vars) != length(id_vars)) follow_id_vars <- id_vars
   if (length(base_i) == 0 || is.na(base_i)) base_i <- 1L
-  if (length(follow_i) == 0 || is.na(follow_i)) {
+  follow_i <- follow_i[!is.na(follow_i)]
+  if (length(follow_i) == 0) {
     follow_i <- min(2L, length(f$obj))
   }
+  flag_name <- rep_len(flag_name %||% "attrition", length(follow_i))
+  if (length(follow_i) == 1) {
+    one <- code_attrition_one(f, base_i, follow_i, id_vars, follow_id_vars, flag_name, used = character(0))
+    return(list(
+      tidy = code_lines(
+        "library(dplyr)", "",
+        one$to_text, one$rule, one$lead, one$tidy_body, "",
+        paste0("count(attrition_df, ", one$flag_col, ")")
+      ),
+      base = code_lines(
+        one$to_text, one$rule, one$lead, one$base_body, "",
+        paste0("table(attrition_df[[", r_str(one$flag), "]], useNA = \"ifany\")")
+      )
+    ))
+  }
+  # 好幾個後期：前期一路加上 attrition_t2、attrition_t3
+  used <- character(0)
+  parts <- vector("list", length(follow_i))
+  for (j in seq_along(follow_i)) {
+    parts[[j]] <- code_attrition_one(f, base_i, follow_i[j], id_vars, follow_id_vars, flag_name[j],
+                                     used = used, first = j == 1)
+    used <- c(used, parts[[j]]$flag)
+  }
+  # ID 轉成文字的幾行：每個後期都要的話只寫一次
+  to_text <- unique(unlist(lapply(parts, function(x) x$to_text[nzchar(x$to_text)])))
+  if (length(to_text) > 0) to_text <- c(to_text, "")
+  block <- function(body) unlist(lapply(parts, function(x) c(x$rule, x$lead, x[[body]], "")))
+  list(
+    tidy = code_lines(
+      "library(dplyr)", "",
+      to_text, block("tidy_body"),
+      vapply(parts, function(x) paste0("count(attrition_df, ", x$flag_col, ")"), character(1))
+    ),
+    base = code_lines(
+      to_text, block("base_body"),
+      vapply(parts, function(x) {
+        paste0("table(attrition_df[[", r_str(x$flag), "]], useNA = \"ifany\")")
+      }, character(1))
+    )
+  )
+}
+
+#' 一個後期的流失程式碼片段（code_attrition() 組起來）
+#' @param used 前面的後期已經用掉的流失直欄名稱
+#' @param first 是不是第一段：第一段從前期的資料開始，後面的接著 attrition_df 加直欄
+#' @noRd
+code_attrition_one <- function(f, base_i, follow_i, id_vars, follow_id_vars, flag_name,
+                               used = character(0), first = TRUE) {
   base_obj <- f$obj[base_i]
   follow_obj <- f$obj[follow_i]
   flag <- if (is.null(f$cols)) {
-    flag_name
+    unused_name(flag_name, used)
   } else {
-    unused_name(flag_name, f$cols[[base_i]])
+    unused_name(flag_name, c(f$cols[[base_i]], used))
   }
   flag_col <- r_col(flag)
+  from <- if (first) base_obj else "attrition_df"
   rule <- paste0(
     # 原文：# 前期（ | ）的 ID 有出現在後期（ | ）→ 0 留存，否則 1 流失；
     "# \u524d\u671f\uff08", base_obj, "\uff09\u7684 ID \u6709\u51fa\u73fe\u5728\u5f8c\u671f\uff08", follow_obj, "\uff09\u2192 0 \u7559\u5b58\uff0c\u5426\u5247 1 \u6d41\u5931\uff1b",
@@ -773,7 +828,7 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
       ""
     )
     tidy_body <- c(
-      paste0("attrition_df <- ", base_obj, " |>"),
+      paste0("attrition_df <- ", from, " |>"),
       paste0(
         "  mutate(", flag_col, " = if_else(is.na(", id, "), NA, if_else(",
         id, " %in% followup_ids, 0, 1)))"
@@ -781,7 +836,7 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
     )
     # 分成幾行寫，每行不超過 70 欄（「用 R 怎麼做」的寬度）
     base_body <- c(
-      paste0("attrition_df <- ", base_obj),
+      if (first) paste0("attrition_df <- ", base_obj),
       paste0("ids <- ", r_dollar("attrition_df", id_vars)),
       "flag <- ifelse(ids %in% followup_ids, 0, 1)",
       "flag[is.na(ids)] <- NA",
@@ -803,7 +858,7 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
       ""
     )
     tidy_body <- c(
-      paste0("attrition_df <- ", base_obj, " |>"),
+      paste0("attrition_df <- ", from, " |>"),
       paste0(
         "  mutate(", flag_col, " = if_else(",
         paste(paste0("is.na(", r_col(id_vars), ")"), collapse = " | "),
@@ -812,7 +867,7 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
       )
     )
     base_body <- c(
-      paste0("attrition_df <- ", base_obj),
+      if (first) paste0("attrition_df <- ", base_obj),
       paste0("key <- ", key_of("attrition_df", id_vars)),
       "flag <- ifelse(key %in% followup_key, 0, 1)",
       paste0("flag[", any_na("attrition_df", id_vars), "] <- NA"),
@@ -820,17 +875,8 @@ code_attrition <- function(f, base_i, follow_i, id_vars, follow_id_vars = id_var
     )
   }
 
-  list(
-    tidy = code_lines(
-      "library(dplyr)", "",
-      to_text, rule, lead, tidy_body, "",
-      paste0("count(attrition_df, ", flag_col, ")")
-    ),
-    base = code_lines(
-      to_text, rule, lead, base_body, "",
-      paste0("table(attrition_df[[", r_str(flag), "]], useNA = \"ifany\")")
-    )
-  )
+  list(to_text = to_text, rule = rule, lead = lead, tidy_body = tidy_body, base_body = base_body,
+       flag = flag, flag_col = flag_col)
 }
 
 #' ⑤ 前期與後期的 ID 型別不一致時，先都轉成文字（欄名可以不同）

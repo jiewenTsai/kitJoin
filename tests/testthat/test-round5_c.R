@@ -142,10 +142,10 @@ test_that("4 畫面：後來把孩子編號改成 sex，停下來的訊息說第
 })
 
 # 5 ---------------------------------------------------------------------------
-test_that("5 代碼當成分數、又全部減 1：說代碼也跟著減", {
+test_that("5 代碼當成分數、又全部減 1：說代碼不會減（第七輪改）", {
   expect_null(kits_codes_shift_note(c(8888, 9999), 0))
   expect_null(kits_codes_shift_note(c(8888, 9999), NULL))
-  expect_match(kits_codes_shift_note(c(8888, 9999), 1), "8888、9999 變成 8887、9998", fixed = TRUE)
+  expect_match(kits_codes_shift_note(c(8888, 9999), 1), "代碼不會減，作答檔裡還是 8888、9999", fixed = TRUE)
   dir <- withr::local_tempdir()
   paths <- r5c_waves(dir, code = TRUE)
   shiny::testServer(kit_server, {
@@ -158,11 +158,11 @@ test_that("5 代碼當成分數、又全部減 1：說代碼也跟著減", {
     kd_click(session, "ok2")
     kd_domain(session, "emo", "distress")
     kd_click(session, "ack_codes")
-    expect_no_match(kd_out(output, "checks"), "代碼也跟著減")
+    expect_no_match(kd_out(output, "checks"), "代碼不會減")
     kd_click(session, "do_shift")
-    expect_match(kd_out(output, "checks"), "代碼也跟著減")
+    expect_match(kd_out(output, "checks"), "代碼不會減")
     kd_click(session, "run")
-    expect_match(kd_out(output, "status"), "代碼也跟著減")
+    expect_match(kd_out(output, "status"), "代碼不會減")
   })
 })
 
@@ -200,7 +200,7 @@ test_that("6 變項檔和 codebook：兩個方向用同一句", {
   note <- convert_dict_note()
   expect_match(note, "變項檔（_variables.csv）是精簡的 codebook", fixed = TRUE)
   # 第六輪：這一頁可以下載 codebook；說明裡不再重複這一句
-  expect_match(note, "完整的 codebook 在轉換後按「下載 codebook」", fixed = TRUE)
+  expect_match(note, "完整的 codebook 選好檔案就可以按「下載 codebook」", fixed = TRUE)
   ui <- as.character(mod_convert_ui("cv"))
   expect_no_match(ui, note, fixed = TRUE)
   dir <- withr::local_tempdir()

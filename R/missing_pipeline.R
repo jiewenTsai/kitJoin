@@ -7,11 +7,25 @@ kit_na_codes_default <- function(preset = "kit") {
   KIT_PRESETS[[preset]]$na_codes %||% KIT_PRESETS$kit$na_codes
 }
 
-#' 解析遺漏值代碼字串（半形／全形逗號、頓號、分號或空白分隔）
+#' 全形的數字、逗號、冒號、分號、負號、小數點、空白換成半形（「９９９９，８８８８」→「9999,8888」）
+#'
+#' 中文輸入法打的代碼常常是全形，as.numeric() 讀不懂。
+#' @noRd
+kit_halfwidth <- function(text) {
+  if (length(text) == 0) return(text)
+  # 原文：０１２３４５６７８９，：；－−．　＋
+  from <- strsplit("\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19\uff0c\uff1a\uff1b\uff0d\u2212\uff0e\u3000\uff0b", "")[[1]]
+  to <- strsplit("0123456789,:;--. +", "")[[1]]
+  # 不用 chartr()：它把「a-b」當成範圍
+  for (k in seq_along(from)) text <- gsub(from[k], to[k], text, fixed = TRUE)
+  text
+}
+
+#' 解析遺漏值代碼字串（半形／全形逗號、頓號、分號或空白分隔；全形數字也可以）
 #' @return list(codes = 數值向量, invalid = 無法解析的片段)
 #' @noRd
 parse_na_codes <- function(text) {
-  text <- if (is.null(text)) "" else text
+  text <- if (is.null(text)) "" else kit_halfwidth(text)
   # 原文：[,，、;；[:space:]]+
   parts <- strsplit(text, "[,\uff0c\u3001;\uff1b[:space:]]+")[[1]]
   parts <- parts[nzchar(parts)]
@@ -288,6 +302,47 @@ na_codes_found_text <- function(
   paste0(paste(text, collapse = "\u3001"), if (length(found) > max) "\u2026" else "")
 }
 
+#' 資料裡遺漏值代碼的標籤字（不含 ID 欄）：「不適用」「未填答」
+#'
+#' 「依 SPSS 數值標籤」一格都沒換時，告訴使用者關鍵字要填什麼字。標籤含 keywords 的遺漏值代碼，
+#' 加上值是常用代碼（kit_na_codes_default()）的標籤。
+#' @param skip 使用者已經填的關鍵字：標籤含這些字的不列
+#' @param max 最多列幾個
+#' @return 文字向量；沒有時 character(0)
+#' @noRd
+na_label_words_found <- function(
+    dfs,
+    keywords = parse_na_keywords(kit_na_label_keywords_default()),
+    skip = character(0),
+    max = 6L) {
+  codes <- parse_na_codes(kit_na_codes_default())$codes
+  words <- character(0)
+  memo <- new.env(parent = emptyenv())
+  for (df in dfs) {
+    cols <- setdiff(names(df), guess_id_cols(names(df)))
+    for (col in cols) {
+      x <- df[[col]]
+      lab <- attr(x, "labels", exact = TRUE)
+      if (length(lab) == 0) next
+      key <- paste(c(names(lab), format(unclass(lab), digits = 15)), collapse = "\r")
+      if (exists(key, envir = memo, inherits = FALSE)) next
+      assign(key, TRUE, envir = memo)
+      w <- names(label_na_codes_of(x, keywords))
+      if (is.numeric(lab)) w <- c(w, names(lab)[as.vector(unclass(lab)) %in% codes])
+      words <- union(words, trimws(w))
+    }
+  }
+  words <- words[!is.na(words) & nzchar(words)]
+  skip <- skip[nzchar(skip)]
+  if (length(skip) > 0 && length(words) > 0) {
+    covered <- vapply(words, function(w) {
+      any(vapply(skip, function(k) grepl(k, w, fixed = TRUE), logical(1)))
+    }, logical(1))
+    words <- words[!covered]
+  }
+  utils::head(words, max)
+}
+
 #' 上傳頁讀檔時算好的遺漏值代碼格數；files 沒有提供時（測試用的假 files）NULL
 #' @noRd
 upload_code_hits <- function(files) {
@@ -393,7 +448,8 @@ replace_na_codes <- function(
 #' @return list(map = 具名 list（欄名 → 數值向量）, invalid = 看不懂的行, unknown = 資料裡沒有的欄)
 #' @noRd
 parse_na_codes_by_col <- function(text, cols = NULL) {
-  lines <- trimws(strsplit(text %||% "", "\r?\n")[[1]])
+  # 全形的數字、冒號、逗號、空白先換成半形（kit_halfwidth()）
+  lines <- trimws(strsplit(kit_halfwidth(text %||% ""), "\r?\n")[[1]])
   lines <- lines[nzchar(lines)]
   map <- list()
   invalid <- character(0)

@@ -1,9 +1,9 @@
-# 檔案格式轉換：CSV、CSV.GZ、SAV 互轉（不碰 Shiny）
+# 檔案格式轉換：CSV、CSV.GZ、SAV、DTA 互轉（不碰 Shiny）
 #
 # CSV 與 CSV.GZ 之間不解析成資料框：逐段複製位元組（BIG5 則逐段轉成 UTF-8），
 # 大檔也只佔一小段記憶體。只有輸入或輸出是 SAV 時才把整個檔案讀成資料框。
 
-# 四種格式：值為副檔名，名稱為給使用者看的說明（DTA 只能是轉成的格式）
+# 四種格式：值為副檔名，名稱為給使用者看的說明
 KIT_CONVERT_FORMATS <- c(
   # 原文：CSV（.csv，可用 Excel 開啟）
   "CSV\uff08.csv\uff0c\u53ef\u7528 Excel \u958b\u555f\uff09" = "csv",
@@ -11,7 +11,7 @@ KIT_CONVERT_FORMATS <- c(
   "CSV.GZ\uff08.csv.gz\uff0c\u6a94\u6848\u8f03\u5c0f\uff0c\u53ef\u4e0a\u50b3 kitsUI\uff09" = "csv.gz",
   # 原文：SPSS（.sav）
   "SPSS\uff08.sav\uff09" = "sav",
-  # 只能轉成 DTA，不能上傳 DTA（和長/寬等分頁的下載一樣用 write_kit_dta()）
+  # 寫 DTA 和長/寬等分頁的下載一樣用 write_kit_dta()；讀 DTA 用 read_data_file()
   # 原文：Stata（.dta）
   "Stata\uff08.dta\uff09" = "dta"
 )
@@ -23,7 +23,7 @@ KIT_CONVERT_CHUNK_LINES <- 20000L
 # UTF-8 的 BOM：輸出 .csv 時寫在開頭，Excel 才會用 UTF-8 開
 KIT_UTF8_BOM <- as.raw(c(0xef, 0xbb, 0xbf))
 
-#' 檔案格式：依檔名判斷 "csv"、"csv.gz"、"sav"；不支援的格式為 NA
+#' 檔案格式：依檔名判斷 "csv"、"csv.gz"、"sav"、"dta"；不支援的格式為 NA
 #'
 #' .gz 一律當成 CSV.GZ。
 #' @noRd
@@ -33,6 +33,7 @@ convert_kind <- function(name) {
     grepl("[.]csv$", n) ~ "csv",
     grepl("[.]gz$", n) ~ "csv.gz",
     grepl("[.]z?sav$", n) ~ "sav",
+    grepl("[.]dta$", n) ~ "dta",
     .default = NA_character_
   )
 }
@@ -202,29 +203,31 @@ convert_csv_stream <- function(path, kind, out, target) {
 
 # ── 與 SAV 有關的轉換：要讀成資料框 ─────────────────────────────────────────
 
-#' 讀成資料框再寫出（輸入或輸出是 SAV 時）
+#' 讀成資料框再寫出（輸入或輸出是 SAV、DTA 時）
 #'
 #' CSV 與 CSV.GZ 用 ① 的讀法（UTF-8／BIG5 自動判斷，以 0 開頭的 ID 保留為文字）；
-#' SAV 的 SPSS 自訂遺漏值讀成 NA。
+#' SAV 的 SPSS 自訂遺漏值讀成 NA。DTA 和 SAV 一樣有標籤，轉 CSV 時也寫變項檔。
 #' @return list(nrow, ncol, notes)
 #' @noRd
 convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, dict = NULL) {
   read <- if (kind == "csv.gz") {
     read_csv_auto(kit_gz_path(path))
   } else {
-    read_data_file(path, name, user_na = kind == "sav")
+    read_data_file(path, name, user_na = kind %in% c("sav", "dta"))
   }
+  # 有標籤的檔案（SAV、DTA）
+  labelled_in <- kind %in% c("sav", "dta")
   data <- read$data
   notes <- character(0)
   dict_out <- NULL
-  # SAV 轉 DTA：標籤留在 DTA 裡，不另外寫變項檔
-  keep_labels <- target == "dta"
-  if (kind == "sav" && !keep_labels) {
+  # SAV 轉 DTA、DTA 轉 SAV：標籤留在轉出來的檔裡，不另外寫變項檔
+  keep_labels <- target %in% c("dta", "sav")
+  if (labelled_in && !keep_labels) {
     # 變項檔要在自訂遺漏值變成空白之前做，才留得住 na_values
     dict_out <- file.path(dirname(out), convert_dict_name(basename(out)))
     write_kit_csv(sav_dictionary(data), dict_out)
   }
-  if (kind == "sav") data <- haven::zap_missing(data)
+  if (labelled_in) data <- haven::zap_missing(data)
   # 像遺漏值代碼的格數（9999 這類，或數值標籤寫著「未填答」的值）：這一頁不改它們，只提醒
   code_cells <- count_code_cells(list(data), keywords = parse_na_keywords(kit_na_label_keywords_default()))
   if (!is.null(dict) && target == "sav") {
@@ -238,7 +241,7 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     # 原文：無法判斷編碼（不是 UTF-8 也不是 BIG5），中文可能是亂碼。
     notes <- "\u7121\u6cd5\u5224\u65b7\u7de8\u78bc\uff08\u4e0d\u662f UTF-8 \u4e5f\u4e0d\u662f BIG5\uff09\uff0c\u4e2d\u6587\u53ef\u80fd\u662f\u4e82\u78bc\u3002"
   }
-  if (kind == "sav" && !keep_labels) {
+  if (labelled_in && !keep_labels) {
     data <- if (labels_as_text) {
       haven::as_factor(data, levels = "default")
     } else {
@@ -250,9 +253,13 @@ convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, di
     ))
   }
   # CSV 轉 SAV、沒有附變項檔：寫出的 SAV 沒有標籤，說一聲
-  if (target == "sav" && kind != "sav" && is.null(dict)) {
+  if (target == "sav" && !labelled_in && is.null(dict)) {
     # 原文：這個 SAV 沒有標籤（變項標籤、數值標籤）。要標籤的話，把 _variables.csv 或 codebook 和 CSV 一起上傳，再轉一次。
     notes <- c(notes, "\u9019\u500b SAV \u6c92\u6709\u6a19\u7c64\uff08\u8b8a\u9805\u6a19\u7c64\u3001\u6578\u503c\u6a19\u7c64\uff09\u3002\u8981\u6a19\u7c64\u7684\u8a71\uff0c\u628a _variables.csv \u6216 codebook \u548c CSV \u4e00\u8d77\u4e0a\u50b3\uff0c\u518d\u8f49\u4e00\u6b21\u3002")
+  }
+  if (target == "sav" && kind == "dta") {
+    # 原文：變項標籤與數值標籤都留在 SAV 裡。
+    notes <- c(notes, "\u8b8a\u9805\u6a19\u7c64\u8207\u6578\u503c\u6a19\u7c64\u90fd\u7559\u5728 SAV \u88e1\u3002")
   }
   if (target == "sav") {
     renamed <- sav_renamed_cols(names(data))
@@ -312,8 +319,8 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
   kind <- convert_kind(name)
   if (is.na(kind)) {
     kit_abort(
-      # 原文：無法轉換  | ：只支援 CSV（.csv）、CSV.GZ（.csv.gz、.gz）與 SPSS（.sav）檔。
-      "\u7121\u6cd5\u8f49\u63db ", name, "\uff1a\u53ea\u652f\u63f4 CSV\uff08.csv\uff09\u3001CSV.GZ\uff08.csv.gz\u3001.gz\uff09\u8207 SPSS\uff08.sav\uff09\u6a94\u3002",
+      # 原文：無法轉換  | ：只支援 CSV（.csv）、CSV.GZ（.csv.gz、.gz）、SPSS（.sav）與 Stata（.dta）檔。
+      "\u7121\u6cd5\u8f49\u63db ", name, "\uff1a\u53ea\u652f\u63f4 CSV\uff08.csv\uff09\u3001CSV.GZ\uff08.csv.gz\u3001.gz\uff09\u3001SPSS\uff08.sav\uff09\u8207 Stata\uff08.dta\uff09\u6a94\u3002",
       if (grepl("[.]xlsx?$", tolower(name))) {
         # 原文：Excel 檔請先在 Excel 用「另存新檔 → CSV UTF-8（逗號分隔）」存成 CSV。
         "Excel \u6a94\u8acb\u5148\u5728 Excel \u7528\u300c\u53e6\u5b58\u65b0\u6a94 \u2192 CSV UTF-8\uff08\u9017\u865f\u5206\u9694\uff09\u300d\u5b58\u6210 CSV\u3002"
@@ -326,7 +333,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
   }
   out_name <- convert_out_name(name, target)
   out <- file.path(out_dir, out_name)
-  info <- if (kind != "sav" && !target %in% c("sav", "dta")) {
+  info <- if (kind %in% c("csv", "csv.gz") && !target %in% c("sav", "dta")) {
     convert_csv_stream(path, kind, out, target)
   } else {
     convert_df(path, name, kind, out, target, labels_as_text, dict)
@@ -374,6 +381,15 @@ convert_write_codebook <- function(res, file) {
     read_data_file(res$in_path, res$name, user_na = TRUE)$data
   }
   write_kit_csv(codebook_table(data), file)
+}
+
+#' 上傳的檔案直接寫 codebook（不用轉換）
+#' @param path 上傳檔的暫存路徑
+#' @param name 原始檔名
+#' @param file 寫到哪裡
+#' @noRd
+convert_upload_codebook <- function(path, name, file) {
+  convert_write_codebook(list(target = NA_character_, kind = convert_kind(name), in_path = path, name = name), file)
 }
 
 #' 檔案看起來不像資料檔：沒有資料橫列，或只有 1 個直欄（例如只寫了一行字的 CSV）

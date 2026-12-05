@@ -348,7 +348,7 @@ mod_reshape_server <- function(id, files, working, goto) {
       id <- input$guess_id
       reshape_guess_format(df, if (isTRUE(id %in% names(df))) id)
     })
-    # 寬轉長的設定：和 ⑥ 共用的元件（mod_pivot_longer.R）；猜到一組直欄時先幫忙選好
+    # 寬轉長的設定：和 ⑥ 共用的元件（mod_pivot_longer.R）；猜到直欄時先幫忙選好（reshape_longer_preselect()）
     longer <- mod_pivot_longer_server(
       "longer", data = src, preselect = shiny::reactive(reshape_longer_preselect(guess()))
     )
@@ -375,7 +375,12 @@ mod_reshape_server <- function(id, files, working, goto) {
             reshape_guess_text(g),
             # 原文：現在選的是「 | 」，確定嗎？
             if (against) paste0("\u73fe\u5728\u9078\u7684\u662f\u300c", names_dir[[input$direction]], "\u300d\uff0c\u78ba\u5b9a\u55ce\uff1f")
-          )
+          ),
+          # 寬轉長時說先選好了哪幾組直欄
+          if (identical(input$direction, "longer")) {
+            note <- reshape_longer_preselect_note(g)
+            if (!is.null(note)) shiny::tags$div(class = "mt-1", note)
+          }
         ),
         if (against) {
           shiny::tags$div(

@@ -133,10 +133,22 @@ mod_join_server <- function(id, files, working, goto) {
     })
 
     # 第一個檔案不是最早的一波（例如依序加入 w3、w2、w1）：執行前就提醒，附上到「檔案上傳」的連結
+    # 同一個檔上傳兩次：也在這裡先說（執行時會停下來）
     output$order_note <- shiny::renderUI({
-      text <- wave_order_text(wave_order_info(files$labels(), files$names()), input$method %||% "left_join")
-      if (is.null(text)) return(NULL)
-      kit_callout(warn = TRUE, text, " ", wave_order_link(ns, "goto_upload_order"))
+      method <- input$method %||% "left_join"
+      text <- wave_order_text(wave_order_info(files$labels(), files$names()), method)
+      shiny::tagList(
+        dup_files_callout(ns, upload_duplicates(files)),
+        if (!is.null(text)) {
+          kit_callout(
+            warn = TRUE, text,
+            # 向後追蹤樣本：執行時會停下來（join_waves()）
+            # 原文：選「向後追蹤樣本」時，執行會停下來。
+            if (identical(method, "left_join")) "\u9078\u300c\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\u300d\u6642\uff0c\u57f7\u884c\u6703\u505c\u4e0b\u4f86\u3002",
+            " ", wave_order_link(ns, "goto_upload_order")
+          )
+        }
+      )
     })
 
     # 「要保留哪些人？」的說明寫出目前排在第一個的檔案（t3：emo_w3.sav）
@@ -297,6 +309,7 @@ mod_join_server <- function(id, files, working, goto) {
       # 原文：正在串接資料…
       progress = "\u6b63\u5728\u4e32\u63a5\u8cc7\u6599\u2026",
       run = function(confirm_large = FALSE) {
+        dup_files_stop(upload_duplicates(files))
         spec <- id_spec()
         out <- join_waves(
           working$data(), files$names(), files$labels(), spec$by_vars,
@@ -306,6 +319,8 @@ mod_join_server <- function(id, files, working, goto) {
           constant_cols = input$constant_cols %||% character(0)
         )
         out$by_vars <- spec$by_vars
+        # codebook 用：資料做過遺漏值處理時，「有來但沒填」包含換成空白的代碼（codebook_table()）
+        attr(out$result, "kit_na_processed") <- identical(working$source(), "na")
         out
       },
       done = function(out) {
@@ -319,7 +334,7 @@ mod_join_server <- function(id, files, working, goto) {
         kit_done_status(msg, warnings = out$warnings, notes = out$notes, points = out$summary)
       },
       # 原文：串接
-      error = function(e) kit_error_status(e, "\u4e32\u63a5", kit_upload_todo(ns, length(files$keys()), 2L)),
+      error = function(e) kit_error_status(e, "\u4e32\u63a5", kit_stop_link(e, ns, length(files$keys()), 2L)),
       # 結果會暴增：跳出確認視窗，使用者按「仍要執行」才繼續（tab$run(confirm_large = TRUE)）
       confirm = list(kit_join_too_large = function(e) {
         shiny::showModal(shiny::modalDialog(
@@ -532,6 +547,56 @@ watch_goto_links <- function(input, goto) {
   # 第一個檔案不是最早的一波：執行前的提醒、完成後的狀態框各一個連結
   shiny::observeEvent(input$goto_upload_order, goto("upload"))
   shiny::observeEvent(input$goto_upload_order_2, goto("upload"))
+  # 同一個檔上傳兩次：執行前的提醒
+  shiny::observeEvent(input$goto_upload_dup, goto("upload"))
+}
+
+# 【停下來】時狀態框裡的連結（串接、疊加、流失共用）：同一個檔上傳兩次 → 到「檔案上傳」刪掉；
+# 向後追蹤樣本、第一個檔案不是最早的一波 → 到「檔案上傳」調整順序；檔案不夠 → 加入檔案
+kit_stop_link <- function(e, ns, n_files, need = 2L) {
+  if (inherits(e, "kit_dup_files")) return(dup_files_link(ns, "goto_upload_status"))
+  if (inherits(e, "kit_wave_order")) return(wave_order_link(ns, "goto_upload_order_2"))
+  kit_upload_todo(ns, n_files, need)
+}
+
+# 同一個檔上傳了兩次（mod_upload_server() 的 files$duplicates()）：每個重複一句話；沒有時 character(0)。
+# 舊版的 files 沒有 duplicates 時當作沒有重複
+upload_duplicates <- function(files) {
+  dups <- if (is.function(files$duplicates)) files$duplicates() else character(0)
+  dups <- as.character(dups %||% character(0))
+  dups[!is.na(dups) & nzchar(trimws(dups))]
+}
+
+# 同一個檔上傳兩次的說明：照上傳順序算波次，後面的波次名稱都會對錯
+dup_files_text <- function(dups) {
+  items <- sub("[\u3002.]\\s*$", "", trimws(dups))
+  paste0(
+    # 原文：有檔案上傳了不只一次（ | ； | ）。
+    "\u6709\u6a94\u6848\u4e0a\u50b3\u4e86\u4e0d\u53ea\u4e00\u6b21\uff08", paste(items, collapse = "\uff1b"), "\uff09\u3002",
+    # 原文：重複的檔案會被當成另一波，串接、疊加、流失的波次會對錯（例如第一波的資料被標成 t2）。
+    "\u91cd\u8907\u7684\u6a94\u6848\u6703\u88ab\u7576\u6210\u53e6\u4e00\u6ce2\uff0c\u4e32\u63a5\u3001\u758a\u52a0\u3001\u6d41\u5931\u7684\u6ce2\u6b21\u6703\u5c0d\u932f\uff08\u4f8b\u5982\u7b2c\u4e00\u6ce2\u7684\u8cc7\u6599\u88ab\u6a19\u6210 t2\uff09\u3002",
+    # 原文：請到「檔案上傳」刪掉重複的那一個再執行。
+    "\u8acb\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u522a\u6389\u91cd\u8907\u7684\u90a3\u4e00\u500b\u518d\u57f7\u884c\u3002"
+  )
+}
+
+# 執行時：有重複的檔案就停下來（class kit_dup_files：狀態框附上到「檔案上傳」的連結）
+dup_files_stop <- function(dups) {
+  if (length(dups) > 0) kit_abort(dup_files_text(dups), class = "kit_dup_files")
+  invisible(TRUE)
+}
+
+# 執行前的提醒（黃色）；沒有重複時 NULL
+dup_files_callout <- function(ns, dups) {
+  if (length(dups) == 0) return(NULL)
+  # 原文：執行時會停下來。
+  kit_callout(warn = TRUE, dup_files_text(dups), "\u57f7\u884c\u6642\u6703\u505c\u4e0b\u4f86\u3002", " ", dup_files_link(ns, "goto_upload_dup"))
+}
+
+# 「到「檔案上傳」刪掉重複的檔案」連結
+dup_files_link <- function(ns, id) {
+  # 原文：到「檔案上傳」刪掉重複的檔案 →
+  shiny::actionLink(ns(id), "\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u522a\u6389\u91cd\u8907\u7684\u6a94\u6848 \u2192")
 }
 
 # 第一個檔案不是最早的一波時「到檔案上傳調整順序」的連結（串接、疊加共用）

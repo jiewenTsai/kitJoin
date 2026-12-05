@@ -147,6 +147,27 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   wide-to-long preselects the guessed columns; the stacking hint stays visible.
 * 檔案格式轉換: a 「下載 codebook」 button; Stata (.dta) as a target; the variables-file sentence shows once.
 
+## Seventh round
+
+* Upload: a second copy of the same file is named t1_2 and does not shift the other waves; the next
+  step stays hidden until duplicates are removed. Join, stack and attrition stop on duplicates too.
+* Missing values: examples use the codes found in your files; full-width codes such as ９９９９ are
+  read; excluding every column says so; label mode with no match lists the label words found;
+  unknown per-column names are listed apart; the re-run note says filter needs pressing again.
+* Filter: a condition on a code already turned into NA (for example emo1 等於 9999) points to 「是空白」;
+  switching files asks for the summary again.
+* Attrition: with three or more waves, several follow-up waves can be chosen at once, one flag column
+  each. A certain base/follow-up reversal stops left join as well. The people table splits 「其他波沒來」
+  from 「ID 組合對不上」; Chinese wave names give attrition_3.
+* Codebook of a join: 「有來但沒填（不含代碼）」 and 「有來但填遺漏值代碼（目前算成有效值）」 are separate columns.
+* kits: 「分數全部減 1」 never shifts missing-value codes, and the message now says so (it used to say the
+  codes were shifted too). The per-file note shows when the unit is 月; the confirm button reads
+  「我確定時間點這一欄沒選錯」.
+* 長/寬: wide-to-long preselects every wave-like group and says which; long-to-wide warns when the
+  names column is not a wave or item column (for example age_m).
+* 檔案格式轉換: codebook download right after upload; .dta files can be converted; a SAV given as the
+  variables file gets a clear message; the measure in _variables.csv matches the codebook.
+
 ## kitDesign 0.11.0
 
 * Needs kitDesign 0.11.0; the cloud manifest moves from kitDesign 0.8.0 to 0.11.0 (only that

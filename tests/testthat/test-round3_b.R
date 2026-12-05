@@ -36,7 +36,7 @@ test_that("1 ID 選 id＋sex、少數人 sex 不同：說「ID 組合對不上�
   text <- paste(out$summary, collapse = "")
   expect_match(text, "ID 組合和 t1（a.sav） 對不上")
   expect_no_match(text, "人不在 t1")
-  expect_true("沒有納入（ID 組合對不上）" %in% names(out$people))
+  expect_true("沒有納入：ID 組合對不上" %in% names(out$people))
   expect_true(any(grepl("只用 id 時有 14 人", out$warnings)))
   inner <- join_waves(dfs, c("a", "b", "c"), c("t1", "t2", "t3"), c("id", "sex"), method = "inner_join")
   expect_match(paste(inner$summary, collapse = ""), "ID 組合對不上")
