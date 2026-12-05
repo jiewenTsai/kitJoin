@@ -193,7 +193,7 @@ test_that("3 有標籤的代碼以外還有沒有標籤的 97、999：代碼那�
   shiny::testServer(kit_server, {
     session$setInputs(`upload-files` = kd_upload(path), tabs = "missing")
     found <- kd_text(output[["missing-codes_found"]])
-    expect_match(found, "你的檔案裡出現的代碼：7 跳答。你的檔案裡有像遺漏值代碼的值：97、999（只算沒有數值標籤的直欄，請先確認不是真的值）", fixed = TRUE)
+    expect_match(found, "你的檔案裡出現的代碼：7 跳答。你的檔案裡有像遺漏值代碼的值：97、999（只算沒有這個值的數值標籤的格子，請先確認不是真的值）", fixed = TRUE)
     session$setInputs(`missing-na_mode` = "labels", `missing-keywords` = kit_na_label_keywords_default())
     lf <- kd_text(output[["missing-label_found"]])
     expect_match(lf, "偵測到 3 個直欄有遺漏值標籤", fixed = TRUE)

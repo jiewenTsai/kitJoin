@@ -978,8 +978,8 @@ na_unlabelled_code_text <- function(dfs, skip = NULL) {
     # 原文：、
     paste(ex, collapse = "\u3001"),
     # 第十五輪：有標籤的直欄不算（TDCYP 的 97 多半有「不知道或不清楚」標籤），說清楚只算沒有標籤的直欄
-    # 原文：（只算沒有數值標籤的直欄，請先確認不是真的值）
-    "\uff08\u53ea\u7b97\u6c92\u6709\u6578\u503c\u6a19\u7c64\u7684\u76f4\u6b04\uff0c\u8acb\u5148\u78ba\u8a8d\u4e0d\u662f\u771f\u7684\u503c\uff09"
+    # 原文：（只算沒有這個值的數值標籤的格子，請先確認不是真的值）
+    "\uff08\u53ea\u7b97\u6c92\u6709\u9019\u500b\u503c\u7684\u6578\u503c\u6a19\u7c64\u7684\u683c\u5b50\uff0c\u8acb\u5148\u78ba\u8a8d\u4e0d\u662f\u771f\u7684\u503c\uff09"
   )
 }
 

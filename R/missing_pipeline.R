@@ -104,9 +104,13 @@ label_na_codes_of <- function(x, keywords) {
                                names(labels), ignore.case = TRUE, perl = TRUE)
     # 第十五輪（使用者同意改資料）：標籤不是遺漏值字、但數字是一串 9 的代碼（「97 不知道或不清楚」）
     # 不算「其他選項」的上界。同一直欄的「95 不適用」「7 跳答」因此算代碼；97 本身照舊留著
-    # （沒有其他一般選項時照舊用 97 當上界）
+    # （沒有其他一般選項時照舊用 97 當上界）。
+    # 第十六輪：不是一串 9 的小代碼（是非題「1 有／2 沒有_請跳答／97 不知道」的 2），一般選項不到兩個時
+    # 照舊用 97 當上界：那個 2 是真答案。95 這種一串 9 的代碼照第十五輪
     real <- !code_like & !na_nine_run(values)
-    top <- max(c(-Inf, values[if (any(real)) real else !code_like]))
+    top_nine <- max(c(-Inf, values[if (any(real)) real else !code_like]))
+    top_small <- max(c(-Inf, values[if (sum(real) >= 2) real else !code_like]))
+    top <- ifelse(na_nine_run(values), top_nine, top_small)
     is_na <- is_na & (values < 0 | values > top)
   }
   if (!any(is_na)) return(NULL)

@@ -2,7 +2,7 @@
 # 1 依標籤的範圍規則（使用者同意改資料）：一串 9、標籤不是遺漏值字的代碼（97 不知道或不清楚）不算選項上界，
 #   同欄的「95 不適用」照樣換掉；狀態框的範圍內那一句只說還留著的值、真正的原因，不說「可能是真的答案」
 # 2 依代碼清單：「你的檔案裡出現的代碼」也列每個直欄都標成遺漏的 1–9 代碼（7 跳答）；照字面填會換掉
-# 3 「像遺漏值代碼的值」：每個出現的直欄都有標籤的值不列；說法改成「只算沒有數值標籤的直欄」
+# 3 「像遺漏值代碼的值」：每個出現的直欄都有標籤的值不列；說法改成「只算沒有這個值的數值標籤的格子」
 # 4 kits 疊加來源：疊加的結果變了，上一次的【停下來】拿掉
 
 r15f_write <- function(dfs, files) {
@@ -196,7 +196,7 @@ test_that("3 每個出現的直欄都有標籤的 97（不知道）不列；只�
   d$income <- as.numeric(c(rep(999, 3), sample(1:500, nrow(d) - 3)))
   extra <- na_unlabelled_extra(list(d), kw)
   expect_match(extra, "你的檔案裡有像遺漏值代碼的值：", fixed = TRUE)
-  expect_match(extra, "（只算沒有數值標籤的直欄，請先確認不是真的值）", fixed = TRUE)
+  expect_match(extra, "（只算沒有這個值的數值標籤的格子，請先確認不是真的值）", fixed = TRUE)
   expect_no_match(extra, "97", fixed = TRUE)
   expect_match(extra, "999", fixed = TRUE)
   # 97 也出現在沒有標籤的直欄：列出來
@@ -245,4 +245,15 @@ test_that("4 kits 疊加來源：回上傳改波次名稱、再疊加，上一�
     kd_click(session, "ok1")
     expect_match(finish(session, output), "【完成", fixed = TRUE)
   })
+})
+
+test_that("第十六輪：是非題「1 有／2 沒有_請跳答／95 不適用／97 不知道」的 2 不換、95 照第十五輪換掉", {
+  kw <- parse_na_keywords(kit_na_label_keywords_default())
+  yn <- haven::labelled(c(1, 2, 2, 95, 97),
+                        labels = c("有" = 1, "沒有_請跳答第5題" = 2, "不適用" = 95, "不知道" = 97))
+  expect_equal(unname(label_na_codes_of(yn, kw)), 95)
+  # 1–5 量尺仍照第十五輪：95 不適用、7 跳答換掉，97 留著
+  sc <- haven::labelled(c(1, 5, 7, 95, 97),
+                        labels = c("非常不同意" = 1, "非常同意" = 5, "跳答" = 7, "不適用" = 95, "不知道" = 97))
+  expect_setequal(unname(label_na_codes_of(sc, kw)), c(7, 95))
 })

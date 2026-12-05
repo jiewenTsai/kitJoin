@@ -187,6 +187,13 @@ Fixes from a usability test in which an agent played a hurried third-year psycho
   file and read when downloading; memory holds only a preview. On 3 × 20000 × 300 the session heap
   falls from about 790 MB to 410 MB. Downloads are unchanged.
 
+## Sixteenth round: narrower in-range rule
+
+* Missing values, labels mode: in a yes/no item labelled 「1 有／2 沒有_請跳答／95 不適用／97 不知道」 the
+  answer 2 is kept again (a small code keeps 97 as the bound when fewer than two ordinary options
+  exist); 95-type codes still follow round 15. TDCYP is unchanged by this. The unlabelled-code
+  sentence says it counts cells without a label for that value.
+
 ## Fifteenth round: in-range rule (approved data change)
 
 * Missing values, labels mode: a labelled code that is not treated as missing (for example 97 不知道)
