@@ -1,3 +1,11 @@
+# kitJoin 1.0.0
+
+* No change in what kitJoin does: the tabs, the download files and `run_kitjoin()` are the same
+  as in 0.11.4. Version 1.0.0 says they are now stable. A later change to an output file (its
+  columns, types, values or row order) will be listed in NEWS.
+* Released together with kits 1.0.0 and kitsUI 1.0.0. kitJoin does not use kits, so kits 1.0
+  changes nothing here.
+
 # kitJoin 0.11.4
 
 Fixes from a usability test in which an agent played a hurried third-year psychology student
