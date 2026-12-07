@@ -1,3 +1,13 @@
+# kitJoin 1.0.1
+
+* run.bat installs the KIT packages (Remotes) from the KIT release on GitHub, the same tarballs
+  the kitverse installers use. These downloads do not go through the GitHub API, so a room of
+  people opening the app at once does not hit its limit of 60 requests an hour. The packages they
+  need come from CRAN first. When the release cannot be downloaded or installed, run.bat falls back
+  to `remotes::install_github()` as before. `scripts/run_app.R` is the same file in kitJoin and
+  kitsUI.
+* No change to the app.
+
 # kitJoin 1.0.0
 
 * Apart from the SAV item below, no change in what kitJoin does: the tabs, the download files

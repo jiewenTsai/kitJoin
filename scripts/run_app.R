@@ -2,7 +2,10 @@
 # （kitJoin 與 kitsUI 共用同一份；改的時候兩邊一起改）
 #
 # 要裝哪些套件、最低版本，都讀 DESCRIPTION 的 Imports；不在 CRAN 的（Remotes，例如 kits）
-# 從 GitHub 裝。只看有沒有裝、不看版本時，舊版的 bslib 沒有 Brite 主題，app 一打開就壞掉。
+# 從 GitHub 的 KIT release 下載（kitverse 的 bundle/kit-bundle.dcf 列出版本和下載位址），
+# 下載不到時才用 remotes::install_github()。KIT release 的下載不經過 GitHub API，
+# 一間教室的人同時打開也不會碰到每小時 60 次的上限。
+# 只看有沒有裝、不看版本時，舊版的 bslib 沒有 Brite 主題，app 一打開就壞掉。
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 
 log_path <- NULL
@@ -43,16 +46,29 @@ use_user_library <- function() {
 BASE_PKGS <- c("stats", "tools", "utils", "methods", "graphics", "grDevices", "grid",
                "parallel", "splines", "tcltk", "compiler", "datasets")
 
-#' DESCRIPTION 的 Imports（和 Depends 裡的套件）：套件名稱與最低版本（沒有寫時是 NA）
-#' Remotes 寫的套件另外記下 GitHub 的位置（例如 kits = "jiewenTsai/kits"）
-read_requirements <- function(desc_file = "DESCRIPTION") {
-  d <- read.dcf(desc_file, fields = c("Imports", "Depends", "Remotes"))[1, ]
-  items <- unlist(strsplit(paste(d[c("Imports", "Depends")][!is.na(d[c("Imports", "Depends")])],
-                                 collapse = ","), ","))
+# KIT 的套件，照安裝的順序（每個只需要排在它前面的）
+KIT_PKGS <- c("kitDesign", "kits", "kitJoin", "kitsUI", "kitverse")
+
+# KIT release 的清單；KIT_BUNDLE 可以改指到別的位置（例如工作坊的 USB 隨身碟）
+BUNDLE_URL <- "https://raw.githubusercontent.com/jiewenTsai/kitverse/main/bundle/kit-bundle.dcf"
+
+#' "bslib (>= 0.11.0), dplyr, R (>= 4.1)" 這樣的字串：套件名稱與最低版本（沒有寫時是 NA）
+parse_deps <- function(x) {
+  items <- unlist(strsplit(paste(x[!is.na(x)], collapse = ","), ","))
   items <- trimws(gsub("\\s+", " ", items))
   items <- items[nzchar(items)]
   pkg <- sub("^([A-Za-z0-9.]+).*$", "\\1", items)
   min <- ifelse(grepl(">=", items), sub("^.*>=\\s*([0-9.-]+).*$", "\\1", items), NA_character_)
+  data.frame(pkg = pkg, min = min, stringsAsFactors = FALSE)
+}
+
+#' DESCRIPTION 的 Imports（和 Depends 裡的套件）：套件名稱與最低版本（沒有寫時是 NA）
+#' Remotes 寫的套件另外記下 GitHub 的位置（例如 kits = "jiewenTsai/kits"）
+read_requirements <- function(desc_file = "DESCRIPTION") {
+  d <- read.dcf(desc_file, fields = c("Imports", "Depends", "Remotes"))[1, ]
+  deps <- parse_deps(d[c("Imports", "Depends")])
+  pkg <- deps$pkg
+  min <- deps$min
   keep <- !pkg %in% c("R", BASE_PKGS)
   remotes <- if (is.na(d[["Remotes"]])) character(0) else {
     r <- trimws(unlist(strsplit(d[["Remotes"]], ",")))
@@ -80,6 +96,110 @@ needs_install <- function(req, version_of = installed_version) {
   req[is.na(have) | old, , drop = FALSE]
 }
 
+#' 現在的 KIT release（kitverse 的 bundle/kit-bundle.dcf）：pkg、version、url、mirror、needs。
+#' 讀不到時是 NULL
+read_bundle <- function(url = Sys.getenv("KIT_BUNDLE", BUNDLE_URL)) {
+  old <- options(timeout = max(60, getOption("timeout")))
+  on.exit(options(old), add = TRUE)
+  d <- tryCatch({
+    con <- if (grepl("^https?://", url)) url(url) else file(url)
+    on.exit(close(con), add = TRUE)
+    read.dcf(con, fields = c("Package", "Version", "URL", "Mirror", "Needs"))
+  }, error = function(e) NULL, warning = function(w) NULL)
+  if (is.null(d) || nrow(d) == 0 || anyNA(d[, c("Package", "Version", "URL")])) return(NULL)
+  data.frame(pkg = d[, "Package"], version = d[, "Version"], url = d[, "URL"],
+             mirror = ifelse(is.na(d[, "Mirror"]), "", d[, "Mirror"]),
+             needs = ifelse(is.na(d[, "Needs"]), "", d[, "Needs"]), stringsAsFactors = FALSE)
+}
+
+#' 沒裝、或比 min 舊
+too_old <- function(pkg, min, version_of = installed_version) {
+  have <- version_of(pkg)
+  is.na(have) || (!is.na(min) && utils::compareVersion(have, min) < 0)
+}
+
+#' 要從 KIT release 裝哪些：
+#' kit 是 KIT 套件（照安裝順序；它們需要、但沒裝或太舊的 KIT 套件也算進來），
+#' cran 是它們需要、但沒裝或太舊的其他套件（先從 CRAN 裝）。
+#' release 的版本比 DESCRIPTION 要的舊時不從 release 裝（之後改用 install_github）
+release_plan <- function(github, bundle, version_of = installed_version) {
+  # 每一列（套件、最低版本）各算一次 f，得到 TRUE/FALSE
+  each <- function(d, f) vapply(seq_len(nrow(d)), function(i) f(d$pkg[i], d$min[i]), logical(1))
+  in_release <- function(p, min) {
+    v <- bundle$version[bundle$pkg == p]
+    length(v) == 1 && (is.na(min) || utils::compareVersion(v, min) >= 0)
+  }
+  missing_or_old <- function(p, min) too_old(p, min, version_of)
+  kit <- github$pkg[each(github, in_release)]
+  repeat {
+    needs <- parse_deps(bundle$needs[bundle$pkg %in% kit])
+    more <- needs[needs$pkg %in% bundle$pkg & !needs$pkg %in% kit, , drop = FALSE]
+    more <- more[each(more, missing_or_old) & each(more, in_release), , drop = FALSE]
+    if (nrow(more) == 0) break
+    kit <- union(kit, more$pkg)
+  }
+  kit <- bundle$pkg[bundle$pkg %in% kit]
+  needs <- parse_deps(bundle$needs[bundle$pkg %in% kit])
+  needs <- needs[!needs$pkg %in% c("R", BASE_PKGS, KIT_PKGS), , drop = FALSE]
+  needs <- needs[each(needs, missing_or_old), , drop = FALSE]
+  list(kit = kit, cran = unique(needs$pkg))
+}
+
+#' 下載一個檔案：依序試每個位址。有些 Windows 電腦的 R 連不上 github.com（SSL connect error），
+#' 但連得上 raw.githubusercontent.com；有些網路擋憑證撤銷檢查，第二次就跳過它
+fetch <- function(urls, dest) {
+  urls <- urls[!is.na(urls) & nzchar(urls)]
+  tries <- list(list(), list(revoke = TRUE))
+  if (.Platform$OS.type == "windows") tries <- c(tries, list(list(method = "wininet")))
+  for (u in urls) for (t in tries) {
+    if (isTRUE(t$revoke)) Sys.setenv(R_LIBCURL_SSL_REVOKE_BEST_EFFORT = "TRUE")
+    ok <- tryCatch({
+      suppressWarnings(utils::download.file(u, dest, mode = "wb", quiet = TRUE,
+                                            method = if (is.null(t$method)) "libcurl" else t$method))
+      file.exists(dest) && file.size(dest) > 0
+    }, error = function(e) FALSE)
+    if (ok) return(TRUE)
+  }
+  FALSE
+}
+
+#' 從 KIT release 裝 KIT 套件（先從 CRAN 裝它們需要的套件）
+install_from_release <- function(github, bundle) {
+  plan <- release_plan(github, bundle)
+  if (length(plan$kit) == 0) return(invisible(character(0)))
+  if (length(plan$cran) > 0) {
+    log_msg("正在安裝 KIT 套件需要的套件：", paste(plan$cran, collapse = ", "))
+    install.packages(plan$cran, lib = .libPaths()[1])
+  }
+  log_msg("從 GitHub 的 KIT release 下載：", paste(plan$kit, collapse = ", "))
+  rel <- bundle[match(plan$kit, bundle$pkg), , drop = FALSE]
+  files <- character(0)
+  for (i in seq_len(nrow(rel))) {
+    dest <- file.path(tempdir(), basename(rel$url[i]))
+    if (fetch(c(rel$url[i], rel$mirror[i]), dest)) {
+      files <- c(files, dest)
+    } else {
+      log_msg("  ", rel$pkg[i], " 下載失敗")
+    }
+  }
+  if (length(files) > 0) {
+    install.packages(files, lib = .libPaths()[1], repos = NULL, type = "source")
+  }
+  invisible(plan$kit)
+}
+
+#' 從 GitHub 的原始碼裝（KIT release 下載不到時）。這會用 GitHub API：沒登入時每小時 60 次
+install_from_github <- function(github) {
+  if (!nzchar(system.file(package = "remotes"))) install.packages("remotes", lib = .libPaths()[1])
+  for (i in seq_len(nrow(github))) {
+    log_msg("從 GitHub 安裝 ", github$pkg[i], "（第一次需要幾分鐘）……")
+    tryCatch(
+      remotes::install_github(github$github[i], lib = .libPaths()[1], upgrade = "never"),
+      error = function(e) stop(github$pkg[i], " 安裝失敗：", conditionMessage(e), call. = FALSE)
+    )
+  }
+}
+
 install_requirements <- function(req) {
   todo <- needs_install(req)
   if (nrow(todo) == 0) return(invisible(NULL))
@@ -93,16 +213,23 @@ install_requirements <- function(req) {
       error = function(e) stop("套件安裝失敗：", conditionMessage(e), call. = FALSE)
     )
   }
+  # KIT 套件：先從 KIT release 下載；下載不到或裝不起來時，才用 install_github()
   if (nrow(github) > 0) {
-    if (!nzchar(system.file(package = "remotes"))) install.packages("remotes", lib = .libPaths()[1])
-    for (i in seq_len(nrow(github))) {
-      log_msg("從 GitHub 安裝 ", github$pkg[i], "（第一次需要幾分鐘）……")
+    bundle <- read_bundle()
+    if (!is.null(bundle)) {
       tryCatch(
-        remotes::install_github(github$github[i], lib = .libPaths()[1], upgrade = "never"),
-        error = function(e) stop(github$pkg[i], " 安裝失敗：", conditionMessage(e), call. = FALSE)
+        install_from_release(github, bundle),
+        error = function(e) log_msg("從 KIT release 安裝失敗：", conditionMessage(e))
       )
+      github <- github[github$pkg %in% needs_install(req)$pkg, , drop = FALSE]
+      if (nrow(github) > 0) {
+        log_msg("KIT release 沒有裝好 ", paste(github$pkg, collapse = ", "), "，改從 GitHub 原始碼安裝")
+      }
+    } else {
+      log_msg("讀不到 KIT release 的清單，改從 GitHub 原始碼安裝")
     }
   }
+  if (nrow(github) > 0) install_from_github(github)
   still <- needs_install(req)
   if (nrow(still) > 0) {
     stop(
