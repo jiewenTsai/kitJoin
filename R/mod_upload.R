@@ -111,6 +111,8 @@ mod_upload_server <- function(id, goto) {
     labels <- shiny::reactiveValues()
     # 波次名稱是不是照上傳順序自動取的（TRUE）；照檔名取的、使用者改過的是 FALSE
     auto <- shiny::reactiveValues()
+    # 波次名稱是使用者自己打的（TRUE）：「照檔名排順序」一律不改，可能是特意的
+    typed_name <- shiny::reactiveValues()
     n_added <- 0L
     # 最近一次加入時讀不了的檔案（狀態框列出來；下次加入時清掉）
     failed <- shiny::reactiveVal(character(0))
@@ -160,6 +162,7 @@ mod_upload_server <- function(id, goto) {
         if (!identical(shiny::isolate(labels[[key]]), value)) {
           labels[[key]] <- value
           auto[[key]] <- FALSE
+          typed_name[[key]] <- TRUE
           typed(shiny::isolate(typed()) + 1L)
         }
       }, ignoreInit = TRUE)
@@ -364,7 +367,8 @@ mod_upload_server <- function(id, goto) {
 
     # 檔名的波次編號和順序、波次名稱對不上（例如依序加入 w3、w2、w1）：一鍵照檔名排好
     order_warns <- shiny::reactive({
-      wave_order_problems(purrr::map_chr(records(), "name"), current_labels())
+      wave_order_problems(purrr::map_chr(records(), "name"), current_labels(),
+                          purrr::map_lgl(keys(), function(k) isTRUE(typed_name[[k]])))
     })
     sort_button <- function() {
       # 原文：照檔名排順序
@@ -384,10 +388,11 @@ mod_upload_server <- function(id, goto) {
       nums <- wave_number_from_name(purrr::map_chr(recs, "name"))
       ks <- purrr::map_chr(recs, "key")
       now <- purrr::map_chr(ks, function(k) labels[[k]] %||% "")
-      # 「t + 數字」的名稱照檔名的編號改；改了會重複時就不改名稱，只排順序
+      # 「t + 數字」的名稱照檔名的編號改；使用者自己打的名稱不改；改了會重複時就不改名稱，只排順序
       # 好幾個檔名是同一個編號（emo_followup_1、emo_followup_2 都是 3）：照排好的順序往後編
       # （pre t1、post t2、followup_1 t3、followup_2 t4）
-      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now)
+      typed_now <- purrr::map_lgl(ks, function(k) isTRUE(typed_name[[k]]))
+      fix <- !is.na(nums) & grepl("^[tT][0-9]+$", now) & !typed_now
       target <- sorted_wave_targets(nums)
       new <- now
       new[fix] <- paste0("t", target[fix])
@@ -427,7 +432,8 @@ mod_upload_server <- function(id, goto) {
       # 檔名相同、內容不同：當成不同波次，只提醒改檔名（不擋）
       same_name <- same_name_notes(recs)
       order_problem <- order_warns()
-      action <- if (length(order_problem) > 0) sort_button()
+      # 按鈕只在按了有用時出現（順序不對，或自動取的名稱和檔名對不上）
+      action <- if (isTRUE(attr(order_problem, "sort"))) sort_button()
       problem <- check_wave_labels(current_labels(), purrr::map_chr(recs, "name"))
       if (!is.null(problem)) {
         # 這一頁就是「檔案上傳」：不說「請到「檔案上傳」」，說在下面的表格改
@@ -876,7 +882,7 @@ sorted_wave_targets <- function(nums) {
   out
 }
 
-wave_order_problems <- function(names, labels) {
+wave_order_problems <- function(names, labels, typed = NULL) {
   if (length(names) == 0) return(character(0))
   nums <- wave_number_from_name(names)
   has <- !is.na(nums)
@@ -892,12 +898,17 @@ wave_order_problems <- function(names, labels) {
   lab_num <- wave_number_from_label(labels)
   # 好幾個檔名是同一個編號（emo_followup_1、emo_followup_2 都是 3）時，名稱不一樣是對的
   bad <- has & !is.na(lab_num) & lab_num != nums & !nums %in% nums[duplicated(nums)]
+  # 使用者自己打的名稱：「照檔名排順序」不會改它，只提醒
+  typed <- if (length(typed) == length(names)) typed else rep(FALSE, length(names))
   for (i in which(bad)) {
     out <- c(out, paste0(
       # 原文： 的波次名稱是  | ，但檔名是第  |  波。
-      names[i], " \u7684\u6ce2\u6b21\u540d\u7a31\u662f ", labels[i], "\uff0c\u4f46\u6a94\u540d\u662f\u7b2c ", nums[i], " \u6ce2\u3002"
+      names[i], " \u7684\u6ce2\u6b21\u540d\u7a31\u662f ", labels[i], "\uff0c\u4f46\u6a94\u540d\u662f\u7b2c ", nums[i], " \u6ce2\u3002",
+      # 原文：是特意的就不用改；不是的話請在下面的表格改。
+      if (typed[i]) "\u662f\u7279\u610f\u7684\u5c31\u4e0d\u7528\u6539\uff1b\u4e0d\u662f\u7684\u8a71\u8acb\u5728\u4e0b\u9762\u7684\u8868\u683c\u6539\u3002" else ""
     ))
   }
+  attr(out, "sort") <- (sum(has) >= 2 && is.unsorted(nums[has])) || any(bad & !typed)
   out
 }
 

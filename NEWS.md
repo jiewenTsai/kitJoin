@@ -5,6 +5,14 @@
   download, instead of 【完成】. The result and the download do not change.
 * File upload: long file names wrap in their cell, so 「下移」 and 「移除」 stay on screen in a
   window 800 px wide.
+* Attrition: while the baseline and follow-up are still the defaults, they follow the current order
+  of the files (after 「照檔名排順序」 or the arrows): the baseline is the first file, the follow-up
+  the next one. Before, they stayed on the first files uploaded. A choice the user made stays.
+* File upload, 「照檔名排順序」: wave names the user typed are never changed, even t + a number
+  (a typed t9 on emo_w1 stays t9); they may be on purpose. The note under the table still says the
+  name and the file name do not match, and adds 「是特意的就不用改；不是的話請在下面的表格改」. The
+  button shows only when pressing it changes something (the order, or an automatic name). Before,
+  the button changed a typed t9 back to t1 without saying so.
 
 # kitJoin 1.0.1
 

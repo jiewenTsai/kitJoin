@@ -58,7 +58,7 @@ test_that("1. 依序加入 w3、w2、w1：名稱照檔名，黃色提醒，按�
   })
 })
 
-test_that("1. 名稱填錯（w1 填 t2）也提醒；按鈕把 t + 數字的名稱照檔名改回來", {
+test_that("1. 名稱和檔名對不上（w1 打成 t9）也提醒；自己打的名稱按鈕不改，也不出按鈕", {
   dir <- withr::local_tempdir()
   paths <- r4a_write_waves(dir)
   shiny::testServer(kit_server, {
@@ -67,9 +67,13 @@ test_that("1. 名稱填錯（w1 填 t2）也提醒；按鈕把 t + 數字的名�
     expect_no_match(output[["upload-status"]]$html, "照檔名排順序")
     keys <- files$keys()
     do.call(session$setInputs, stats::setNames(list("t9"), paste0("upload-label_", keys[1])))
-    expect_match(output[["upload-status"]]$html, "emo_w1.sav 的波次名稱是 t9")
+    html <- output[["upload-status"]]$html
+    expect_match(html, "emo_w1.sav 的波次名稱是 t9")
+    expect_match(html, "是特意的就不用改", fixed = TRUE)
+    expect_no_match(html, "upload-sort_by_name")
     session$setInputs(`upload-sort_by_name` = 1)
-    expect_equal(files$labels(), c("t1", "t2", "t3"))
+    session$elapse(KIT_LABEL_DEBOUNCE_MS)
+    expect_equal(files$labels(), c("t9", "t2", "t3"))
   })
 })
 

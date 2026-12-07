@@ -117,17 +117,27 @@ mod_attrition_server <- function(id, files, working, goto) {
       )
     })
 
-    # 前期預設第一個檔案、後期預設第二個；保留使用者原本的選擇
+    # 前期預設目前順序的第一個檔案、後期預設下一個；使用者自己選過的保留。
+    # 還是預設值時，檔案順序改了（調整順序、照檔名排順序）就跟著目前的順序重選
+    auto_pick <- shiny::reactiveVal(list(base = NULL, follow = NULL))
     shiny::observeEvent(list(files$keys(), files$names(), files$labels()), {
       choices <- stats::setNames(
         files$keys(),
         file_display_name(files$labels(), files$names())
       )
+      prev <- shiny::isolate(auto_pick())
       base <- input$baseline
-      if (is.null(base) || !base %in% choices) base <- unname(choices[1])
-      # 後期可以多選：保留還在的；都不在了就選第二個檔案
+      base_auto <- is.null(base) || !base %in% choices || identical(base, prev$base)
+      if (base_auto) base <- unname(choices[1])
+      # 後期可以多選：保留還在的；都不在了、或還是預設值時，選前期的下一個檔案
       follow <- intersect(input$followup %||% character(0), setdiff(choices, base))
-      if (length(follow) == 0) follow <- unname(setdiff(choices, base)[1])
+      follow_auto <- length(follow) == 0 || identical(input$followup, prev$follow)
+      if (follow_auto) {
+        after <- choices[seq_along(choices) > match(base, choices)]
+        follow <- unname(if (length(after) > 0) after[1] else setdiff(choices, base)[1])
+      }
+      auto_pick(list(base = if (base_auto) base else prev$base,
+                     follow = if (follow_auto) follow else prev$follow))
       shiny::updateSelectInput(
         session,
         "baseline",
