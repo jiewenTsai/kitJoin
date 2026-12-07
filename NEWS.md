@@ -1,4 +1,4 @@
-# kitJoin 1.0.2
+# kitJoin 1.0.3
 
 * Stacking and merging raw data (「執行轉換」 not run, cells that look like missing-value codes
   remain): the status box says 【完成，但請注意】 with a line pointing to the yellow note above the
@@ -13,6 +13,21 @@
   name and the file name do not match, and adds 「是特意的就不用改；不是的話請在下面的表格改」. The
   button shows only when pressing it changes something (the order, or an automatic name). Before,
   the button changed a typed t9 back to t1 without saying so.
+
+# kitJoin 1.0.2
+
+* run.bat uses the newest R on the computer. Before, it took the R the registry or PATH named
+  first, which can be an older R that the R installer left as the default (a computer with R 4.5.3
+  and 4.6.2 used 4.5.3). The new `scripts/find_r.ps1` looks at every R in the registry and in the
+  usual folders and prints the one with the highest version; the kitverse installer follows the
+  same rule. When PowerShell is blocked, run.bat searches in the old order.
+* `scripts/run_app.R` installs the other packages from the same place as the kitverse installers:
+  pre-built packages from Posit Package Manager on Windows and Ubuntu, CRAN elsewhere. CRAN's
+  Windows pre-built packages can be a day or two behind their source (openssl, S7, lavaan), and
+  without Rtools R then installed the older version.
+* Remotes point at kitDesign 0.11.1 (`jiewenTsai/kitDesign@v0.11.1`), which opens the Windows
+  browser when the app runs in WSL.
+* No change to the app.
 
 # kitJoin 1.0.1
 

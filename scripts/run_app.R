@@ -6,7 +6,30 @@
 # 下載不到時才用 remotes::install_github()。KIT release 的下載不經過 GitHub API，
 # 一間教室的人同時打開也不會碰到每小時 60 次的上限。
 # 只看有沒有裝、不看版本時，舊版的 bslib 沒有 Brite 主題，app 一打開就壞掉。
-options(repos = c(CRAN = "https://cloud.r-project.org"))
+#' 套件從哪裡裝：Windows 與 Ubuntu/Debian 用 Posit Package Manager 編好的版本，其他用 CRAN。
+#' 和 kitverse 的 install.R、kitverse_repos() 一樣。CRAN 的 Windows 安裝檔常常晚一兩天才跟上
+#' 原始碼（2026-12-07：openssl、S7、lavaan）：有 Rtools 的電腦會改從原始碼編譯，沒有的裝舊一版，
+#' 兩條路裝到的版本就不一樣。
+default_cran <- function(sysname = Sys.info()[["sysname"]], os_release = "/etc/os-release") {
+  cran <- "https://cloud.r-project.org"
+  if (identical(sysname, "Windows")) return("https://packagemanager.posit.co/cran/latest")
+  if (!identical(sysname, "Linux") || !file.exists(os_release)) return(cran)
+  rel <- readLines(os_release, warn = FALSE)
+  get <- function(key) {
+    line <- grep(paste0("^", key, "="), rel, value = TRUE)
+    if (length(line) == 0) "" else gsub("\"", "", sub("^[^=]*=", "", line[1]))
+  }
+  codename <- get("VERSION_CODENAME")
+  if (!get("ID") %in% c("ubuntu", "debian") || !nzchar(codename)) return(cran)
+  paste0("https://packagemanager.posit.co/cran/__linux__/", codename, "/latest")
+}
+
+options(
+  repos = c(CRAN = default_cran()),
+  # Posit Package Manager 照 user agent 給這個 R 版本的安裝檔（Linux 一定要；Windows 看網址）
+  HTTPUserAgent = sprintf("R/%s R (%s)", getRversion(),
+    paste(getRversion(), R.version[["platform"]], R.version[["arch"]], R.version[["os"]]))
+)
 
 log_path <- NULL
 
