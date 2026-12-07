@@ -1,6 +1,6 @@
 Package: kitJoin
 Title: KIT Multi-Wave Data Processing Tool
-Version: 1.0.1
+Version: 1.0.2
 Date: 2026-12-07
 Authors@R: person("Jie-Wen", "Tsai", email = "tsai.jiewen@gmail.com", role = c("aut", "cre"))
 Description: Shiny application for processing multi-wave survey data (CSV, Excel,
@@ -30,7 +30,7 @@ Imports:
     utils,
     vctrs
 Remotes:
-    jiewenTsai/kitDesign@v0.11.0
+    jiewenTsai/kitDesign@v0.11.1
 Suggests:
     testthat (>= 3.0.0),
     withr,
