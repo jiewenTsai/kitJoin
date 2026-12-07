@@ -134,3 +134,37 @@ test_that("KIT release 裝不起來時，改用 install_github()", {
   expect_null(env$install_requirements(env$read_requirements(fake_desc())))
   expect_identical(used, "jiewenTsai/kits")
 })
+
+test_that("套件從哪裡裝：Windows 與 Ubuntu/Debian 用 Posit 編好的版本，其他用 CRAN", {
+  env <- launcher()
+  os <- withr::local_tempfile(lines = c('ID=ubuntu', 'VERSION_CODENAME=noble'))
+  fedora <- withr::local_tempfile(lines = c('ID="fedora"', 'VERSION_ID=41'))
+  expect_identical(env$default_cran("Windows"), "https://packagemanager.posit.co/cran/latest")
+  expect_identical(env$default_cran("Linux", os),
+                   "https://packagemanager.posit.co/cran/__linux__/noble/latest")
+  expect_identical(env$default_cran("Linux", fedora), "https://cloud.r-project.org")
+  expect_identical(env$default_cran("Darwin"), "https://cloud.r-project.org")
+})
+
+test_that("run.bat 用版本最新的 R（scripts/find_r.ps1），不是登錄檔或修改日期最新的", {
+  testthat::skip_on_os(c("mac", "linux", "solaris"))
+  script <- testthat::test_path("..", "..", "scripts", "find_r.ps1")
+  testthat::skip_if_not(file.exists(script), "scripts/ 不在打包好的套件裡")
+  root <- withr::local_tempdir()
+  # 4.10.0 比 4.9.9 新（照版本比，不是照字串）；R-4.6.2-patched 這種名稱不算；最後建的是舊的
+  for (v in c("R-4.10.0", "R-4.9.9", "R-4.6.2-patched", "R-4.5.3")) {
+    dir.create(file.path(root, v, "bin", "x64"), recursive = TRUE)
+    file.create(file.path(root, v, "bin", "x64", "Rscript.exe"))
+    Sys.sleep(0.05)
+  }
+  dir.create(file.path(root, "bin"))
+  out <- system2("powershell", c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                 shQuote(script), "-Roots", shQuote(root), "-NoRegistry"),
+                 stdout = TRUE)
+  expect_identical(normalizePath(out), normalizePath(file.path(root, "R-4.10.0", "bin", "x64", "Rscript.exe")))
+  empty <- withr::local_tempdir()
+  out <- system2("powershell", c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                 shQuote(script), "-Roots", shQuote(empty), "-NoRegistry"),
+                 stdout = TRUE)
+  expect_length(out, 0)
+})

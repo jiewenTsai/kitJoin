@@ -23,6 +23,13 @@ if not exist "%~dp0app.R" (
 
 set "RSCRIPT="
 
+rem 版本最新的 R（和 kitverse 的安裝程式同一套規則）：登錄檔和常見資料夾裡所有的 R，
+rem 版本最高的那一個。找不到時（例如 PowerShell 被擋）才照下面的舊順序找。
+if exist "%~dp0scripts\find_r.ps1" (
+  for /f "usebackq delims=" %%i in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\find_r.ps1"`) do set "RSCRIPT=%%i"
+)
+if defined RSCRIPT goto run
+
 where Rscript.exe >nul 2>&1
 if not errorlevel 1 (
   for /f "delims=" %%i in ('where Rscript.exe') do ( set "RSCRIPT=%%i" & goto run )
