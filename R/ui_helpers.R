@@ -460,6 +460,19 @@ leftover_code_cells <- function(working) {
   function() if (identical(working$source(), "na")) 0 else working$code_cells()
 }
 
+#' 疊加、串接用了沒處理過的原始資料時，狀態框的附註（指向下載區上方的黃色提醒）
+#'
+#' 有附註時，狀態框用黃色的「完成，但請注意」，不用綠色的「完成」。
+#' @param n_codes leftover_code_cells(working)() 的格數
+#' @return 一句附註；沒有像遺漏值代碼的格子時 character(0)
+#' @noRd
+raw_codes_status_note <- function(n_codes) {
+  if (!isTRUE(n_codes > 0)) return(character(0))
+  # 原文：這份結果用的是沒處理過的原始資料（有  |  格像遺漏值代碼），請看下面的黃色提醒。
+  paste0("\u9019\u4efd\u7d50\u679c\u7528\u7684\u662f\u6c92\u8655\u7406\u904e\u7684\u539f\u59cb\u8cc7\u6599\uff08\u6709 ", kit_num(n_codes),
+         " \u683c\u50cf\u907a\u6f0f\u503c\u4ee3\u78bc\uff09\uff0c\u8acb\u770b\u4e0b\u9762\u7684\u9ec3\u8272\u63d0\u9192\u3002")
+}
+
 # 下載時結果已經清掉（kit_download_writer(empty =)）
 # 原文：結果已經清除，請重新執行後再下載。
 KIT_DOWNLOAD_CLEARED <- "\u7d50\u679c\u5df2\u7d93\u6e05\u9664\uff0c\u8acb\u91cd\u65b0\u57f7\u884c\u5f8c\u518d\u4e0b\u8f09\u3002"

@@ -305,6 +305,8 @@ mod_upload_server <- function(id, goto) {
           shiny::tags$td(
             # 原文：檔案
             `data-label` = "\u6a94\u6848",
+            # 檔名太長時在格子裡換行（表格預設不換行）：800px 寬時「下移」「移除」才不會被擠到看不見的地方
+            style = "white-space: normal; overflow-wrap: anywhere; min-width: 8rem;",
             shiny::tags$strong(r$name), shiny::tags$br(),
             shiny::tags$small(
               class = "text-muted",

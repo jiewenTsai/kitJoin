@@ -1,3 +1,11 @@
+# kitJoin 1.0.2
+
+* Stacking and merging raw data (「執行轉換」 not run, cells that look like missing-value codes
+  remain): the status box says 【完成，但請注意】 with a line pointing to the yellow note above the
+  download, instead of 【完成】. The result and the download do not change.
+* File upload: long file names wrap in their cell, so 「下移」 and 「移除」 stay on screen in a
+  window 800 px wide.
+
 # kitJoin 1.0.1
 
 * run.bat installs the KIT packages (Remotes) from the KIT release on GitHub, the same tarballs

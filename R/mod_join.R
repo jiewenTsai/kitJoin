@@ -318,11 +318,18 @@ mod_join_server <- function(id, files, working, goto) {
       done = function(out) {
         # 原文：串接完成：結果共  | 。
         msg <- paste0("\u4e32\u63a5\u5b8c\u6210\uff1a\u7d50\u679c\u5171 ", kit_dims(out$result$nrow, out$result$ncol), "\u3002")
+        # 沒按「執行轉換」就用了原始資料（還有像遺漏值代碼的格子）：黃色「完成，但請注意」
+        raw_note <- raw_codes_status_note(shiny::isolate(leftover_code_cells(working)()))
         if (length(out$order_warning) > 0) {
           # 第一個檔案不是最早的一波：黃色，到「檔案上傳」的連結放在狀態框最後（附註之後）
           return(kit_status("warning", msg, warnings = out$warnings,
-                            notes = c(as.list(out$notes), list(wave_order_link(ns, "goto_upload_order_2"))),
+                            notes = c(as.list(out$notes), as.list(raw_note),
+                                      list(wave_order_link(ns, "goto_upload_order_2"))),
                             points = out$summary))
+        }
+        if (length(raw_note) > 0) {
+          return(kit_status("warning", msg, warnings = out$warnings,
+                            notes = c(as.list(out$notes), as.list(raw_note)), points = out$summary))
         }
         kit_done_status(msg, warnings = out$warnings, notes = out$notes, points = out$summary)
       },
