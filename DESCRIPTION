@@ -30,7 +30,7 @@ Imports:
     utils,
     vctrs
 Remotes:
-    jiewenTsai/kitDesign@v0.11.0
+    jiewenTsai/kitDesign@v0.11.1
 Suggests:
     testthat (>= 3.0.0),
     withr,

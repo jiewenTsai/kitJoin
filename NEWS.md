@@ -9,6 +9,8 @@
   pre-built packages from Posit Package Manager on Windows and Ubuntu, CRAN elsewhere. CRAN's
   Windows pre-built packages can be a day or two behind their source (openssl, S7, lavaan), and
   without Rtools R then installed the older version.
+* Remotes point at kitDesign 0.11.1 (`jiewenTsai/kitDesign@v0.11.1`), which opens the Windows
+  browser when the app runs in WSL.
 * No change to the app.
 
 # kitJoin 1.0.1
