@@ -19,7 +19,10 @@ test_that("haven 寫的 SAV 測量水準不對；write_kit_sav() 寫回原本的
   df <- read_data_file(path, "measure_demo.sav")$data
   plain <- withr::local_tempfile(fileext = ".sav")
   haven::write_sav(df, plain)
-  expect_equal(sav_read_measures(plain)[["lanc01_m48"]], "scale")
+  # haven 2.5 依型別寫（數字一律尺度）；haven 2.6 從讀檔時的 meta 寫回原本的
+  if (utils::packageVersion("haven") < "2.6.0") {
+    expect_equal(sav_read_measures(plain)[["lanc01_m48"]], "scale")
+  }
   out <- withr::local_tempfile(fileext = ".sav")
   write_kit_sav(df, out)
   expect_equal(sav_read_measures(out), demo_measures)

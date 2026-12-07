@@ -444,14 +444,15 @@ write_kit_csv_gz <- function(df, file) {
 
 #' 匯出 SAV：不合法的 SPSS 變項名稱自動改名；寫完讀回來驗證
 #'
-#' haven 寫某些文字欄的數值標籤（例如值是「99 + 78 個空白 + 控制字元」）時，
-#' 寫出的檔自己讀不回來。寫完先用 read_sav() 讀表頭；讀不回來就依序：
-#' 1. 文字欄的數值標籤去掉控制字元與前後空白；
-#' 2. 移除文字欄的數值標籤；
-#' 3. 移除所有數值標籤；
+#' 文字欄的數值標籤先去掉控制字元與前後空白（例如值是「99 + 78 個空白 + 控制字元」），
+#' 再寫出。haven 2.5 寫這種標籤時，寫出的檔自己讀不回來；haven 2.6 寫得出來，
+#' 但兩版寫出的檔要一樣，所以一律先清理。寫完先用 read_sav() 讀表頭；讀不回來就依序：
+#' - 移除文字欄的數值標籤（step 2）；
+#' - 移除所有數值標籤（step 3）；
 #' 每一步重寫一次，讀得回來就停。
 #'
-#' @return invisible(list(fixed = 被修改數值標籤的欄（原欄名）, step = 0–3))
+#' @return invisible(list(fixed = 被修改數值標籤的欄（原欄名）, step = 0–3))；
+#'   step 1 是只做了第一步的清理
 #' @noRd
 write_kit_sav <- function(df, file) {
   df <- kit_fix_utf8_df(df)
@@ -461,19 +462,23 @@ write_kit_sav <- function(df, file) {
   # 文字欄在 SPSS 不能是尺度（例如疊加時數字和文字混在一起、統一成文字的欄）；
   # 有數值標籤的二分代碼（1 男 2 女）寫成名義（col_measure_out()）
   measures <- purrr::map_chr(df, col_measure_out)
+  cleaned <- clean_string_value_labels(df)
+  df <- cleaned$df
   haven::write_sav(df, file)
   if (sav_readable(file)) {
     sav_write_measures(file, measures)
-    return(invisible(list(fixed = character(0), step = 0L)))
+    step <- if (length(cleaned$cols) > 0) 1L else 0L
+    return(invisible(list(fixed = original[match(cleaned$cols, names(df))], step = step)))
   }
 
-  fixes <- list(clean_string_value_labels, drop_string_value_labels, drop_all_value_labels)
-  for (step in seq_along(fixes)) {
-    fixed <- fixes[[step]](df)
+  fixes <- list(drop_string_value_labels, drop_all_value_labels)
+  for (i in seq_along(fixes)) {
+    fixed <- fixes[[i]](df)
     haven::write_sav(fixed$df, file)
     if (sav_readable(file)) {
       sav_write_measures(file, measures)
-      return(invisible(list(fixed = original[match(fixed$cols, names(df))], step = step)))
+      cols <- union(cleaned$cols, fixed$cols)
+      return(invisible(list(fixed = original[match(cols, names(df))], step = i + 1L)))
     }
   }
   # 原文：SAV 檔寫出後無法讀回，可能是資料中有 SPSS 不支援的內容。請改下載 CSV。
@@ -543,11 +548,18 @@ sav_fix_message <- function(written) {
     # 原文：移除了這些直欄的數值標籤
     "\u79fb\u9664\u4e86\u9019\u4e9b\u76f4\u6b04\u7684\u6578\u503c\u6a19\u7c64"
   )
+  first <- identical(as.character(written$step), "1")
   paste0(
-    # 原文：SAV 檔照原樣寫出後讀不回來（原檔的數值標籤有 SPSS 存不了的內容），
-    "SAV \u6a94\u7167\u539f\u6a23\u5beb\u51fa\u5f8c\u8b80\u4e0d\u56de\u4f86\uff08\u539f\u6a94\u7684\u6578\u503c\u6a19\u7c64\u6709 SPSS \u5b58\u4e0d\u4e86\u7684\u5167\u5bb9\uff09\uff0c",
-    # 原文：所以 | 再重新寫出：
-    "\u6240\u4ee5", what, "\u518d\u91cd\u65b0\u5beb\u51fa\uff1a",
+    if (first) {
+      # 原文：SAV 檔的數值標籤有 SPSS 存不了的內容（控制字元、多餘空白），
+      "SAV \u6a94\u7684\u6578\u503c\u6a19\u7c64\u6709 SPSS \u5b58\u4e0d\u4e86\u7684\u5167\u5bb9\uff08\u63a7\u5236\u5b57\u5143\u3001\u591a\u9918\u7a7a\u767d\uff09\uff0c"
+    } else {
+      # 原文：SAV 檔照原樣寫出後讀不回來（原檔的數值標籤有 SPSS 存不了的內容），
+      "SAV \u6a94\u7167\u539f\u6a23\u5beb\u51fa\u5f8c\u8b80\u4e0d\u56de\u4f86\uff08\u539f\u6a94\u7684\u6578\u503c\u6a19\u7c64\u6709 SPSS \u5b58\u4e0d\u4e86\u7684\u5167\u5bb9\uff09\uff0c"
+    },
+    # 原文：所以 | 再寫出： | 再重新寫出：
+    "\u6240\u4ee5", what,
+    if (first) "\u518d\u5beb\u51fa\uff1a" else "\u518d\u91cd\u65b0\u5beb\u51fa\uff1a",
     # 原文：、
     paste(utils::head(cols, 10), collapse = "\u3001"),
     # 原文： 等  |  直欄

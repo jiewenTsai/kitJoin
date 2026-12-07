@@ -1,10 +1,17 @@
 # kitJoin 1.0.0
 
-* No change in what kitJoin does: the tabs, the download files and `run_kitjoin()` are the same
-  as in 0.11.4. Version 1.0.0 says they are now stable. A later change to an output file (its
-  columns, types, values or row order) will be listed in NEWS.
+* Apart from the SAV item below, no change in what kitJoin does: the tabs, the download files
+  and `run_kitjoin()` are the same as in 0.11.4. Version 1.0.0 says they are now stable. A later
+  change to an output file (its columns, types, values or row order) will be listed in NEWS.
 * Released together with kits 1.0.0 and kitsUI 1.0.0. kitJoin does not use kits, so kits 1.0
   changes nothing here.
+* Works with haven 2.6.0 (on CRAN since 2026-12-02) as well as haven 2.5. A SAV download now
+  always removes control characters and leading or trailing spaces from the value labels of text
+  columns before writing. Before, it did so only when haven could not read the written file back;
+  haven 2.6 can, so without this change the same data gave a different SAV with each haven. A label
+  such as "99" followed by 78 spaces and a control character is still written as "99", as in
+  0.11.4. The message for this case now says the labels were cleaned, not that the file could not
+  be read back.
 
 # kitJoin 0.11.4
 

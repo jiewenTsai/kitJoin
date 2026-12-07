@@ -28,7 +28,10 @@ write_as <- function(df, dir, kind) {
 # 讀回轉換結果（id 一律當文字讀，檢查 0 有沒有保留）
 read_back <- function(path) {
   if (grepl("[.]sav$", path)) {
-    return(haven::zap_formats(haven::read_sav(path)))
+    # 只比值：haven 2.5 的 format.spss、haven 2.6 的 haven_meta 都拿掉
+    back <- haven::read_sav(path)
+    back[] <- lapply(back, as.vector)
+    return(back)
   }
   readr::read_csv(path, col_types = readr::cols(id = "c", name = "c", score = "d"))
 }
