@@ -208,6 +208,13 @@ test_that("BIG5 的 CSV 逐段轉成 UTF-8：.csv 加 BOM，.csv.gz 不加", {
   pv_corrupt <- convert_preview_table(res_corrupt$out_path)
   expect_true(all(vapply(pv_corrupt, function(x) all(validUTF8(x)), logical(1))))
   expect_no_error(print(xtable::xtable(pv_corrupt), type = "html", print.results = FALSE))
+
+  # 欄名含換行的多行引號表頭（如問卷系統匯出）：不可讓 vroom 崩潰，且欄數正確
+  ml <- file.path(dir, "multiline_hdr.csv")
+  writeBin(charToRaw('"","id","1.\n我能理解AI","2.\n我會用AI"\n"1","001","4","5"\n'), ml)
+  res_ml <- convert_file(ml, "multiline_hdr.csv", "csv_utf8", withr::local_tempdir())
+  expect_equal(res_ml$ncol, 4L)
+  expect_equal(readBin(res_ml$out_path, "raw", 3), KIT_UTF8_BOM)
 })
 
 test_that("判斷編碼：UTF-8、BIG5、都不是", {

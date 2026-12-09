@@ -302,26 +302,43 @@ csv_header_ncol <- function(path, kind, encoding) {
   length(csv_header_names(path, kind, encoding))
 }
 
-#' 讀 CSV 的第一列（欄名）；不讀其他列
+#' 讀 CSV 的第一列（欄名）；支援欄名內含換行的多行引號表頭，不讀其他資料列
 #'
-#' @param encoding 編碼名稱；NULL 時看這一列是不是合法 UTF-8，不是就當 BIG5-HKSCS
+#' @param encoding 編碼名稱；NULL 時看表頭是不是合法 UTF-8，不是就當 BIG5-HKSCS
 #' @noRd
 csv_header_names <- function(path, kind, encoding = NULL) {
   if (identical(encoding, "UTF-16LE") || identical(encoding, "UTF-16BE")) {
     con <- convert_open_in(path, kind, "rb")
     on.exit(close(con))
-    raw_head <- readBin(con, "raw", 8192L)
+    raw_head <- readBin(con, "raw", 65536L)
     if (length(raw_head) >= 2L && (identical(raw_head[1:2], KIT_UTF16LE_BOM) || identical(raw_head[1:2], KIT_UTF16BE_BOM))) {
       raw_head <- raw_head[-(1:2)]
     }
     txt <- iconv(list(raw_head), from = encoding, to = "UTF-8", sub = "?")
-    first <- strsplit(gsub("\r\n", "\n", txt, fixed = TRUE), "\n", fixed = TRUE)[[1]][1]
+    raw_lines <- strsplit(gsub("\r\n", "\n", txt, fixed = TRUE), "\n", fixed = TRUE)[[1]]
+    header_lines <- character(0)
+    n_quotes <- 0L
+    for (ln in raw_lines) {
+      header_lines <- c(header_lines, ln)
+      n_quotes <- n_quotes + lengths(regmatches(ln, gregexpr('"', ln, fixed = TRUE)))
+      if (n_quotes %% 2L == 0L || length(header_lines) >= 500L) break
+    }
+    first <- paste(header_lines, collapse = "\n")
   } else {
     con <- convert_open_in(path, kind, "rb")
     on.exit(close(con))
-    first <- readLines(con, n = 1, warn = FALSE)
-    if (length(first) == 0) return(character(0))
-    first <- sub("\r$", "", first, useBytes = TRUE)
+    header_lines <- character(0)
+    n_quotes <- 0L
+    repeat {
+      ln <- readLines(con, n = 1, warn = FALSE)
+      if (length(ln) == 0) break
+      ln <- sub("\r$", "", ln, useBytes = TRUE)
+      header_lines <- c(header_lines, ln)
+      n_quotes <- n_quotes + lengths(regmatches(ln, gregexpr('"', ln, fixed = TRUE, useBytes = TRUE)))
+      if (n_quotes %% 2L == 0L || length(header_lines) >= 500L) break
+    }
+    if (length(header_lines) == 0) return(character(0))
+    first <- paste(header_lines, collapse = "\n")
     if (is.null(encoding)) encoding <- if (validUTF8(first)) "UTF-8" else "BIG5-HKSCS"
     if (!is.na(encoding) && !identical(encoding, "UTF-8")) {
       iconv_from <- if (identical(encoding, "BIG5")) "CP950" else encoding
@@ -331,8 +348,12 @@ csv_header_names <- function(path, kind, encoding = NULL) {
   if (length(first) == 0 || is.na(first)) return(character(0))
   first <- iconv(first, "UTF-8", "UTF-8", sub = "?")
   first <- sub("^\ufeff", "", first, useBytes = TRUE)
-  names(readr::read_csv(I(paste0(first, "\n")), n_max = 0, show_col_types = FALSE,
-                        name_repair = "minimal", num_threads = 1))
+  # 用 base::read.csv 解析表頭：避免 vroom/readr 在未閉合引號時觸發 C++ segfault
+  tryCatch(
+    names(utils::read.csv(text = paste0(first, "\n"), nrows = 0, check.names = FALSE,
+                          stringsAsFactors = FALSE)),
+    error = function(e) strsplit(strsplit(first, "\n", fixed = TRUE)[[1]][1], ",", fixed = TRUE)[[1]]
+  )
 }
 
 #' 檢查 CSV 開頭是否已有 UTF-8 BOM
