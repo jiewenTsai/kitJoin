@@ -685,7 +685,7 @@ wave_order_link <- function(ns, id) {
   shiny::actionLink(ns(id), "\u5230\u300c\u6a94\u6848\u4e0a\u50b3\u300d\u8abf\u6574\u9806\u5e8f \u2192")
 }
 
-# 頁首的圖解：預設（向後追蹤樣本）怎麼左右接起來
+# 頁首的圖解：全樣本（預設，full join）、向後追蹤樣本（left join）、全勤樣本（inner join）怎麼左右接起來
 join_diagram <- function() {
   kit_diagram(
     before = list(
@@ -694,11 +694,25 @@ join_diagram <- function() {
       # 原文：第 2 波（t2）
       kit_dg_table(data.frame(id = c(1, 3), score = c(6, 4)), "\u7b2c 2 \u6ce2\uff08t2\uff09")
     ),
-    after = kit_dg_table(
-      # 原文：結果
-      data.frame(id = c(1, 2), score_t1 = c(5, 3), score_t2 = c(6, NA)), "\u7d50\u679c"
+    after = shiny::tags$div(
+      class = "kit-dg-before",
+      # 原文：全樣本（full join，預設）
+      kit_dg_table(
+        data.frame(id = c(1, 2, 3), score_t1 = c(5, 3, NA), score_t2 = c(6, NA, 4)),
+        "\u5168\u6a23\u672c\uff08full join\uff0c\u9810\u8a2d\uff09"
+      ),
+      # 原文：向後追蹤樣本（left join）
+      kit_dg_table(
+        data.frame(id = c(1, 2), score_t1 = c(5, 3), score_t2 = c(6, NA)),
+        "\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\uff08left join\uff09"
+      ),
+      # 原文：全勤樣本（inner join）
+      kit_dg_table(
+        data.frame(id = 1, score_t1 = 5, score_t2 = 6),
+        "\u5168\u52e4\u6a23\u672c\uff08inner join\uff09"
+      )
     ),
-    # 原文：依 id 左右接起來：每人一個橫列，各波的變項加上波次名稱；預設只留排在第一個的檔案有的人
-    caption = "\u4f9d id \u5de6\u53f3\u63a5\u8d77\u4f86\uff1a\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\uff0c\u5404\u6ce2\u7684\u8b8a\u9805\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff1b\u9810\u8a2d\u53ea\u7559\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\u6709\u7684\u4eba"
+    # 原文：依 id 左右接起來：每人一個橫列，各波的變項加上波次名稱；預設為全樣本（full join），任何一波有出現的人都會保留
+    caption = "\u4f9d id \u5de6\u53f3\u63a5\u8d77\u4f86\uff1a\u6bcf\u4eba\u4e00\u500b\u6a6b\u5217\uff0c\u5404\u6ce2\u7684\u8b8a\u9805\u52a0\u4e0a\u6ce2\u6b21\u540d\u7a31\uff1b\u9810\u8a2d\u70ba\u5168\u6a23\u672c\uff08full join\uff09\uff0c\u4efb\u4f55\u4e00\u6ce2\u6709\u51fa\u73fe\u7684\u4eba\u90fd\u6703\u4fdd\u7559"
   )
 }

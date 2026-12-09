@@ -22,11 +22,12 @@ test_that("六個分頁的說明框都有圖解，而且各自畫出該做的事
     expect_match(g, "kit-dg-empty|kit-dg-added", info = nm)
     expect_true(all(grepl("<caption>", strsplit(g, "<table")[[1]][-1])), info = nm)
   }
-  # 串接：預設（向後追蹤）的結果，2 號的 t2 是空的；下面另有三種方式的小比較
+  # 串接：畫出 full join（預設）、left join、inner join 三種結果；下面另有三種方式的小比較
   expect_match(guide_of(html$join), "score_t1.*score_t2")
+  expect_match(guide_of(html$join), "full join.*left join.*inner join")
   expect_match(guide_of(html$join), "kit-dg-empty")
   expect_match(html$join, 'class="kit-dg-compare"')
-  expect_match(html$join, "全勤樣本.*全樣本")
+  expect_match(html$join, "全樣本（預設）.*向後追蹤樣本.*全勤樣本")
   # 疊加：新的 wave 欄
   expect_match(guide_of(html$stack), 'kit-dg-added">\\s*wave')
   # 流失樣本：attrition 欄寫留存／流失
