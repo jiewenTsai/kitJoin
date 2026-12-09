@@ -99,8 +99,7 @@ mod_filter_ui <- function(id) {
         ns("use_downstream"), "\u5f8c\u9762\u7684\u5206\u9801\u4f7f\u7528\u7be9\u9078\u5f8c\u7684\u8cc7\u6599", value = TRUE, width = "100%"
       ),
       result = TRUE, next_step = TRUE
-    ),
-    filter_summary_ui(ns)
+    )
   )
 }
 
@@ -672,12 +671,11 @@ mod_filter_server <- function(id, files, working, goto = NULL) {
         filt <- if (length(keys) > 0) {
           code_filter(f, unname(specs_now()[keys]), shown_names(), in_place)
         }
-        summ <- summary_code_now(f, in_place)
-        if (is.null(filt) && is.null(summ)) return(NULL)
+        if (is.null(filt)) return(NULL)
         list(
           tidy = code_lines(
-            "library(dplyr)", if (!is.null(summ)) "library(tidyr)   # pivot_longer()", "",
-            filt, summ
+            "library(dplyr)", "",
+            filt
           ),
           base = NULL
         )

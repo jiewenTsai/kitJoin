@@ -50,8 +50,8 @@ kit_ui <- function(request) {
       shiny::tabPanel("\u6a94\u6848\u4e0a\u50b3", value = "upload", mod_upload_ui("upload")),
       # 原文：遺漏值處理
       shiny::tabPanel("\u907a\u6f0f\u503c\u8655\u7406", value = "missing", mod_missing_ui("missing")),
-      # 原文：篩選與摘要
-      shiny::tabPanel("\u7be9\u9078\u8207\u6458\u8981", value = "filter", mod_filter_ui("filter")),
+      # 原文：資料篩選
+      shiny::tabPanel("\u8cc7\u6599\u7be9\u9078", value = "filter", mod_filter_ui("filter")),
       # 原文：橫向資料串接
       shiny::tabPanel("\u6a6b\u5411\u8cc7\u6599\u4e32\u63a5", value = "join", mod_join_ui("join")),
       # 原文：直向波次疊加
@@ -60,6 +60,8 @@ kit_ui <- function(request) {
       shiny::tabPanel("\u6d41\u5931\u6a23\u672c", value = "attrition", mod_attrition_ui("attrition")),
       # 原文：kits 作答檔
       shiny::tabPanel("kits \u4f5c\u7b54\u6a94", value = "kitsdata", mod_kitsdata_ui("kitsdata")),
+      # 原文：摘要與次數表
+      shiny::tabPanel("\u6458\u8981\u8207\u6b21\u6578\u8868", value = "summary", mod_summary_ui("summary")),
       # 原文：長/寬格式轉換
       shiny::tabPanel("\u9577/\u5bec\u683c\u5f0f\u8f49\u63db", value = "reshape", mod_reshape_ui("reshape")),
       # 原文：檔案格式轉換
@@ -109,6 +111,7 @@ kit_server <- function(input, output, session) {
     ), 800),
     stack = stack
   )
+  summary_tab <- mod_summary_server("summary", files, prepared, goto)
   reshape <- mod_reshape_server("reshape", files, prepared, goto)
   # ⑧ 和其他分頁無關：不收 files / working
   convert <- mod_convert_server("convert")
@@ -126,7 +129,7 @@ kit_server <- function(input, output, session) {
   session$userData$kit_tab_state_fns <- list(
     missing = working$state, filter = prepared$state, join = join$state,
     stack = stack$state, attrition = attrition$state, kitsdata = kitsdata$state,
-    reshape = reshape$state, convert = convert$state
+    summary = summary_tab$state, reshape = reshape$state, convert = convert$state
   )
 
   tab_states <- shiny::reactive(kitjoin_tab_states(
@@ -135,7 +138,7 @@ kit_server <- function(input, output, session) {
       upload = files$state(), missing = working$state(), filter = prepared$state(),
       join = join$state(),
       stack = stack$state(), attrition = attrition$state(), kitsdata = kitsdata$state(),
-      reshape = reshape$state(), convert = convert$state()
+      summary = summary_tab$state(), reshape = reshape$state(), convert = convert$state()
     )
   ))
   kit_watch_tab_states(session, tab_states)

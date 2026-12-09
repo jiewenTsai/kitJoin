@@ -11,9 +11,9 @@ test_that("步驟分頁：還不能用的變灰並說明要先做什麼", {
   st <- tab_state_of(s)
   expect_equal(
     unname(st[c(
-      "upload", "missing", "filter", "join", "stack", "attrition", "kitsdata", "reshape"
+      "upload", "missing", "filter", "join", "stack", "attrition", "kitsdata", "summary", "reshape"
     )]),
-    c("ready", rep("locked", 7))
+    c("ready", rep("locked", 8))
   )
   # ⑧ 有自己的上傳，永遠可以用
   expect_equal(st[["convert"]], "ready")
@@ -26,7 +26,7 @@ test_that("步驟分頁：還不能用的變灰並說明要先做什麼", {
   one <- kitjoin_tab_states(1, list(upload = "success"))
   st <- tab_state_of(one)
   expect_equal(st[["upload"]], "done")
-  expect_equal(unname(st[c("missing", "filter", "kitsdata", "reshape")]), rep("ready", 4))
+  expect_equal(unname(st[c("missing", "filter", "kitsdata", "summary", "reshape")]), rep("ready", 5))
   expect_equal(unname(st[c("join", "stack", "attrition")]), rep("locked", 3))
   expect_match(tab_tip_of(one)$join, "要 2 個以上的檔案")
 })
@@ -104,8 +104,8 @@ test_that("頁面帶著分頁狀態的 JavaScript；每一頁只有一個主要�
     upload = mod_upload_ui("upload"), missing = mod_missing_ui("missing"),
     filter = mod_filter_ui("filter"),
     join = mod_join_ui("join"), stack = mod_stack_ui("stack"),
-    attrition = mod_attrition_ui("attrition"), reshape = mod_reshape_ui("reshape"),
-    convert = mod_convert_ui("convert")
+    attrition = mod_attrition_ui("attrition"), summary = mod_summary_ui("summary"),
+    reshape = mod_reshape_ui("reshape"), convert = mod_convert_ui("convert")
   )
   for (tab in names(pages)) {
     html <- as.character(pages[[tab]])
@@ -124,7 +124,7 @@ test_that("分頁列：三組、不編號，分頁的 value 不變；Shiny 自�
   values <- regmatches(bar, gregexpr('data-kit-tab="[a-z]+"', bar))[[1]]
   expect_equal(
     gsub('data-kit-tab="|"', "", values),
-    c("upload", "missing", "filter", "join", "stack", "attrition", "kitsdata", "reshape", "convert")
+    c("upload", "missing", "filter", "join", "stack", "attrition", "kitsdata", "summary", "reshape", "convert")
   )
   expect_no_match(bar, "[①②③④⑤⑥⑦⑧]")
   expect_match(bar, 'class="kit-navgroup tools"', fixed = TRUE)
