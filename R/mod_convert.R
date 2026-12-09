@@ -366,7 +366,7 @@ mod_convert_server <- function(id) {
       {
         res <- shiny::req(result())
         if (!identical(res$target, "csv_utf8")) return(NULL)
-        convert_preview_table(res$out_path)
+        tryCatch(convert_preview_table(res$out_path), error = function(e) NULL)
       },
       striped = TRUE, spacing = "s"
     )

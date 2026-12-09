@@ -136,56 +136,55 @@ detect_csv_encoding <- function(path, kind) {
   n_non_ascii <- 0L
   n_utf8_ok <- 0L
   n_utf8_na_ok <- 0L
-  n_cp950_ok <- 0L
-  n_hkscs_ok <- 0L
+  n_cp950_na_ok <- 0L
   n_hkscs_na_ok <- 0L
-  n_gb_ok <- 0L
   n_gb_na_ok <- 0L
   repeat {
     lines <- readLines(con, n = KIT_CONVERT_CHUNK_LINES, warn = FALSE)
     if (length(lines) == 0) break
     n_total <- n_total + length(lines)
     is_non_ascii <- grepl("[^\x01-\x7f]", lines, useBytes = TRUE)
-    n_non_ascii <- n_non_ascii + sum(is_non_ascii)
     u_ok <- validUTF8(lines)
     n_utf8_ok <- n_utf8_ok + sum(u_ok)
-    n_utf8_na_ok <- n_utf8_na_ok + sum(u_ok & is_non_ascii)
-    c_ok <- !is.na(iconv(lines, "CP950", "UTF-8"))
-    n_cp950_ok <- n_cp950_ok + sum(c_ok)
-    h_ok <- !is.na(iconv(lines, "BIG5-HKSCS", "UTF-8"))
-    n_hkscs_ok <- n_hkscs_ok + sum(h_ok)
-    n_hkscs_na_ok <- n_hkscs_na_ok + sum(h_ok & is_non_ascii)
-    g_ok <- !is.na(iconv(lines, "GB18030", "UTF-8"))
-    n_gb_ok <- n_gb_ok + sum(g_ok)
-    n_gb_na_ok <- n_gb_na_ok + sum(g_ok & is_non_ascii)
+    if (any(is_non_ascii)) {
+      na_lines <- lines[is_non_ascii]
+      n_non_ascii <- n_non_ascii + length(na_lines)
+      n_utf8_na_ok <- n_utf8_na_ok + sum(u_ok[is_non_ascii])
+      # 只對含非 ASCII 的列做編碼測試，大幅降低大檔記憶體與時間
+      n_cp950_na_ok <- n_cp950_na_ok + sum(!is.na(iconv(na_lines, "CP950", "UTF-8")))
+      n_hkscs_na_ok <- n_hkscs_na_ok + sum(!is.na(iconv(na_lines, "BIG5-HKSCS", "UTF-8")))
+      n_gb_na_ok <- n_gb_na_ok + sum(!is.na(iconv(na_lines, "GB18030", "UTF-8")))
+    }
   }
   if (n_total == 0L || n_utf8_ok == n_total) return("UTF-8")
   # 當 CP950 與 GB18030 同時合法（兩者位元組區間重疊），用 ICU 統計判斷是否明顯為 GB18030
-  if (n_cp950_ok == n_total || n_hkscs_ok == n_total) {
-    if (n_gb_ok == n_total && n_non_ascii >= 1L) {
+  if (n_cp950_na_ok == n_non_ascii || n_hkscs_na_ok == n_non_ascii) {
+    if (n_gb_na_ok == n_non_ascii && n_non_ascii >= 1L) {
       guess <- tryCatch({
         gcon <- convert_open_in(path, kind, "rb")
-        on.exit(close(gcon), add = TRUE)
-        readr::guess_encoding(readBin(gcon, "raw", 65536L))
+        raw_s <- readBin(gcon, "raw", 65536L)
+        close(gcon)
+        readr::guess_encoding(raw_s)
       }, error = function(e) NULL)
       if (!is.null(guess) && nrow(guess) > 0 && grepl("^GB", toupper(guess$encoding[1])) &&
           isTRUE(guess$confidence[1] >= 0.7)) {
         return("GB18030")
       }
     }
-    return(if (n_cp950_ok == n_total) "BIG5" else "BIG5-HKSCS")
+    return(if (n_cp950_na_ok == n_non_ascii) "BIG5" else "BIG5-HKSCS")
   }
-  if (n_gb_ok == n_total) return("GB18030")
+  if (n_gb_na_ok == n_non_ascii) return("GB18030")
 
   # 多列容錯：真實資料常因 1–2 個罕見字或壞位元組讓嚴格檢查失敗
   if (n_non_ascii >= 2L) {
-    if (n_utf8_ok / n_total >= 0.95 && n_utf8_na_ok / n_non_ascii >= 0.8) return("UTF-8")
-    if (n_hkscs_ok / n_total >= 0.95 && n_hkscs_na_ok / n_non_ascii >= 0.8) return("BIG5-HKSCS")
-    if (n_gb_ok / n_total >= 0.95 && n_gb_na_ok / n_non_ascii >= 0.8) return("GB18030")
+    n_ascii <- n_total - n_non_ascii
+    if ((n_ascii + n_utf8_na_ok) / n_total >= 0.95 && n_utf8_na_ok / n_non_ascii >= 0.8) return("UTF-8")
+    if ((n_ascii + n_hkscs_na_ok) / n_total >= 0.95 && n_hkscs_na_ok / n_non_ascii >= 0.8) return("BIG5-HKSCS")
+    if ((n_ascii + n_gb_na_ok) / n_total >= 0.95 && n_gb_na_ok / n_non_ascii >= 0.8) return("GB18030")
     guess <- tryCatch({
       gcon <- convert_open_in(path, kind, "rb")
-      on.exit(close(gcon), add = TRUE)
       raw_sample <- readBin(gcon, "raw", 65536L)
+      close(gcon)
       readr::guess_encoding(raw_sample)
     }, error = function(e) NULL)
     if (!is.null(guess) && nrow(guess) > 0 && isTRUE(guess$confidence[1] >= 0.6)) {
@@ -330,9 +329,10 @@ csv_header_names <- function(path, kind, encoding = NULL) {
     }
   }
   if (length(first) == 0 || is.na(first)) return(character(0))
+  first <- iconv(first, "UTF-8", "UTF-8", sub = "?")
   first <- sub("^\ufeff", "", first, useBytes = TRUE)
   names(readr::read_csv(I(paste0(first, "\n")), n_max = 0, show_col_types = FALSE,
-                        name_repair = "minimal"))
+                        name_repair = "minimal", num_threads = 1))
 }
 
 #' 檢查 CSV 開頭是否已有 UTF-8 BOM
@@ -696,16 +696,20 @@ convert_summary_table <- function(res) {
   )
 }
 
-#' 轉換後前幾列預覽（讓使用者立刻確認中文已無亂碼）
+#' 轉換後前幾列預覽（讓使用者立刻確認中文已無亂碼；一律轉合法 UTF-8 避免 xtable 崩潰）
 #' @noRd
 convert_preview_table <- function(path, n = 3L, max_cols = 8L) {
   tryCatch({
-    df <- readr::read_csv(
+    df <- suppressWarnings(readr::read_csv(
       path, n_max = n, show_col_types = FALSE,
       col_types = readr::cols(.default = readr::col_character()),
-      name_repair = "unique"
-    )
+      name_repair = "unique", num_threads = 1
+    ))
     if (ncol(df) > max_cols) df <- df[, seq_len(max_cols), drop = FALSE]
+    names(df) <- iconv(names(df), from = "UTF-8", to = "UTF-8", sub = "?")
+    for (i in seq_along(df)) {
+      df[[i]] <- iconv(as.character(df[[i]]), from = "UTF-8", to = "UTF-8", sub = "?")
+    }
     df
   }, error = function(e) NULL)
 }

@@ -200,6 +200,14 @@ test_that("BIG5 的 CSV 逐段轉成 UTF-8：.csv 加 BOM，.csv.gz 不加", {
   res_u16 <- convert_file(u16, "u16.csv", "csv_utf8", withr::local_tempdir())
   expect_match(res_u16$notes, "UTF-16LE.*UTF-8（含 BOM）")
   expect_equal(readr::read_csv(res_u16$out_path, col_types = "cc")$name, "王小明")
+
+  # 無法辨識編碼的檔案原樣輸出後，預覽表仍須是合法 UTF-8（避免 xtable/Shiny 斷線）
+  corrupt <- file.path(dir, "corrupt.csv")
+  writeBin(c(charToRaw("id,dept\n1,"), as.raw(c(0xfb, 0x5f, 0xe5, 0x0b, 0x78, 0xfb)), charToRaw("\n")), corrupt)
+  res_corrupt <- convert_file(corrupt, "corrupt.csv", "csv_utf8", withr::local_tempdir())
+  pv_corrupt <- convert_preview_table(res_corrupt$out_path)
+  expect_true(all(vapply(pv_corrupt, function(x) all(validUTF8(x)), logical(1))))
+  expect_no_error(print(xtable::xtable(pv_corrupt), type = "html", print.results = FALSE))
 })
 
 test_that("判斷編碼：UTF-8、BIG5、都不是", {
