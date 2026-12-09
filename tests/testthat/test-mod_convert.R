@@ -61,6 +61,25 @@ test_that("⑧ 與其他分頁完全獨立：① 沒有檔案也能轉，轉完 
   expect_equal(names(formals(mod_convert_server)), "id")
 })
 
+test_that("⑧ 上傳有中文亂碼（BIG5）的 CSV，可轉成無亂碼 UTF-8 CSV 並下載", {
+  dir <- withr::local_tempdir()
+  big5 <- write_big5(file.path(dir, "mojibake.csv"), c("id,name", "0012,王小明", "0013,李小華"))
+  shiny::testServer(mod_convert_server, {
+    session$setInputs(file = upload_files(big5))
+    expect_match(output$target_ui$html, 'value="csv_utf8"')
+    expect_match(output$target_ui$html, "修正中文亂碼")
+    session$setInputs(target = "csv_utf8", run = 1)
+    expect_match(output$status$html, "mojibake.csv → mojibake_utf8.csv")
+    expect_match(output$status$html, "BIG5")
+    expect_match(output$result$html, "下載 mojibake_utf8.csv")
+    path <- kit_test_download_file(session, "download_file")
+    expect_equal(readBin(path, "raw", 3), KIT_UTF8_BOM)
+    back <- readr::read_csv(path, col_types = "cc")
+    expect_equal(back$name, c("王小明", "李小華"))
+  })
+  expect_match(code_convert("mojibake.csv", "csv_utf8"), "write_excel_csv")
+})
+
 test_that("⑧ 分頁在 app 裡", {
   expect_match(as.character(kit_ui(NULL)), "檔案格式轉換")
 })

@@ -9,8 +9,8 @@ mod_convert_ui <- function(id) {
     # 原文：開始轉換
     id, "\u958b\u59cb\u8f49\u63db",
     guide = kit_tab_guide(
-      # 原文：把一個 CSV、CSV.GZ、SPSS（.sav）或 Stata（.dta）檔轉成另一種格式。
-      goal = "\u628a\u4e00\u500b CSV\u3001CSV.GZ\u3001SPSS\uff08.sav\uff09\u6216 Stata\uff08.dta\uff09\u6a94\u8f49\u6210\u53e6\u4e00\u7a2e\u683c\u5f0f\u3002",
+      # 原文：把一個 CSV、CSV.GZ、SPSS（.sav）或 Stata（.dta）檔轉成另一種格式，也可把中文亂碼的 CSV（BIG5 或無 BOM）轉成無亂碼的 UTF-8 CSV。
+      goal = "\u628a\u4e00\u500b CSV\u3001CSV.GZ\u3001SPSS\uff08.sav\uff09\u6216 Stata\uff08.dta\uff09\u6a94\u8f49\u6210\u53e6\u4e00\u7a2e\u683c\u5f0f\uff0c\u4e5f\u53ef\u628a\u4e2d\u6587\u4e82\u78bc\u7684 CSV\uff08BIG5 \u6216\u7121 BOM\uff09\u8f49\u6210\u7121\u4e82\u78bc\u7684 UTF-8 CSV\u3002",
       steps = kit_steps(
         # 原文：按「選擇檔案…」選一個檔案
         "\u6309\u300c\u9078\u64c7\u6a94\u6848\u2026\u300d\u9078\u4e00\u500b\u6a94\u6848",
@@ -218,9 +218,10 @@ mod_convert_server <- function(id) {
       settings = function() {
         if (is.null(input$file)) return(NULL)
         if (!isTRUE(input$target %in% convert_targets(kind()))) return(NULL)
+        target_label <- if (identical(input$target, "csv_utf8")) "CSV UTF-8" else toupper(input$target)
         paste0(
           # 原文： → 
-          input$file$name, " \u2192 ", toupper(input$target),
+          input$file$name, " \u2192 ", target_label,
           # 原文：（數值標籤轉成文字）
           if (isTRUE(kind() %in% c("sav", "dta")) && !isTRUE(input$target %in% c("dta", "sav")) && isTRUE(input$labels_as_text)) "\uff08\u6578\u503c\u6a19\u7c64\u8f49\u6210\u6587\u5b57\uff09",
           # 原文：（標籤來自  | ）

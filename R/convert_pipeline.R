@@ -38,18 +38,26 @@ convert_kind <- function(name) {
   )
 }
 
-#' 可以轉成的格式：原檔以外的格式（不列出原檔的格式）
+# CSV 修正中文亂碼用：只在輸入為 .csv 時列出
+KIT_CONVERT_CSV_UTF8 <- c(
+  # 原文：CSV UTF-8（.csv，修正中文亂碼／Excel 可直接開）
+  "CSV UTF-8\uff08.csv\uff0c\u4fee\u6b63\u4e2d\u6587\u4e82\u78bc\uff0fExcel \u53ef\u76f4\u63a5\u958b\uff09" = "csv_utf8"
+)
+
+#' 可以轉成的格式：原檔以外的格式（輸入為 CSV 時加上「CSV UTF-8」修正亂碼）
 #' @noRd
 convert_targets <- function(kind) {
   if (length(kind) == 0 || is.na(kind)) return(KIT_CONVERT_FORMATS)
-  KIT_CONVERT_FORMATS[KIT_CONVERT_FORMATS != kind]
+  other <- KIT_CONVERT_FORMATS[KIT_CONVERT_FORMATS != kind]
+  if (identical(kind, "csv")) c(KIT_CONVERT_CSV_UTF8, other) else other
 }
 
-#' 輸出檔名：去掉原本的副檔名，換成新的（wave1.csv.gz → wave1.sav）
+#' 輸出檔名：去掉原本的副檔名，換成新的（wave1.csv.gz → wave1.sav；wave1.csv → wave1_utf8.csv）
 #' @noRd
 convert_out_name <- function(name, target) {
   base <- sub("[.](csv[.]gz|csv|gz|zsav|sav|dta)$", "", basename(name), ignore.case = TRUE)
   if (!nzchar(base)) base <- "data"
+  if (identical(target, "csv_utf8")) return(paste0(base, "_utf8.csv"))
   paste0(base, ".", target)
 }
 
@@ -173,24 +181,48 @@ csv_header_names <- function(path, kind, encoding = NULL) {
                         name_repair = "minimal"))
 }
 
-#' CSV ↔ CSV.GZ
+#' 檢查 CSV 開頭是否已有 UTF-8 BOM
+#' @noRd
+csv_has_bom <- function(path, kind) {
+  con <- convert_open_in(path, kind, "rb")
+  on.exit(close(con))
+  head3 <- readBin(con, "raw", 3L)
+  length(head3) == 3L && identical(head3, KIT_UTF8_BOM)
+}
+
+#' CSV ↔ CSV.GZ 與 CSV 修正編碼（轉 UTF-8 含 BOM）
 #'
-#' UTF-8 檔逐段複製位元組；BIG5 檔逐段轉成 UTF-8。輸出 .csv 時開頭補 BOM
+#' UTF-8 檔逐段複製位元組；BIG5 檔逐段轉成 UTF-8。輸出 .csv / csv_utf8 時開頭補 BOM
 #' （原檔已有就不重複加）；編碼無法判斷時照原樣複製（不加 BOM）並提醒。
 #' @return list(nrow, ncol, notes)
 #' @noRd
 convert_csv_stream <- function(path, kind, out, target) {
   enc <- detect_csv_encoding(path, kind)
+  want_bom <- target %in% c("csv", "csv_utf8")
   notes <- character(0)
   if (identical(enc, "BIG5")) {
-    n_lines <- stream_big5_to_utf8(path, kind, out, target, bom = target == "csv")
-    # 原文：原檔是 BIG5 編碼，已轉成 UTF-8。
-    notes <- "\u539f\u6a94\u662f BIG5 \u7de8\u78bc\uff0c\u5df2\u8f49\u6210 UTF-8\u3002"
+    n_lines <- stream_big5_to_utf8(path, kind, out, target, bom = want_bom)
+    notes <- if (identical(target, "csv_utf8")) {
+      # 原文：原檔是 BIG5 編碼，已轉成 UTF-8（含 BOM），Excel 與 R／JASP 開中文都不會亂碼。
+      "\u539f\u6a94\u662f BIG5 \u7de8\u78bc\uff0c\u5df2\u8f49\u6210 UTF-8\uff08\u542b BOM\uff09\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc\u3002"
+    } else {
+      # 原文：原檔是 BIG5 編碼，已轉成 UTF-8。
+      "\u539f\u6a94\u662f BIG5 \u7de8\u78bc\uff0c\u5df2\u8f49\u6210 UTF-8\u3002"
+    }
   } else {
-    n_lines <- stream_copy(path, kind, out, target, bom = target == "csv" && identical(enc, "UTF-8"))
+    had_bom <- if (identical(target, "csv_utf8") && identical(enc, "UTF-8")) csv_has_bom(path, kind) else FALSE
+    n_lines <- stream_copy(path, kind, out, target, bom = want_bom && identical(enc, "UTF-8"))
     if (is.na(enc)) {
       # 原文：無法判斷編碼（不是 UTF-8 也不是 BIG5），內容照原樣保留，中文可能是亂碼。
       notes <- "\u7121\u6cd5\u5224\u65b7\u7de8\u78bc\uff08\u4e0d\u662f UTF-8 \u4e5f\u4e0d\u662f BIG5\uff09\uff0c\u5167\u5bb9\u7167\u539f\u6a23\u4fdd\u7559\uff0c\u4e2d\u6587\u53ef\u80fd\u662f\u4e82\u78bc\u3002"
+    } else if (identical(target, "csv_utf8")) {
+      notes <- if (had_bom) {
+        # 原文：原檔已是 UTF-8（含 BOM），Excel 與 R／JASP 開中文都不會亂碼（內容原樣保留）。
+        "\u539f\u6a94\u5df2\u662f UTF-8\uff08\u542b BOM\uff09\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc\uff08\u5167\u5bb9\u539f\u6a23\u4fdd\u7559\uff09\u3002"
+      } else {
+        # 原文：原檔是 UTF-8（無 BOM），已在開頭補上 BOM，Excel 直接開啟中文不會亂碼。
+        "\u539f\u6a94\u662f UTF-8\uff08\u7121 BOM\uff09\uff0c\u5df2\u5728\u958b\u982d\u88dc\u4e0a BOM\uff0cExcel \u76f4\u63a5\u958b\u555f\u4e2d\u6587\u4e0d\u6703\u4e82\u78bc\u3002"
+      }
     }
   }
   list(

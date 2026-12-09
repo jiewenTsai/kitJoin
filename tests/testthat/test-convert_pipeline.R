@@ -41,9 +41,10 @@ test_that("依檔名判斷格式、可轉成的格式、輸出檔名", {
     convert_kind(c("a.csv", "b.CSV.GZ", "c.gz", "d.sav", "e.zsav", "f.xlsx")),
     c("csv", "csv.gz", "csv.gz", "sav", "sav", NA)
   )
-  expect_equal(unname(convert_targets("csv")), c("csv.gz", "sav", "dta"))
+  expect_equal(unname(convert_targets("csv")), c("csv_utf8", "csv.gz", "sav", "dta"))
   expect_equal(unname(convert_targets("csv.gz")), c("csv", "sav", "dta"))
   expect_equal(unname(convert_targets("sav")), c("csv", "csv.gz", "dta"))
+  expect_equal(convert_out_name("w1.csv", "csv_utf8"), "w1_utf8.csv")
   expect_equal(convert_out_name("w1.csv.gz", "sav"), "w1.sav")
   expect_equal(convert_out_name("W1.SAV", "csv.gz"), "W1.csv.gz")
   expect_equal(format_bytes(c(500, 2048, 5 * 1024^2, NA)), c("500 B", "2.0 KB", "5.0 MB", "—"))
@@ -146,6 +147,26 @@ test_that("BIG5 的 CSV 逐段轉成 UTF-8：.csv 加 BOM，.csv.gz 不加", {
   first <- read_gz_raw(res2$out_path, 3)
   expect_false(identical(first, as.raw(c(0xef, 0xbb, 0xbf))))
   expect_equal(readLines(gzfile(res2$out_path), encoding = "UTF-8")[2], "0012,王小明")
+
+  # BIG5 CSV → 無亂碼 UTF-8 CSV（含 BOM）
+  res_fix <- convert_file(plain, "c.csv", "csv_utf8", withr::local_tempdir())
+  expect_equal(res_fix$out_name, "c_utf8.csv")
+  expect_match(res_fix$notes, "BIG5.*UTF-8（含 BOM）")
+  expect_equal(readBin(res_fix$out_path, "raw", 3), KIT_UTF8_BOM)
+  back_fix <- readr::read_csv(res_fix$out_path, col_types = "cc")
+  expect_equal(back_fix$id, "0012")
+  expect_equal(back_fix$name, "王小明")
+
+  # UTF-8 無 BOM CSV → 補 BOM；已有 BOM 不重複加
+  u_nobom <- file.path(dir, "nobom.csv")
+  writeBin(charToRaw("id,name\n0012,王小明\n"), u_nobom)
+  res_bom <- convert_file(u_nobom, "nobom.csv", "csv_utf8", withr::local_tempdir())
+  expect_equal(readBin(res_bom$out_path, "raw", 6), c(KIT_UTF8_BOM, charToRaw("id,")))
+  expect_match(res_bom$notes, "無 BOM.*補上 BOM")
+
+  res_hasbom <- convert_file(res_bom$out_path, "hasbom.csv", "csv_utf8", withr::local_tempdir())
+  expect_equal(readBin(res_hasbom$out_path, "raw", 6), c(KIT_UTF8_BOM, charToRaw("id,")))
+  expect_match(res_hasbom$notes, "已是 UTF-8（含 BOM）")
 })
 
 test_that("判斷編碼：UTF-8、BIG5、都不是", {

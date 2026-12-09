@@ -342,6 +342,17 @@ code_convert <- function(name, target, labels_as_text = FALSE, dict_name = NULL)
       paste0(write_fun, "(data_out, ", r_str(out), ", na = \"\")")
     ))
   }
+  if (identical(target, "csv_utf8")) {
+    return(code_lines(
+      "library(readr)", "",
+      # 原文：# 修正中文亂碼：原檔是 BIG5（CP950）時保留 locale；若原檔是無 BOM 的 UTF-8，可省略 locale
+      "# \u4fee\u6b63\u4e2d\u6587\u4e82\u78bc\uff1a\u539f\u6a94\u662f BIG5\uff08CP950\uff09\u6642\u4fdd\u7559 locale\uff1b\u82e5\u539f\u6a94\u662f\u7121 BOM \u7684 UTF-8\uff0c\u53ef\u7701\u7565 locale",
+      paste0("data <- read_csv(", r_str(name), ', locale = locale(encoding = "CP950"))'),
+      # 原文：# write_excel_csv() 會輸出含 BOM 的 UTF-8，Excel 與 R／JASP 開中文都不會亂碼
+      "# write_excel_csv() \u6703\u8f38\u51fa\u542b BOM \u7684 UTF-8\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc",
+      paste0("write_excel_csv(data, ", r_str(out), ', na = "")')
+    ))
+  }
   read <- paste0("data <- read_csv(", r_str(name), ")")
   if (target != "sav") {
     return(code_lines("library(readr)", "", read, paste0(write_fun, "(data, ", r_str(out), ", na = \"\")")))
