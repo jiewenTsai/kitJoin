@@ -6,7 +6,8 @@ test_that("left join（向後追蹤樣本）以第一個檔案為準，欄名加
     list(w1, w2),
     c("a.csv", "b.csv"),
     c("t1", "t2"),
-    "release_id"
+    "release_id",
+    method = "left_join"
   )
   expect_equal(nrow(out$result), 4)
   expect_named(out$result, c("release_id", "score_t1", "score_t2"))
@@ -40,13 +41,16 @@ test_that("inner / full join 的列數", {
   expect_equal(inner$people$沒有納入, c(1, 1))
   expect_equal(full$people$結果中這一波空白, c(1, 1))
   expect_match(full$summary[1], "5 人，全部保留；其中 3 人")
+  # 預設方法應為 full_join（全樣本）
+  def <- join_waves(list(w1, w2), c("a", "b"), c("t1", "t2"), "release_id")
+  expect_equal(nrow(def$result), 5)
 })
 
 test_that("人數加千分位：3389 人寫成 3,389 人", {
   big1 <- tibble::tibble(id = 1:3389, x = 1)
   big2 <- tibble::tibble(id = 1:2061, x = 2)
   out <- join_waves(list(big1, big2), c("a", "b"), c("t1", "t2"), "id")
-  expect_match(out$summary[1], "3,389 人為準，其中 2,061 人")
+  expect_match(out$summary[1], "3,389 人，全部保留；其中 2,061 人")
   expect_match(as.character(kit_static_table(tibble::tibble(n = 3389L, r = 0.5))), "3,389")
 })
 
@@ -78,7 +82,7 @@ test_that("波次名稱空白或重複時給白話錯誤", {
 test_that("ID 型別不一致：預設轉文字比對，關閉時給白話錯誤", {
   w2_text <- dplyr::mutate(w2, release_id = as.character(release_id))
   out <- join_waves(list(w1, w2_text), c("a", "b"), c("t1", "t2"), "release_id")
-  expect_equal(sum(!is.na(out$result$score_t2)), 3)
+  expect_equal(sum(!is.na(out$result$score_t2)), 4)
   expect_match(out$notes, "存成文字")
   # 第十一輪：文字的 ID 值都是數字時，關閉也不停下（和疊加頁一樣只說明）
   expect_no_error(join_waves(list(w1, w2_text), c("a", "b"), c("t1", "t2"), "release_id",
@@ -98,7 +102,7 @@ test_that("ID 型別不一致：預設轉文字比對，關閉時給白話錯誤
 test_that("ID 重複時提出警告並列出例子", {
   w2_dup <- dplyr::bind_rows(w2, tibble::tibble(release_id = 2L, score = 99))
   out <- join_waves(list(w1, w2_dup), c("a", "b"), c("t1", "t2"), "release_id")
-  expect_equal(nrow(out$result), 5)
+  expect_equal(nrow(out$result), 6)
   expect_match(out$warnings, "release_id = 2（2 次）")
   expect_true(is.na(out$audit$checks$預期[1]))
 })

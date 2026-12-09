@@ -76,7 +76,7 @@ mod_join_ui <- function(id) {
       ns("method"), "\u8981\u4fdd\u7559\u54ea\u4e9b\u4eba\uff1f",
       # 選項只寫白話；left join 這類名稱寫在「用 R 怎麼做」的程式碼註解
       choiceNames = kit_join_method_plain(), choiceValues = unname(KIT_JOIN_METHODS),
-      selected = "left_join", width = "100%"
+      selected = "full_join", width = "100%"
     ),
     join_method_example(),
     kit_advanced(
@@ -152,7 +152,7 @@ mod_join_server <- function(id, files, working, goto) {
       shiny::updateRadioButtons(
         session, "method",
         choiceNames = kit_join_method_plain(first), choiceValues = unname(KIT_JOIN_METHODS),
-        selected = input$method %||% "left_join"
+        selected = input$method %||% "full_join"
       )
     }, ignoreInit = TRUE)
 

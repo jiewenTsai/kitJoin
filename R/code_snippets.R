@@ -569,7 +569,7 @@ code_join <- function(f, by_vars, join_method, id_cols = NULL,
                       id_normalize = character(0), constant_cols = character(0)) {
   if (length(by_vars) == 0) by_vars <- "id"
   if (length(join_method) == 0 || !join_method %in% KIT_JOIN_METHODS) {
-    join_method <- "left_join"
+    join_method <- "full_join"
   }
   if (is.null(id_cols) || length(id_cols) != length(f$obj)) {
     id_cols <- rep(list(by_vars), length(f$obj))

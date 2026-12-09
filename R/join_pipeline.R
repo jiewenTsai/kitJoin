@@ -24,7 +24,7 @@ KIT_JOIN_MAX_CELLS <- 2e8
 #'   （幾句話），people 是「各檔案的人數」小表
 #' @noRd
 join_waves <- function(dfs, file_names, wave_labels, by_vars,
-                       method = "left_join", keys_as_text = TRUE,
+                       method = "full_join", keys_as_text = TRUE,
                        confirm_large = FALSE, id_cols = NULL,
                        id_normalize = character(0), constant_cols = character(0)) {
   method <- match.arg(method, unname(KIT_JOIN_METHODS))
@@ -237,7 +237,7 @@ wave_order_info <- function(labels, file_names) {
 #' @param info wave_order_info() 的結果；NULL 時回傳 NULL
 #' @param method 串接方法；疊加時給 "stack"
 #' @noRd
-wave_order_text <- function(info, method = "left_join") {
+wave_order_text <- function(info, method = "full_join") {
   if (is.null(info)) return(NULL)
   why <- if (identical(method, "stack")) {
     # 原文：疊加結果會先放  |  的橫列；各波的標籤不一樣時，以第一個檔案為準。

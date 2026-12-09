@@ -25,12 +25,12 @@ KITSUI_URL <- "https://jiewentsai-kitsui.share.connect.posit.cloud/"
 
 # 橫向資料串接方法：值為 dplyr 函式名稱，名稱為給使用者看的中文說明
 KIT_JOIN_METHODS <- c(
+  # 原文：全樣本：任何一波次有出席就會保留（full join）
+  "\u5168\u6a23\u672c\uff1a\u4efb\u4f55\u4e00\u6ce2\u6b21\u6709\u51fa\u5e2d\u5c31\u6703\u4fdd\u7559\uff08full join\uff09" = "full_join",
   # 原文：向後追蹤樣本：只保留第一波次有出席的人，後續新加入的不會被納入（left join）
   "\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\uff1a\u53ea\u4fdd\u7559\u7b2c\u4e00\u6ce2\u6b21\u6709\u51fa\u5e2d\u7684\u4eba\uff0c\u5f8c\u7e8c\u65b0\u52a0\u5165\u7684\u4e0d\u6703\u88ab\u7d0d\u5165\uff08left join\uff09" = "left_join",
   # 原文：全勤樣本：只保留每個波次都有出席的人（inner join）
-  "\u5168\u52e4\u6a23\u672c\uff1a\u53ea\u4fdd\u7559\u6bcf\u500b\u6ce2\u6b21\u90fd\u6709\u51fa\u5e2d\u7684\u4eba\uff08inner join\uff09" = "inner_join",
-  # 原文：全樣本：任何一波次有出席就會保留（full join）
-  "\u5168\u6a23\u672c\uff1a\u4efb\u4f55\u4e00\u6ce2\u6b21\u6709\u51fa\u5e2d\u5c31\u6703\u4fdd\u7559\uff08full join\uff09" = "full_join"
+  "\u5168\u52e4\u6a23\u672c\uff1a\u53ea\u4fdd\u7559\u6bcf\u500b\u6ce2\u6b21\u90fd\u6709\u51fa\u5e2d\u7684\u4eba\uff08inner join\uff09" = "inner_join"
 )
 
 # 「用 R 怎麼做」程式碼上面的說明（kitDesign::kit_code_blocks(note = )）
