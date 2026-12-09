@@ -177,7 +177,9 @@ code_freq <- function(obj, var, by_var = NULL, pct_mode = "count", name = NULL) 
     )
     tidy_lines <- c(
       hdr,
-      paste0(obj, " |> dplyr::count(", bt(var), ") |> dplyr::mutate(pct = round(100 * n / sum(n), 1))")
+      paste0(obj, " |>"),
+      paste0("  dplyr::count(", bt(var), ") |>"),
+      "  dplyr::mutate(pct = round(100 * n / sum(n), 1))"
     )
   } else {
     v2 <- paste0(obj, "[[", deparse(by_var), "]]")

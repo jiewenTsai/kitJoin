@@ -44,3 +44,17 @@ test_that("code_freq generates valid 1-way and 2-way R snippets", {
   c2 <- code_freq("data_t1", "lanC01", by_var = "sex", pct_mode = "row")
   expect_true(any(grepl("prop.table", c2$base, fixed = TRUE)))
 })
+
+test_that("mod_summary_server works end-to-end inside kit_server after uploading a file", {
+  dir <- withr::local_tempdir()
+  w1 <- file.path(dir, "w1.csv")
+  readr::write_csv(data.frame(id = 1:5, score = c(1, 2, 2, 3, 9999)), w1)
+  up <- data.frame(name = "w1.csv", size = file.size(w1), type = "", datapath = w1, stringsAsFactors = FALSE)
+  shiny::testServer(kit_server, {
+    session$setInputs(`upload-files` = up)
+    session$setInputs(tabs = "summary")
+    session$setInputs(`summary-mode` = "freq", `summary-freq_var` = "score", `summary-freq_by` = "", `summary-run` = 1)
+    expect_equal(summary_tab$state(), "success")
+    expect_match(output[["summary-res_table"]], "9999")
+  })
+})

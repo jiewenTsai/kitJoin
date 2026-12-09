@@ -101,7 +101,12 @@ mod_summary_server <- function(id, files, prepared, goto = NULL) {
     ns <- session$ns
     if (!is.null(goto)) watch_goto_links(input, goto)
 
-    dfs <- shiny::reactive(prepared$data())
+    dfs <- shiny::reactive({
+      ks <- files$keys()
+      d <- prepared$data()
+      if (length(d) != length(ks)) return(list())
+      stats::setNames(d, ks)
+    })
     shown_of <- function(key) {
       i <- match(key, files$keys())
       if (is.na(i)) return(key)
