@@ -22,6 +22,25 @@ KIT_CONVERT_CHUNK_LINES <- 20000L
 
 # UTF-8 的 BOM：輸出 .csv 時寫在開頭，Excel 才會用 UTF-8 開
 KIT_UTF8_BOM <- as.raw(c(0xef, 0xbb, 0xbf))
+# UTF-16 BOMs
+KIT_UTF16LE_BOM <- as.raw(c(0xff, 0xfe))
+KIT_UTF16BE_BOM <- as.raw(c(0xfe, 0xff))
+
+# 手動指定來源編碼的選項（CSV → CSV UTF-8 時使用）
+KIT_CONVERT_ENCODINGS <- c(
+  # 原文：自動判斷（建議）
+  "\u81ea\u52d5\u5224\u65b7\uff08\u5efa\u8b70\uff09" = "auto",
+  # 原文：BIG5 / CP950（台灣 Excel / 舊系統）
+  "BIG5 / CP950\uff08\u53f0\u7063 Excel / \u820a\u7cfb\u7d71\uff09" = "CP950",
+  # 原文：BIG5-HKSCS（含罕見字）
+  "BIG5-HKSCS\uff08\u542b\u7f55\u898b\u5b57\uff09" = "BIG5-HKSCS",
+  # 原文：UTF-8（補 BOM 給 Excel 開）
+  "UTF-8\uff08\u88dc BOM \u7d66 Excel \u958b\uff09" = "UTF-8",
+  # 原文：UTF-16（Excel Unicode 文字）
+  "UTF-16\uff08Excel Unicode \u6587\u5b57\uff09" = "UTF-16LE",
+  # 原文：GB18030 / GBK（簡體中文）
+  "GB18030 / GBK\uff08\u7c21\u9ad4\u4e2d\u6587\uff09" = "GB18030"
+)
 
 #' 檔案格式：依檔名判斷 "csv"、"csv.gz"、"sav"、"dta"；不支援的格式為 NA
 #'
@@ -89,24 +108,96 @@ convert_open_out <- function(path, target) {
   if (target == "csv.gz") gzfile(path, "wb") else file(path, "wb")
 }
 
+#' 檢查 CSV 開頭的 UTF-16 BOM
+#' @noRd
+csv_bom_encoding <- function(path, kind) {
+  con <- convert_open_in(path, kind, "rb")
+  on.exit(close(con))
+  head2 <- readBin(con, "raw", 2L)
+  if (length(head2) == 2L && identical(head2, KIT_UTF16LE_BOM)) return("UTF-16LE")
+  if (length(head2) == 2L && identical(head2, KIT_UTF16BE_BOM)) return("UTF-16BE")
+  NA_character_
+}
+
 #' 判斷 CSV 編碼（逐段讀，不整個放進記憶體）
 #'
-#' 每一列都是合法 UTF-8 → "UTF-8"；否則每一列都能用 CP950 解讀 → "BIG5"；
-#' 兩者都不是 → NA。只有英數字的檔案算 UTF-8。
+#' 依序檢查：UTF-16 BOM → 100% 合法 UTF-8 → 100% 合法 CP950（BIG5）→
+#' 100% 合法 BIG5-HKSCS → 100% 合法 GB18030 → 多列容錯判斷（>= 95% 列可解讀，
+#' 避免 1–2 個罕見字或壞位元組讓整檔判斷失敗）→ readr::guess_encoding()。
+#' 兩者都不是且無法容錯 → NA。只有英數字的檔案算 UTF-8。
 #' @noRd
 detect_csv_encoding <- function(path, kind) {
-  con <- convert_open_in(path, kind, "r")
+  bom_enc <- csv_bom_encoding(path, kind)
+  if (!is.na(bom_enc)) return(bom_enc)
+
+  con <- convert_open_in(path, kind, "rb")
   on.exit(close(con))
-  utf8 <- TRUE
-  big5 <- TRUE
+  n_total <- 0L
+  n_non_ascii <- 0L
+  n_utf8_ok <- 0L
+  n_utf8_na_ok <- 0L
+  n_cp950_ok <- 0L
+  n_hkscs_ok <- 0L
+  n_hkscs_na_ok <- 0L
+  n_gb_ok <- 0L
+  n_gb_na_ok <- 0L
   repeat {
     lines <- readLines(con, n = KIT_CONVERT_CHUNK_LINES, warn = FALSE)
     if (length(lines) == 0) break
-    if (utf8) utf8 <- all(validUTF8(lines))
-    if (big5) big5 <- !anyNA(iconv(lines, "CP950", "UTF-8"))
-    if (!utf8 && !big5) break
+    n_total <- n_total + length(lines)
+    is_non_ascii <- grepl("[^\x01-\x7f]", lines, useBytes = TRUE)
+    n_non_ascii <- n_non_ascii + sum(is_non_ascii)
+    u_ok <- validUTF8(lines)
+    n_utf8_ok <- n_utf8_ok + sum(u_ok)
+    n_utf8_na_ok <- n_utf8_na_ok + sum(u_ok & is_non_ascii)
+    c_ok <- !is.na(iconv(lines, "CP950", "UTF-8"))
+    n_cp950_ok <- n_cp950_ok + sum(c_ok)
+    h_ok <- !is.na(iconv(lines, "BIG5-HKSCS", "UTF-8"))
+    n_hkscs_ok <- n_hkscs_ok + sum(h_ok)
+    n_hkscs_na_ok <- n_hkscs_na_ok + sum(h_ok & is_non_ascii)
+    g_ok <- !is.na(iconv(lines, "GB18030", "UTF-8"))
+    n_gb_ok <- n_gb_ok + sum(g_ok)
+    n_gb_na_ok <- n_gb_na_ok + sum(g_ok & is_non_ascii)
   }
-  if (utf8) "UTF-8" else if (big5) "BIG5" else NA_character_
+  if (n_total == 0L || n_utf8_ok == n_total) return("UTF-8")
+  # 當 CP950 與 GB18030 同時合法（兩者位元組區間重疊），用 ICU 統計判斷是否明顯為 GB18030
+  if (n_cp950_ok == n_total || n_hkscs_ok == n_total) {
+    if (n_gb_ok == n_total && n_non_ascii >= 1L) {
+      guess <- tryCatch({
+        gcon <- convert_open_in(path, kind, "rb")
+        on.exit(close(gcon), add = TRUE)
+        readr::guess_encoding(readBin(gcon, "raw", 65536L))
+      }, error = function(e) NULL)
+      if (!is.null(guess) && nrow(guess) > 0 && grepl("^GB", toupper(guess$encoding[1])) &&
+          isTRUE(guess$confidence[1] >= 0.7)) {
+        return("GB18030")
+      }
+    }
+    return(if (n_cp950_ok == n_total) "BIG5" else "BIG5-HKSCS")
+  }
+  if (n_gb_ok == n_total) return("GB18030")
+
+  # 多列容錯：真實資料常因 1–2 個罕見字或壞位元組讓嚴格檢查失敗
+  if (n_non_ascii >= 2L) {
+    if (n_utf8_ok / n_total >= 0.95 && n_utf8_na_ok / n_non_ascii >= 0.8) return("UTF-8")
+    if (n_hkscs_ok / n_total >= 0.95 && n_hkscs_na_ok / n_non_ascii >= 0.8) return("BIG5-HKSCS")
+    if (n_gb_ok / n_total >= 0.95 && n_gb_na_ok / n_non_ascii >= 0.8) return("GB18030")
+    guess <- tryCatch({
+      gcon <- convert_open_in(path, kind, "rb")
+      on.exit(close(gcon), add = TRUE)
+      raw_sample <- readBin(gcon, "raw", 65536L)
+      readr::guess_encoding(raw_sample)
+    }, error = function(e) NULL)
+    if (!is.null(guess) && nrow(guess) > 0 && isTRUE(guess$confidence[1] >= 0.6)) {
+      enc_g <- toupper(guess$encoding[1])
+      if (grepl("BIG5", enc_g)) return("BIG5-HKSCS")
+      if (grepl("GB", enc_g)) return("GB18030")
+      if (grepl("UTF-16LE", enc_g)) return("UTF-16LE")
+      if (grepl("UTF-16BE", enc_g)) return("UTF-16BE")
+      if (grepl("SHIFT_JIS", enc_g)) return("Shift_JIS")
+    }
+  }
+  NA_character_
 }
 
 #' 逐段複製位元組：CSV ↔ CSV.GZ 只差在壓縮與否，內容一個位元組都不變
@@ -137,26 +228,73 @@ stream_copy <- function(path, kind, out, target, bom = FALSE) {
   n_lines + (!is.null(last) && last != as.raw(10L))
 }
 
+#' 逐段把指定編碼轉成 UTF-8（支援 CP950 / BIG5-HKSCS / GB18030 / UTF-8 容錯 / UTF-16）
+#'
+#' @param from_enc 來源編碼（"BIG5" 視為 "CP950"）
+#' @param bom 是否在開頭加 BOM（輸出 .csv 時加，Excel 開中文才不會亂碼）
+#' @return list(n_lines, n_replaced)
+#' @noRd
+stream_to_utf8 <- function(path, kind, out, target, from_enc = "CP950", bom = FALSE) {
+  iconv_from <- if (identical(from_enc, "BIG5")) "CP950" else from_enc
+  out_con <- convert_open_out(out, target)
+  on.exit(close(out_con))
+  if (bom) writeBin(KIT_UTF8_BOM, out_con)
+
+  if (iconv_from %in% c("UTF-16LE", "UTF-16BE", "UTF-16")) {
+    in_con <- convert_open_in(path, kind, "rb")
+    on.exit(close(in_con), add = TRUE)
+    raw_all <- raw(0)
+    repeat {
+      chunk <- readBin(in_con, "raw", KIT_CONVERT_CHUNK_BYTES)
+      if (length(chunk) == 0) break
+      raw_all <- c(raw_all, chunk)
+    }
+    if (length(raw_all) >= 2L && (identical(raw_all[1:2], KIT_UTF16LE_BOM) || identical(raw_all[1:2], KIT_UTF16BE_BOM))) {
+      raw_all <- raw_all[-(1:2)]
+    }
+    txt <- iconv(list(raw_all), from = iconv_from, to = "UTF-8", sub = "?")
+    txt <- gsub("\r\n", "\n", txt, fixed = TRUE)
+    txt <- sub("^\ufeff", "", txt, useBytes = TRUE)
+    writeBin(charToRaw(txt), out_con)
+    n_lines <- length(strsplit(txt, "\n", fixed = TRUE)[[1]])
+    return(list(n_lines = n_lines, n_replaced = 0L))
+  }
+
+  in_con <- convert_open_in(path, kind, "rb")
+  on.exit(close(in_con), add = TRUE)
+  n_lines <- 0L
+  n_replaced <- 0L
+  first <- TRUE
+  repeat {
+    lines <- readLines(in_con, n = KIT_CONVERT_CHUNK_LINES, warn = FALSE)
+    if (length(lines) == 0) break
+    if (first) {
+      first <- FALSE
+      lines[1] <- sub("^\xef\xbb\xbf", "", lines[1], useBytes = TRUE)
+    }
+    lines <- sub("\r$", "", lines, useBytes = TRUE)
+    strict <- iconv(lines, iconv_from, "UTF-8")
+    bad <- is.na(strict)
+    if (any(bad)) {
+      n_replaced <- n_replaced + sum(bad)
+      utf8 <- strict
+      utf8[bad] <- iconv(lines[bad], iconv_from, "UTF-8", sub = "?")
+    } else {
+      utf8 <- strict
+    }
+    writeBin(charToRaw(paste0(utf8, "\n", collapse = "")), out_con)
+    n_lines <- n_lines + length(lines)
+  }
+  list(n_lines = n_lines, n_replaced = n_replaced)
+}
+
 #' 逐段把 BIG5 轉成 UTF-8（一次處理一段列，不解析欄位）
 #'
 #' @param bom 是否在開頭加 BOM（輸出 .csv 時加，Excel 開中文才不會亂碼）
 #' @return 檔案的列數
 #' @noRd
 stream_big5_to_utf8 <- function(path, kind, out, target, bom = FALSE) {
-  in_con <- convert_open_in(path, kind, "r")
-  on.exit(close(in_con))
-  out_con <- convert_open_out(out, target)
-  on.exit(close(out_con), add = TRUE)
-  if (bom) writeBin(KIT_UTF8_BOM, out_con)
-  n_lines <- 0
-  repeat {
-    lines <- readLines(in_con, n = KIT_CONVERT_CHUNK_LINES, warn = FALSE)
-    if (length(lines) == 0) break
-    utf8 <- iconv(lines, "CP950", "UTF-8")
-    writeBin(charToRaw(paste0(utf8, "\n", collapse = "")), out_con)
-    n_lines <- n_lines + length(lines)
-  }
-  n_lines
+  stream_to_utf8(path, kind, out, target, from_enc = "CP950", bom = bom)$n_lines
 }
 
 #' 讀 CSV 的第一列（欄名）算欄數；不讀其他列
@@ -167,15 +305,31 @@ csv_header_ncol <- function(path, kind, encoding) {
 
 #' 讀 CSV 的第一列（欄名）；不讀其他列
 #'
-#' @param encoding "BIG5" 時轉成 UTF-8；NULL 時看這一列是不是合法 UTF-8，不是就當 BIG5
+#' @param encoding 編碼名稱；NULL 時看這一列是不是合法 UTF-8，不是就當 BIG5-HKSCS
 #' @noRd
 csv_header_names <- function(path, kind, encoding = NULL) {
-  con <- convert_open_in(path, kind, "r")
-  on.exit(close(con))
-  first <- readLines(con, n = 1, warn = FALSE)
-  if (length(first) == 0) return(character(0))
-  if (is.null(encoding)) encoding <- if (validUTF8(first)) "UTF-8" else "BIG5"
-  if (identical(encoding, "BIG5")) first <- iconv(first, "CP950", "UTF-8")
+  if (identical(encoding, "UTF-16LE") || identical(encoding, "UTF-16BE")) {
+    con <- convert_open_in(path, kind, "rb")
+    on.exit(close(con))
+    raw_head <- readBin(con, "raw", 8192L)
+    if (length(raw_head) >= 2L && (identical(raw_head[1:2], KIT_UTF16LE_BOM) || identical(raw_head[1:2], KIT_UTF16BE_BOM))) {
+      raw_head <- raw_head[-(1:2)]
+    }
+    txt <- iconv(list(raw_head), from = encoding, to = "UTF-8", sub = "?")
+    first <- strsplit(gsub("\r\n", "\n", txt, fixed = TRUE), "\n", fixed = TRUE)[[1]][1]
+  } else {
+    con <- convert_open_in(path, kind, "rb")
+    on.exit(close(con))
+    first <- readLines(con, n = 1, warn = FALSE)
+    if (length(first) == 0) return(character(0))
+    first <- sub("\r$", "", first, useBytes = TRUE)
+    if (is.null(encoding)) encoding <- if (validUTF8(first)) "UTF-8" else "BIG5-HKSCS"
+    if (!is.na(encoding) && !identical(encoding, "UTF-8")) {
+      iconv_from <- if (identical(encoding, "BIG5")) "CP950" else encoding
+      first <- iconv(first, iconv_from, "UTF-8", sub = "?")
+    }
+  }
+  if (length(first) == 0 || is.na(first)) return(character(0))
   first <- sub("^\ufeff", "", first, useBytes = TRUE)
   names(readr::read_csv(I(paste0(first, "\n")), n_max = 0, show_col_types = FALSE,
                         name_repair = "minimal"))
@@ -192,43 +346,76 @@ csv_has_bom <- function(path, kind) {
 
 #' CSV ↔ CSV.GZ 與 CSV 修正編碼（轉 UTF-8 含 BOM）
 #'
-#' UTF-8 檔逐段複製位元組；BIG5 檔逐段轉成 UTF-8。輸出 .csv / csv_utf8 時開頭補 BOM
-#' （原檔已有就不重複加）；編碼無法判斷時照原樣複製（不加 BOM）並提醒。
-#' @return list(nrow, ncol, notes)
+#' UTF-8 檔逐段複製位元組；BIG5 / BIG5-HKSCS / GB18030 / UTF-16 檔轉成 UTF-8。
+#' 輸出 .csv / csv_utf8 時開頭補 BOM（原檔已有就不重複加）；編碼無法判斷時照原樣複製（不加 BOM）並提醒。
+#' @param source_encoding "auto"（預設自動判斷）或手動指定編碼（如 "CP950"、"BIG5-HKSCS"、"GB18030"、"UTF-8"、"UTF-16LE"）
+#' @return list(nrow, ncol, notes, detected_encoding)
 #' @noRd
-convert_csv_stream <- function(path, kind, out, target) {
-  enc <- detect_csv_encoding(path, kind)
+convert_csv_stream <- function(path, kind, out, target, source_encoding = "auto") {
+  manual <- !is.null(source_encoding) && nzchar(source_encoding) && !identical(source_encoding, "auto")
+  enc <- if (manual) source_encoding else detect_csv_encoding(path, kind)
   want_bom <- target %in% c("csv", "csv_utf8")
   notes <- character(0)
-  if (identical(enc, "BIG5")) {
-    n_lines <- stream_big5_to_utf8(path, kind, out, target, bom = want_bom)
+  enc_label <- if (identical(enc, "CP950")) "BIG5" else enc
+  non_utf8 <- !is.na(enc) && !identical(enc, "UTF-8")
+
+  if (non_utf8) {
+    res <- stream_to_utf8(path, kind, out, target, from_enc = enc, bom = want_bom)
+    n_lines <- res$n_lines
+    rep_note <- if (res$n_replaced > 0L) {
+      # 原文：其中 %s 列有無法辨識的字元，已以「?」取代。
+      sprintf("\u5176\u4e2d %s \u5217\u6709\u7121\u6cd5\u8fa8\u8b58\u7684\u5b57\u5143\uff0c\u5df2\u4ee5\u300c?\u300d\u53d6\u4ee3\u3002", kit_num(res$n_replaced))
+    } else ""
     notes <- if (identical(target, "csv_utf8")) {
-      # 原文：原檔是 BIG5 編碼，已轉成 UTF-8（含 BOM），Excel 與 R／JASP 開中文都不會亂碼。
-      "\u539f\u6a94\u662f BIG5 \u7de8\u78bc\uff0c\u5df2\u8f49\u6210 UTF-8\uff08\u542b BOM\uff09\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc\u3002"
+      # 原文：原檔以 %s 編碼解讀，已轉成 UTF-8（含 BOM），Excel 與 R／JASP 開中文都不會亂碼。%s
+      sprintf("\u539f\u6a94\u4ee5 %s \u7de8\u78bc\u89e3\u8b80\uff0c\u5df2\u8f49\u6210 UTF-8\uff08\u542b BOM\uff09\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc\u3002%s",
+              enc_label, rep_note)
     } else {
-      # 原文：原檔是 BIG5 編碼，已轉成 UTF-8。
-      "\u539f\u6a94\u662f BIG5 \u7de8\u78bc\uff0c\u5df2\u8f49\u6210 UTF-8\u3002"
+      # 原文：原檔是 %s 編碼，已轉成 UTF-8。%s
+      sprintf("\u539f\u6a94\u662f %s \u7de8\u78bc\uff0c\u5df2\u8f49\u6210 UTF-8\u3002%s", enc_label, rep_note)
+    }
+  } else if (identical(enc, "UTF-8")) {
+    had_bom <- if (identical(target, "csv_utf8")) csv_has_bom(path, kind) else FALSE
+    # 檢查是否為 100% 合法 UTF-8；若含零星壞位元組則用容錯轉碼清理
+    clean_utf8 <- tryCatch({
+      ccon <- convert_open_in(path, kind, "rb")
+      on.exit(close(ccon), add = TRUE)
+      ok <- TRUE
+      repeat {
+        ls <- readLines(ccon, n = KIT_CONVERT_CHUNK_LINES, warn = FALSE)
+        if (length(ls) == 0) break
+        if (!all(validUTF8(ls))) { ok <- FALSE; break }
+      }
+      ok
+    }, error = function(e) TRUE)
+    if (clean_utf8) {
+      n_lines <- stream_copy(path, kind, out, target, bom = want_bom)
+      if (identical(target, "csv_utf8")) {
+        notes <- if (had_bom) {
+          # 原文：原檔已是 UTF-8（含 BOM），Excel 與 R／JASP 開中文都不會亂碼（內容原樣保留）。
+          "\u539f\u6a94\u5df2\u662f UTF-8\uff08\u542b BOM\uff09\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc\uff08\u5167\u5bb9\u539f\u6a23\u4fdd\u7559\uff09\u3002"
+        } else {
+          # 原文：原檔是 UTF-8（無 BOM），已在開頭補上 BOM，Excel 直接開啟中文不會亂碼。
+          "\u539f\u6a94\u662f UTF-8\uff08\u7121 BOM\uff09\uff0c\u5df2\u5728\u958b\u982d\u88dc\u4e0a BOM\uff0cExcel \u76f4\u63a5\u958b\u555f\u4e2d\u6587\u4e0d\u6703\u4e82\u78bc\u3002"
+        }
+      }
+    } else {
+      res <- stream_to_utf8(path, kind, out, target, from_enc = "UTF-8", bom = want_bom)
+      n_lines <- res$n_lines
+      # 原文：原檔為 UTF-8 但含 %s 列無法辨識的位元組，已以「?」取代並輸出含 BOM 的 UTF-8。
+      notes <- sprintf("\u539f\u6a94\u70ba UTF-8 \u4f46\u542b %s \u5217\u7121\u6cd5\u8fa8\u8b58\u7684\u4f4d\u5143\u7d44\uff0c\u5df2\u4ee5\u300c?\u300d\u53d6\u4ee3\u4e26\u8f38\u51fa\u542b BOM \u7684 UTF-8\u3002",
+                       kit_num(res$n_replaced))
     }
   } else {
-    had_bom <- if (identical(target, "csv_utf8") && identical(enc, "UTF-8")) csv_has_bom(path, kind) else FALSE
-    n_lines <- stream_copy(path, kind, out, target, bom = want_bom && identical(enc, "UTF-8"))
-    if (is.na(enc)) {
-      # 原文：無法判斷編碼（不是 UTF-8 也不是 BIG5），內容照原樣保留，中文可能是亂碼。
-      notes <- "\u7121\u6cd5\u5224\u65b7\u7de8\u78bc\uff08\u4e0d\u662f UTF-8 \u4e5f\u4e0d\u662f BIG5\uff09\uff0c\u5167\u5bb9\u7167\u539f\u6a23\u4fdd\u7559\uff0c\u4e2d\u6587\u53ef\u80fd\u662f\u4e82\u78bc\u3002"
-    } else if (identical(target, "csv_utf8")) {
-      notes <- if (had_bom) {
-        # 原文：原檔已是 UTF-8（含 BOM），Excel 與 R／JASP 開中文都不會亂碼（內容原樣保留）。
-        "\u539f\u6a94\u5df2\u662f UTF-8\uff08\u542b BOM\uff09\uff0cExcel \u8207 R\uff0fJASP \u958b\u4e2d\u6587\u90fd\u4e0d\u6703\u4e82\u78bc\uff08\u5167\u5bb9\u539f\u6a23\u4fdd\u7559\uff09\u3002"
-      } else {
-        # 原文：原檔是 UTF-8（無 BOM），已在開頭補上 BOM，Excel 直接開啟中文不會亂碼。
-        "\u539f\u6a94\u662f UTF-8\uff08\u7121 BOM\uff09\uff0c\u5df2\u5728\u958b\u982d\u88dc\u4e0a BOM\uff0cExcel \u76f4\u63a5\u958b\u555f\u4e2d\u6587\u4e0d\u6703\u4e82\u78bc\u3002"
-      }
-    }
+    n_lines <- stream_copy(path, kind, out, target, bom = FALSE)
+    # 原文：無法判斷編碼（不是 UTF-8 也不是 BIG5），內容照原樣保留，中文可能是亂碼。可改在上方「原檔編碼」手動指定（例如 BIG5-HKSCS 或 GB18030）再試。
+    notes <- "\u7121\u6cd5\u5224\u65b7\u7de8\u78bc\uff08\u4e0d\u662f UTF-8 \u4e5f\u4e0d\u662f BIG5\uff09\uff0c\u5167\u5bb9\u7167\u539f\u6a23\u4fdd\u7559\uff0c\u4e2d\u6587\u53ef\u80fd\u662f\u4e82\u78bc\u3002\u53ef\u6539\u5728\u4e0a\u65b9\u300c\u539f\u6a94\u7de8\u78bc\u300d\u624b\u52d5\u6307\u5b9a\uff08\u4f8b\u5982 BIG5-HKSCS \u6216 GB18030\uff09\u518d\u8a66\u3002"
   }
   list(
     nrow = max(n_lines - 1, 0),
     ncol = csv_header_ncol(path, kind, enc),
-    notes = notes
+    notes = notes,
+    detected_encoding = enc
   )
 }
 
@@ -391,7 +578,8 @@ convert_user_na_cols <- function(data) {
 #' @return list(name, out_name, warnings, out_path, nrow, ncol, size_before, size_after, notes,
 #'   code_cells, code_examples, user_na_cols, dict_name, dict_path, in_path, kind, target)；user_na_cols 是 SPSS 自訂遺漏值變成空白的直欄數；code_cells 是像遺漏值代碼的格數（CSV 與 CSV.GZ 互轉時 0）；dict_* 是 SAV 轉 CSV 時一起輸出的變項檔（其他轉換為 NULL）
 #' @noRd
-convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, dict = NULL) {
+convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, dict = NULL,
+                         source_encoding = "auto") {
   kind <- convert_kind(name)
   if (is.na(kind)) {
     kit_abort(
@@ -410,7 +598,7 @@ convert_file <- function(path, name, target, out_dir, labels_as_text = FALSE, di
   out_name <- convert_out_name(name, target)
   out <- file.path(out_dir, out_name)
   info <- if (kind %in% c("csv", "csv.gz") && !target %in% c("sav", "dta")) {
-    convert_csv_stream(path, kind, out, target)
+    convert_csv_stream(path, kind, out, target, source_encoding = source_encoding)
   } else {
     convert_df(path, name, kind, out, target, labels_as_text, dict)
   }
@@ -506,4 +694,18 @@ convert_summary_table <- function(res) {
     # 原文：轉換後大小
     "\u8f49\u63db\u5f8c\u5927\u5c0f" = format_bytes(res$size_after)
   )
+}
+
+#' 轉換後前幾列預覽（讓使用者立刻確認中文已無亂碼）
+#' @noRd
+convert_preview_table <- function(path, n = 3L, max_cols = 8L) {
+  tryCatch({
+    df <- readr::read_csv(
+      path, n_max = n, show_col_types = FALSE,
+      col_types = readr::cols(.default = readr::col_character()),
+      name_repair = "unique"
+    )
+    if (ncol(df) > max_cols) df <- df[, seq_len(max_cols), drop = FALSE]
+    df
+  }, error = function(e) NULL)
 }

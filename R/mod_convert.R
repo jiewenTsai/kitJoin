@@ -117,6 +117,20 @@ mod_convert_server <- function(id) {
           ns("target"), "\u8f49\u6210",
           choices = choices, selected = choices[[1]], width = "100%"
         ),
+        if (identical(kind(), "csv")) {
+          shiny::conditionalPanel("input.target == 'csv_utf8'", ns = ns, kit_callout(
+            shiny::selectInput(
+              # 原文：原檔編碼
+              ns("source_encoding"), "\u539f\u6a94\u7de8\u78bc",
+              choices = KIT_CONVERT_ENCODINGS, selected = "auto", width = "100%"
+            ),
+            shiny::tags$small(
+              class = "kit-hint",
+              # 原文：預設會自動判斷（支援 BIG5／BIG5-HKSCS 罕見字、無 BOM 的 UTF-8、GB18030、UTF-16）；若自動判斷結果仍有亂碼，可在此手動指定編碼再轉一次。
+              "\u9810\u8a2d\u6703\u81ea\u52d5\u5224\u65b7\uff08\u652f\u63f4 BIG5\uff0fBIG5-HKSCS \u7f55\u898b\u5b57\u3001\u7121 BOM \u7684 UTF-8\u3001GB18030\u3001UTF-16\uff09\uff1b\u82e5\u81ea\u52d5\u5224\u65b7\u7d50\u679c\u4ecd\u6709\u4e82\u78bc\uff0c\u53ef\u5728\u6b64\u624b\u52d5\u6307\u5b9a\u7de8\u78bc\u518d\u8f49\u4e00\u6b21\u3002"
+            )
+          ))
+        },
         if (isTRUE(kind() %in% c("sav", "dta"))) {
           # 轉成 DTA、SAV 時標籤留在轉出來的檔裡，不用這一塊
           shiny::conditionalPanel("input.target != 'dta' && input.target != 'sav'", ns = ns, kit_callout(
@@ -228,7 +242,7 @@ mod_convert_server <- function(id) {
           if (!is.null(use_dict())) paste0("\uff08\u6a19\u7c64\u4f86\u81ea ", input$dict$name, "\uff09")
         )
       },
-      stale_on = function() list(input$file, input$target, input$labels_as_text, input$dict),
+      stale_on = function() list(input$file, input$target, input$labels_as_text, input$dict, input$source_encoding),
       # 還沒選檔案：按鈕一直能按，所以在這裡說
       guard = function() {
         # 原文：請先按「選擇檔案…」選一個要轉換的檔案。
@@ -240,7 +254,8 @@ mod_convert_server <- function(id) {
         convert_file(
           input$file$datapath, input$file$name, input$target, new_run_dir(),
           labels_as_text = isTRUE(input$labels_as_text),
-          dict = use_dict()
+          dict = use_dict(),
+          source_encoding = input$source_encoding %||% "auto"
         )
       },
       done = function(res) {
@@ -276,6 +291,17 @@ mod_convert_server <- function(id) {
           shiny::tags$div(
             class = "kit-table-scroll",
             shiny::tableOutput(ns("summary_table"))
+          ),
+          if (identical(res$target, "csv_utf8")) shiny::tagList(
+            shiny::tags$small(
+              class = "kit-hint d-block mt-2 mb-1",
+              # 原文：轉換後前 3 列預覽（最多顯示前 8 欄，用來確認中文已無亂碼）：
+              "\u8f49\u63db\u5f8c\u524d 3 \u5217\u9810\u89bd\uff08\u6700\u591a\u986f\u793a\u524d 8 \u6b04\uff0c\u7528\u4f86\u78ba\u8a8d\u4e2d\u6587\u5df2\u7121\u4e82\u78bc\uff09\uff1a"
+            ),
+            shiny::tags$div(
+              class = "kit-table-scroll",
+              shiny::tableOutput(ns("preview_table"))
+            )
           ),
           shiny::tags$div(
             class = "kit-downloads",
@@ -334,6 +360,14 @@ mod_convert_server <- function(id) {
 
     output$summary_table <- shiny::renderTable(
       convert_summary_table(shiny::req(result())),
+      striped = TRUE, spacing = "s"
+    )
+    output$preview_table <- shiny::renderTable(
+      {
+        res <- shiny::req(result())
+        if (!identical(res$target, "csv_utf8")) return(NULL)
+        convert_preview_table(res$out_path)
+      },
       striped = TRUE, spacing = "s"
     )
 

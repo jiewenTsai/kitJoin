@@ -167,6 +167,39 @@ test_that("BIG5 的 CSV 逐段轉成 UTF-8：.csv 加 BOM，.csv.gz 不加", {
   res_hasbom <- convert_file(res_bom$out_path, "hasbom.csv", "csv_utf8", withr::local_tempdir())
   expect_equal(readBin(res_hasbom$out_path, "raw", 6), c(KIT_UTF8_BOM, charToRaw("id,")))
   expect_match(res_hasbom$notes, "已是 UTF-8（含 BOM）")
+
+  # 容錯測試：20 列 BIG5 中夾雜 1 列壞位元組，自動偵測並轉碼，壞字改為 ?
+  dirty <- file.path(dir, "dirty_big5.csv")
+  v_raw <- iconv("0012,王小明,100", "UTF-8", "CP950", toRaw = TRUE)[[1]]
+  b_raw <- c(charToRaw("0099,"), as.raw(c(0x80, 0x81)), charToRaw(",88"))
+  con <- file(dirty, "wb")
+  writeBin(charToRaw("id,name,score\n"), con)
+  for (i in 1:20) { writeBin(v_raw, con); writeBin(as.raw(10L), con) }
+  writeBin(b_raw, con); writeBin(as.raw(10L), con)
+  close(con)
+  res_dirty <- convert_file(dirty, "dirty_big5.csv", "csv_utf8", withr::local_tempdir())
+  expect_match(res_dirty$notes, "BIG5-HKSCS.*UTF-8（含 BOM）")
+  expect_match(res_dirty$notes, "1 列有無法辨識的字元")
+  back_dirty <- readr::read_csv(res_dirty$out_path, col_types = "ccc")
+  expect_equal(back_dirty$name[1], "王小明")
+  expect_equal(nrow(convert_preview_table(res_dirty$out_path)), 3L)
+
+  # GB18030 CSV（手動指定或自動偵測）→ UTF-8（含 BOM）
+  gb <- file.path(dir, "gb.csv")
+  gb_raw <- iconv("id,name\n001,简体中文测试问卷调查数据\n002,中国教育发展研究报告\n",
+                  "UTF-8", "GB18030", toRaw = TRUE)[[1]]
+  writeBin(gb_raw, gb)
+  res_gb <- convert_file(gb, "gb.csv", "csv_utf8", withr::local_tempdir(), source_encoding = "GB18030")
+  expect_match(res_gb$notes, "GB18030.*UTF-8（含 BOM）")
+  expect_equal(readr::read_csv(res_gb$out_path, col_types = "cc")$name[1], "简体中文测试问卷调查数据")
+
+  # UTF-16LE CSV（含 BOM）→ UTF-8（含 BOM）
+  u16 <- file.path(dir, "u16.csv")
+  u16_raw <- iconv("id,name\n001,王小明\n", "UTF-8", "UTF-16LE", toRaw = TRUE)[[1]]
+  writeBin(c(KIT_UTF16LE_BOM, u16_raw), u16)
+  res_u16 <- convert_file(u16, "u16.csv", "csv_utf8", withr::local_tempdir())
+  expect_match(res_u16$notes, "UTF-16LE.*UTF-8（含 BOM）")
+  expect_equal(readr::read_csv(res_u16$out_path, col_types = "cc")$name, "王小明")
 })
 
 test_that("判斷編碼：UTF-8、BIG5、都不是", {
