@@ -45,7 +45,7 @@ kit_max_upload_mb <- function() {
   round(getOption("shiny.maxRequestSize", KIT_UPLOAD_MB * 1024^2) / 1024^2)
 }
 
-#' 串接方法的小比較：和頁首圖解同一個例子（排在第一個的檔案 1、2 號；第二個 1、3 號），三種方式各留下誰
+#' 串接方法的小比較：和頁首圖解同一個例子（排在第一個的檔案 s1、s2；第二個 s1、s3），三種方式各留下誰
 #' @noRd
 join_method_example <- function() {
   shiny::tags$div(
@@ -54,14 +54,14 @@ join_method_example <- function() {
       data.frame(
         # 原文：方式 | 全樣本（預設） | 向後追蹤樣本（排在第一個的檔案有的人） | 全勤樣本
         "\u65b9\u5f0f" = c("\u5168\u6a23\u672c\uff08\u9810\u8a2d\uff09", "\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\uff08\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848\u6709\u7684\u4eba\uff09", "\u5168\u52e4\u6a23\u672c"),
-        # 原文：留下的人 | 1、2、3 號 | 1、2 號 | 1 號
-        "\u7559\u4e0b\u7684\u4eba" = c("1\u30012\u30013 \u865f", "1\u30012 \u865f", "1 \u865f"),
-        # 原文：空白的格子 | 2 號的 t2、3 號的 t1 | 2 號的 t2 | 沒有
-        "\u7a7a\u767d\u7684\u683c\u5b50" = c("2 \u865f\u7684 t2\u30013 \u865f\u7684 t1", "2 \u865f\u7684 t2", "\u6c92\u6709"),
+        # 原文：留下的人 | s1、s2、s3 | s1、s2 | s1
+        "\u7559\u4e0b\u7684\u4eba" = c("s1\u3001s2\u3001s3", "s1\u3001s2", "s1"),
+        # 原文：空白的格子 | s2 的 t2、s3 的 t1 | s2 的 t2 | 沒有
+        "\u7a7a\u767d\u7684\u683c\u5b50" = c("s2 \u7684 t2\u3001s3 \u7684 t1", "s2 \u7684 t2", "\u6c92\u6709"),
         check.names = FALSE
       ),
-      # 原文：三種方式各留下誰（排在第一個的檔案 t1 有 1、2 號，第二個 t2 有 1、3 號）
-      title = "\u4e09\u7a2e\u65b9\u5f0f\u5404\u7559\u4e0b\u8ab0\uff08\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848 t1 \u6709 1\u30012 \u865f\uff0c\u7b2c\u4e8c\u500b t2 \u6709 1\u30013 \u865f\uff09",
+      # 原文：三種方式各留下誰（排在第一個的檔案 t1 有 s1、s2，第二個 t2 有 s1、s3）
+      title = "\u4e09\u7a2e\u65b9\u5f0f\u5404\u7559\u4e0b\u8ab0\uff08\u6392\u5728\u7b2c\u4e00\u500b\u7684\u6a94\u6848 t1 \u6709 s1\u3001s2\uff0c\u7b2c\u4e8c\u500b t2 \u6709 s1\u3001s3\uff09",
       row_header = TRUE
     )
   )

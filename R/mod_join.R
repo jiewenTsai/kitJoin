@@ -690,25 +690,25 @@ join_diagram <- function() {
   kit_diagram(
     before = list(
       # 原文：第 1 波（t1）
-      kit_dg_table(data.frame(id = c(1, 2), score = c(5, 3)), "\u7b2c 1 \u6ce2\uff08t1\uff09"),
+      kit_dg_table(data.frame(id = c("s1", "s2"), score = c(5, 3)), "\u7b2c 1 \u6ce2\uff08t1\uff09"),
       # 原文：第 2 波（t2）
-      kit_dg_table(data.frame(id = c(1, 3), score = c(6, 4)), "\u7b2c 2 \u6ce2\uff08t2\uff09")
+      kit_dg_table(data.frame(id = c("s1", "s3"), score = c(6, 4)), "\u7b2c 2 \u6ce2\uff08t2\uff09")
     ),
     after = shiny::tags$div(
       class = "kit-dg-before",
       # 原文：全樣本（full join，預設）
       kit_dg_table(
-        data.frame(id = c(1, 2, 3), score_t1 = c(5, 3, NA), score_t2 = c(6, NA, 4)),
+        data.frame(id = c("s1", "s2", "s3"), score_t1 = c(5, 3, NA), score_t2 = c(6, NA, 4)),
         "\u5168\u6a23\u672c\uff08full join\uff0c\u9810\u8a2d\uff09"
       ),
       # 原文：向後追蹤樣本（left join）
       kit_dg_table(
-        data.frame(id = c(1, 2), score_t1 = c(5, 3), score_t2 = c(6, NA)),
+        data.frame(id = c("s1", "s2"), score_t1 = c(5, 3), score_t2 = c(6, NA)),
         "\u5411\u5f8c\u8ffd\u8e64\u6a23\u672c\uff08left join\uff09"
       ),
       # 原文：全勤樣本（inner join）
       kit_dg_table(
-        data.frame(id = 1, score_t1 = 5, score_t2 = 6),
+        data.frame(id = "s1", score_t1 = 5, score_t2 = 6),
         "\u5168\u52e4\u6a23\u672c\uff08inner join\uff09"
       )
     ),

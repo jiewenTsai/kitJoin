@@ -116,7 +116,7 @@ test_that("7. 沒有檔案時按「照檔名排順序」不出錯；只有排好
 
 test_that("8. 串接方式的例子說「排在第一個的檔案」，不說「第 1 波」", {
   html <- as.character(join_method_example())
-  expect_match(html, "排在第一個的檔案 t1 有 1、2 號")
+  expect_match(html, "排在第一個的檔案 t1 有 s1、s2")
   expect_match(html, "全樣本（預設）")
   expect_match(html, "排在第一個的檔案有的人")
   expect_no_match(html, "第 1 波")

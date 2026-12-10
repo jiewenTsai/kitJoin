@@ -25,6 +25,7 @@ test_that("六個分頁的說明框都有圖解，而且各自畫出該做的事
   # 串接：畫出 full join（預設）、left join、inner join 三種結果；下面另有三種方式的小比較
   expect_match(guide_of(html$join), "score_t1.*score_t2")
   expect_match(guide_of(html$join), "full join.*left join.*inner join")
+  expect_match(guide_of(html$join), "s1.*s2.*s3")
   expect_match(guide_of(html$join), "kit-dg-empty")
   expect_match(html$join, 'class="kit-dg-compare"')
   expect_match(html$join, "全樣本（預設）.*向後追蹤樣本.*全勤樣本")
