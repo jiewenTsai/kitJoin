@@ -451,7 +451,9 @@ convert_csv_stream <- function(path, kind, out, target, source_encoding = "auto"
 #' @noRd
 convert_df <- function(path, name, kind, out, target, labels_as_text = FALSE, dict = NULL) {
   read <- if (kind == "csv.gz") {
-    read_csv_auto(kit_gz_path(path))
+    gz_p <- kit_gz_path(path)
+    if (!identical(gz_p, path)) on.exit(unlink(gz_p), add = TRUE)
+    read_csv_auto(gz_p)
   } else {
     read_data_file(path, name, user_na = kind %in% c("sav", "dta"))
   }
@@ -663,7 +665,9 @@ convert_write_codebook <- function(res, file) {
   } else if (identical(res$target, "sav")) {
     read_data_file(res$out_path, res$out_name, user_na = TRUE)$data
   } else if (identical(res$kind, "csv.gz")) {
-    read_csv_auto(kit_gz_path(res$in_path))$data
+    gz_p <- kit_gz_path(res$in_path)
+    if (!identical(gz_p, res$in_path)) on.exit(unlink(gz_p), add = TRUE)
+    read_csv_auto(gz_p)$data
   } else {
     read_data_file(res$in_path, res$name, user_na = TRUE)$data
   }

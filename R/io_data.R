@@ -47,6 +47,8 @@ read_data_file <- function(path, name, sav_encoding = "auto", user_na = FALSE) {
         return(d)
       }
       n <- convert_user_na_cols(d)
+      rm(d)
+      gc(FALSE)
       d <- haven::read_sav(path, encoding = encoding, user_na = FALSE)
       attr(d, "kit_user_na_cols") <- as.integer(n)
       d
