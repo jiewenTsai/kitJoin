@@ -159,12 +159,12 @@ test_that("run.bat 用版本最新的 R（scripts/find_r.ps1），不是登錄�
   }
   dir.create(file.path(root, "bin"))
   out <- system2("powershell", c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                 shQuote(script), "-Roots", shQuote(root), "-NoRegistry"),
+                                 shQuote(script), "-Roots", shQuote(root), "-NoRegistry", "-NoRunCheck"),
                  stdout = TRUE)
   expect_identical(normalizePath(out), normalizePath(file.path(root, "R-4.10.0", "bin", "x64", "Rscript.exe")))
   empty <- withr::local_tempdir()
   out <- system2("powershell", c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                 shQuote(script), "-Roots", shQuote(empty), "-NoRegistry"),
+                                 shQuote(script), "-Roots", shQuote(empty), "-NoRegistry", "-NoRunCheck"),
                  stdout = TRUE)
   expect_length(out, 0)
 })
