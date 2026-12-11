@@ -9,7 +9,7 @@ echo  ========================================
 echo   kitJoin - KIT 資料處理工具
 echo  ========================================
 echo.
-echo  資料夾：%CD%
+echo  資料夾："%CD%"
 echo.
 
 if not exist "%~dp0scripts\run_app.R" (
@@ -25,6 +25,7 @@ set "RSCRIPT="
 
 rem 版本最新的 R（和 kitverse 的安裝程式同一套規則）：登錄檔和常見資料夾裡所有的 R，
 rem 版本最高的那一個。找不到時（例如 PowerShell 被擋）才照下面的舊順序找。
+echo 尋找 R 中…
 if exist "%~dp0scripts\find_r.ps1" (
   for /f "usebackq delims=" %%i in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\find_r.ps1"`) do set "RSCRIPT=%%i"
 )
@@ -74,15 +75,17 @@ echo.
 
 set "ROOT=%~dp0."
 "%RSCRIPT%" "%~dp0scripts\run_app.R" "%ROOT%"
-if errorlevel 1 (
-  echo.
-  echo [錯誤] kitJoin 啟動失敗。
-  echo        錯誤原因記錄在：%~dp0kitjoin_log.txt
-  echo        請把這個檔案的內容貼到 https://github.com/jiewenTsai/kitJoin/issues 回報。
-  echo.
-  pause
-  exit /b 1
-)
+rem 錯誤處理寫在括號外：資料夾名稱有「)」（例如 kitsUI-main (1)）時，括號裡的 %~dp0 會提早結束區塊
+if errorlevel 1 goto fail
 
 endlocal
 exit /b 0
+
+:fail
+echo.
+echo [錯誤] kitJoin 啟動失敗。
+echo        錯誤原因記錄在：%~dp0kitjoin_log.txt
+echo        請把這個檔案的內容貼到 https://github.com/jiewenTsai/kitJoin/issues 回報。
+echo.
+pause
+exit /b 1
