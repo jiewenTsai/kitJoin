@@ -67,7 +67,7 @@ echo        安裝時一路按「下一步」即可，裝好後再執行一次 r
 pause & exit /b 1
 
 :run
-echo 使用的 R：%RSCRIPT%
+echo 使用的 R："%RSCRIPT%"
 echo.
 echo 檢查套件中（第一次使用需要安裝套件，約 3-10 分鐘，請保持網路連線）...
 echo 使用期間請不要關閉這個視窗；用完直接關閉即可結束 kitJoin。
@@ -84,7 +84,7 @@ exit /b 0
 :fail
 echo.
 echo [錯誤] kitJoin 啟動失敗。
-echo        錯誤原因記錄在：%~dp0kitjoin_log.txt
+echo        錯誤原因記錄在："%~dp0kitjoin_log.txt"
 echo        請把這個檔案的內容貼到 https://github.com/jiewenTsai/kitJoin/issues 回報。
 echo.
 pause
