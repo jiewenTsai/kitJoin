@@ -168,3 +168,18 @@ test_that("run.bat 用版本最新的 R（scripts/find_r.ps1），不是登錄�
                  stdout = TRUE)
   expect_length(out, 0)
 })
+
+test_that("run.bat 只有英文字元，中文訊息都在 scripts/msg（chcp 65001 之後 cmd 會讀錯中文）", {
+  bat <- testthat::test_path("..", "..", "run.bat")
+  testthat::skip_if_not(file.exists(bat), "run.bat 不在打包好的套件裡")
+  raw <- readBin(bat, "raw", file.size(bat))
+  expect_true(all(as.integer(raw) < 128L))
+  # Windows 批次檔要 CRLF（.gitattributes 的 *.bat eol=crlf）
+  lf <- which(raw == as.raw(10L))
+  expect_true(all(lf > 1L) && all(raw[lf - 1L] == as.raw(13L)))
+  lines <- readLines(bat, warn = FALSE)
+  said <- unique(sub("^call :say ([a-z_]+) .*$", "\\1", grep("^call :say ", lines, value = TRUE)))
+  expect_gt(length(said), 5L)
+  msg <- file.path(dirname(bat), "scripts", "msg", paste0(said, ".txt"))
+  expect_true(all(file.exists(msg)), info = paste(said[!file.exists(msg)], collapse = ", "))
+})

@@ -1,31 +1,34 @@
 @echo off
+rem kitJoin launcher for Windows: double-click to start the app (no RStudio needed).
+rem
+rem Keep this file ASCII only. After "chcp 65001", cmd reads a batch file with Chinese text from
+rem the wrong place (it jumps into the middle of a line and runs the rest as a command). The
+rem Chinese messages are in scripts\msg\*.txt (UTF-8, printed with "type"); the English text after
+rem each "call :say" is used only when that file is missing.
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title kitJoin
+set "HERE=%~dp0"
+title KIT kitJoin
 
 echo.
 echo  ========================================
-echo   kitJoin - KIT 資料處理工具
+call :say title "  kitJoin - KIT data processing tool"
 echo  ========================================
 echo.
-echo  資料夾："%CD%"
+call :say folder " Folder: "
+echo "%CD%"
 echo.
 
-if not exist "%~dp0scripts\run_app.R" (
-  echo [錯誤] 找不到 scripts\run_app.R，請重新解壓縮 ZIP 檔。
-  pause & exit /b 1
-)
-if not exist "%~dp0app.R" (
-  echo [錯誤] 找不到 app.R，請重新解壓縮 ZIP 檔。
-  pause & exit /b 1
-)
+if not exist "%HERE%scripts\run_app.R" goto no_run_app
+if not exist "%HERE%app.R" goto no_app
 
 set "RSCRIPT="
 
-rem 版本最新的 R（和 kitverse 的安裝程式同一套規則）：登錄檔和常見資料夾裡所有的 R，
-rem 版本最高的那一個。找不到時（例如 PowerShell 被擋）才照下面的舊順序找。
-echo 尋找 R 中…
+rem The R with the highest version (the same rule as the kitverse installer): every R in the
+rem registry and the usual folders. Only when that fails (for example PowerShell is blocked) are
+rem the older places below searched in order.
+call :say finding "Looking for R..."
 if exist "%~dp0scripts\find_r.ps1" (
   for /f "usebackq delims=" %%i in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\find_r.ps1"`) do set "RSCRIPT=%%i"
 )
@@ -62,30 +65,48 @@ if exist "%ProgramFiles%\R" (
   )
 )
 
-echo [錯誤] 找不到 R。請先安裝 R：https://cran.csie.ntu.edu.tw/
-echo        安裝時一路按「下一步」即可，裝好後再執行一次 run.bat。
+call :say no_r "[Error] R was not found. Install R from https://cran.csie.ntu.edu.tw/ and run run.bat again."
 pause & exit /b 1
 
 :run
-echo 使用的 R："%RSCRIPT%"
+call :say using_r "R: "
+echo "%RSCRIPT%"
 echo.
-echo 檢查套件中（第一次使用需要安裝套件，約 3-10 分鐘，請保持網路連線）...
-echo 使用期間請不要關閉這個視窗；用完直接關閉即可結束 kitJoin。
+call :say checking "Checking packages; the first time installs them (3-10 minutes, keep the internet on). Keep this window open while you use the app; close it to quit."
 echo.
 
 set "ROOT=%~dp0."
 "%RSCRIPT%" "%~dp0scripts\run_app.R" "%ROOT%"
-rem 錯誤處理寫在括號外：資料夾名稱有「)」（例如 kitsUI-main (1)）時，括號裡的 %~dp0 會提早結束區塊
+rem Error handling stays outside parentheses: a folder name with ")" (for example
+rem "kitJoin-main (1)") would end a parenthesized block early where %~dp0 is expanded.
 if errorlevel 1 goto fail
 
 endlocal
 exit /b 0
 
+:no_run_app
+call :say no_run_app "[Error] scripts\run_app.R is missing. Unzip the ZIP file again."
+pause & exit /b 1
+
+:no_app
+call :say no_app "[Error] app.R is missing. Unzip the ZIP file again."
+pause & exit /b 1
+
 :fail
 echo.
-echo [錯誤] kitJoin 啟動失敗。
-echo        錯誤原因記錄在："%~dp0kitjoin_log.txt"
-echo        請把這個檔案的內容貼到 https://github.com/jiewenTsai/kitJoin/issues 回報。
+call :say fail_log "[Error] kitJoin did not start. The reason is written in: "
+echo "%HERE%kitjoin_log.txt"
+call :say fail_report "Paste the content of this file into https://github.com/jiewenTsai/kitJoin/issues"
 echo.
 pause
 exit /b 1
+
+rem Print scripts\msg\<name>.txt (UTF-8), or its English text when the file is missing.
+rem A message file without a final line break leaves the cursor on its line (label + path).
+:say
+if not exist "%HERE%scripts\msg\%~1.txt" goto say_en
+type "%HERE%scripts\msg\%~1.txt"
+exit /b 0
+:say_en
+echo %~2
+exit /b 0

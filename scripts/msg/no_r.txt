@@ -1,0 +1,2 @@
+[錯誤] 找不到 R。請先安裝 R：https://cran.csie.ntu.edu.tw/
+       安裝時一路按「下一步」即可，裝好後再執行一次 run.bat。
