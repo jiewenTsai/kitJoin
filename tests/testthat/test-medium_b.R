@@ -159,9 +159,9 @@ test_that("6 串接選到 age_m 這種重複很多的 ID 時停下，和流失�
 test_that("6 第 1 個檔案 ID 有重複時，摘要寫「不重複 ID」而不是「人」", {
   a <- tibble::tibble(id = c(1, 1, 2, 3), x = 1:4)
   b <- tibble::tibble(id = 1:3, y = 1:3)
-  out <- join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "id")
+  out <- join_waves(list(a, b), c("a", "b"), c("t1", "t2"), "id", method = "left_join")
   expect_match(out$summary[1], "3 個不重複 ID 為準", fixed = TRUE)
-  ok <- join_waves(list(b, b), c("a", "b"), c("t1", "t2"), "id")
+  ok <- join_waves(list(b, b), c("a", "b"), c("t1", "t2"), "id", method = "left_join")
   expect_match(ok$summary[1], "3 人為準", fixed = TRUE)
 })
 

@@ -84,10 +84,12 @@ test_that("1、4 依序加入 w3、w2、w1：串接頁執行前就黃色提醒�
 test_that("4 向後追蹤樣本的說明：說排在第一個的檔案，有檔案時寫出是哪一個", {
   plain <- kit_join_method_plain()
   expect_false(any(grepl("第一波次", plain)))
-  expect_match(plain[1], "只保留排在第一個的檔案有出席的人")
+  # 預設改成全樣本（v1.0.4）後，向後追蹤樣本不一定排第一個：照值找
+  i <- match("left_join", KIT_JOIN_METHODS)
+  expect_match(plain[i], "只保留排在第一個的檔案有出席的人")
   named <- kit_join_method_plain("t3：emo_w3.sav")
-  expect_match(named[1], "排在第一個的檔案（目前是 t3：emo_w3.sav）有出席的人", fixed = TRUE)
-  expect_equal(named[-1], plain[-1])
+  expect_match(named[i], "排在第一個的檔案（目前是 t3：emo_w3.sav）有出席的人", fixed = TRUE)
+  expect_equal(named[-i], plain[-i])
 })
 
 test_that("5 ID 組合對不上：說「有 3 個 id 在結果中各出現不只一個橫列」", {

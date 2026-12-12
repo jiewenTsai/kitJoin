@@ -34,7 +34,7 @@ test_that("2 全樣本：ID 組合對不上時，提醒說出幾人分成不只�
   expect_match(w, "有 3 人（id 相同）在結果中各出現不只一個橫列")
   expect_match(w, "只選 id")
   # 向後追蹤樣本不會把同一人分成兩列：沒有這句
-  left <- join_waves(dfs, c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"))
+  left <- join_waves(dfs, c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"), method = "left_join")
   expect_false(any(grepl("出現不只一個橫列", left$warnings)))
 })
 

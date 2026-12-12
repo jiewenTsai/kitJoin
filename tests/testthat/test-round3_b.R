@@ -32,7 +32,8 @@ r3_dfs <- function(flip) {
 
 test_that("1 ID 選 id＋sex、少數人 sex 不同：說「ID 組合對不上」，不說「不在 t1」", {
   dfs <- r3_dfs(flip = 3)
-  out <- join_waves(dfs, paste0(c("a", "b", "c"), ".sav"), c("t1", "t2", "t3"), c("id", "sex"))
+  out <- join_waves(dfs, paste0(c("a", "b", "c"), ".sav"), c("t1", "t2", "t3"), c("id", "sex"),
+                   method = "left_join")
   text <- paste(out$summary, collapse = "")
   expect_match(text, "ID 組合和 t1（a.sav） 對不上")
   expect_no_match(text, "人不在 t1")
@@ -169,9 +170,11 @@ test_that("7 測量水準：二分的數值標籤代碼是名義，流失直欄�
 test_that("8 「要保留哪些人」的選項只寫白話；技術名稱在程式碼註解", {
   ui <- as.character(mod_join_ui("join"))
   expect_match(ui, "向後追蹤樣本")
-  expect_no_match(ui, "（left join）")
-  expect_no_match(ui, "（inner join）")
-  expect_no_match(ui, "（full join）")
+  # 選項只寫白話。頁首圖解（v1.1.6）刻意標出 full/left/inner join，所以只看選項本身
+  choices <- kit_join_method_plain()
+  expect_length(choices, 3)
+  expect_false(any(grepl("join", choices, fixed = TRUE)))
+  for (ch in choices) expect_match(ui, ch, fixed = TRUE)
   expect_identical(kit_join_method_short("inner_join"), "全勤樣本")
   f <- code_files(c("a.sav", "b.sav"), c("t1", "t2"))
   code <- code_join(f, "id", "full_join")$tidy

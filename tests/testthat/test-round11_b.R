@@ -166,7 +166,7 @@ test_that("2 串接：ID 一檔數字、一檔文字但值都是數字時不停�
   full <- join_waves(list(a, u), c("t_w1.sav", "u_w2.sav"), c("t1", "t2"), "id", "full_join")
   expect_true(is.character(full$result$id))
   # 照訊息勾選後做得完（向後追蹤：結果裡的 ID 都是第一個檔案的，照第一個檔案用數字）
-  left <- join_waves(list(a, u), c("t_w1.sav", "u_w2.sav"), c("t1", "t2"), "id", keys_as_text = TRUE)
+  left <- join_waves(list(a, u), c("t_w1.sav", "u_w2.sav"), c("t1", "t2"), "id", "left_join", keys_as_text = TRUE)
   expect_true(is.numeric(left$result$id))
   expect_equal(sum(!is.na(left$result$y_t2)), 2)
 })

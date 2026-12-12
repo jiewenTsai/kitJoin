@@ -236,7 +236,7 @@ test_that("4 ID 組合對不上：「沒有納入」拆成其他波沒來和 ID 
   # t1：16～20 沒來 5 人，1～3 sex 不一樣 3 人
   expect_equal(p[["沒有納入：其他波沒來"]], c(5L, 0L))
   expect_equal(p[["沒有納入：ID 組合對不上"]], c(3L, 3L))
-  left <- join_waves(list(a, b), c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"))
+  left <- join_waves(list(a, b), c("a.sav", "b.sav"), c("t1", "t2"), c("id", "sex"), method = "left_join")
   expect_equal(left$people[["沒有納入：ID 組合對不上"]], c(0L, 3L))
   expect_equal(left$people[["沒有納入：其他波沒來"]], c(0L, 0L))
   # 只選 id：照舊一欄
@@ -259,12 +259,12 @@ test_that("5 中文波次名稱：流失直欄用波次的數字（attrition_3�
 
 test_that("6 向後追蹤樣本、上傳順序反了（看名稱或檔名）：停下來；全勤、全樣本照樣黃色", {
   dfs <- list(tibble::tibble(id = 1:3, x = 1:3), tibble::tibble(id = 1:5, x = 1:5))
-  err <- tryCatch(join_waves(dfs, c("w2.sav", "w1.sav"), c("t2", "t1"), "id"), error = identity)
+  err <- tryCatch(join_waves(dfs, c("w2.sav", "w1.sav"), c("t2", "t1"), "id", method = "left_join"), error = identity)
   expect_s3_class(err, "kit_wave_order")
   expect_match(conditionMessage(err), "不是最早的一波")
   expect_match(conditionMessage(err), "或改選「全樣本」")
   # 波次名稱看不出、看檔名
-  err2 <- tryCatch(join_waves(dfs, c("emo_w2.sav", "emo_w1.sav"), c("a", "b"), "id"), error = identity)
+  err2 <- tryCatch(join_waves(dfs, c("emo_w2.sav", "emo_w1.sav"), c("a", "b"), "id", method = "left_join"), error = identity)
   expect_s3_class(err2, "kit_wave_order")
   expect_match(join_waves(dfs, c("w2.sav", "w1.sav"), c("t2", "t1"), "id", method = "inner_join")$order_warning,
                "不是最早的一波")

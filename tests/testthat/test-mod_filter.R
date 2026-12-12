@@ -130,7 +130,8 @@ test_that("模組：摘要用篩選後的資料，按「計算摘要」才算，
     csv <- readr::read_csv(kit_test_download_file(session, "sum_csv"), show_col_types = FALSE)
     expect_named(csv, c("sex", "variable", "n", "n_valid", "mean"))
     expect_equal(csv$mean, c(35, 30, 50))
-    expect_match(output$code$html, "group_by\\(sex, variable\\)")
+    # 摘要的程式碼在「摘要」分頁（v1.1.0），篩選頁只放篩選的程式碼
+    expect_no_match(output$code$html, "group_by(", fixed = TRUE)
 
     # 篩選後：摘要改用篩選後的資料，舊的摘要清掉
     session$setInputs(add_cond = 1)
